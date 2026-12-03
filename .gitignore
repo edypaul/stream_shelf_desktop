@@ -1,0 +1,24 @@
+# Node / Vite
+node_modules/
+dist/
+*.local
+
+# Rust / Tauri
+target/
+src-tauri/target/
+src-tauri/gen/
+
+# Local databases & logs
+*.sqlite
+*.sqlite-journal
+*.db
+*.log
+
+# Claude Code local (may contain personal settings)
+.claude/settings.local.json
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
