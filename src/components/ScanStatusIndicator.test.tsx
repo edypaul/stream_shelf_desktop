@@ -96,6 +96,32 @@ describe("ScanStatusIndicator", () => {
     expect(await within(indicator()).findByText("Stopping…")).toBeInTheDocument();
   });
 
+  it("a late Stop reply does not bring back Stopping… after the scan ended (M2)", async () => {
+    const ended = makeScanStatus({
+      notice: "Check stopped. Results so far were kept.",
+      lastScan: makeScanSummary({ outcome: "stopped" }),
+    });
+    const calls = mockSourcesBackend({
+      get_scan_status: () => running(),
+      // The scan ends and its event arrives before the command's own reply.
+      cancel_scan: async () => {
+        await emitScanStatus(ended);
+        return running({ state: "stopping" });
+      },
+    });
+    const { user } = renderRoute("/");
+    await waitFor(() => expect(called(calls, "get_scan_status")).toHaveLength(1));
+    await user.click(
+      await within(indicator()).findByRole("button", { name: "Stop checking channels" }),
+    );
+    await waitFor(() => expect(useScanStore.getState().busy).toBe(false));
+    expect(within(indicator()).getByRole("status")).toHaveTextContent(
+      "Check stopped. Results so far were kept.",
+    );
+    expect(within(indicator()).queryByText("Stopping…")).not.toBeInTheDocument();
+    expect(within(indicator()).getByRole("button", { name: "Check now" })).toBeEnabled();
+  });
+
   it("follows scan-status events and announces start and end politely", async () => {
     await shown(makeScanStatus());
     const live = within(indicator()).getByRole("status");

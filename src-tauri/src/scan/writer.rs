@@ -3,6 +3,8 @@
 //! "checking" markers, and holds the first results for the offline guard (FR-017).
 
 use std::collections::{HashMap, HashSet};
+use std::future::Future;
+use std::pin::Pin;
 use std::sync::Arc;
 
 use tokio::sync::mpsc;
@@ -19,11 +21,16 @@ use crate::models::scan::{ChannelHealthUpdate, MAX_UPDATES_PER_EVENT};
 pub enum WriterMsg {
     /// These channels are being checked now.
     Checking(Vec<String>),
-    /// A finished check.
-    Done(CheckResult),
+    /// A finished check. `sample`: one of the first checks started, which decide the
+    /// offline guard.
+    Done { result: CheckResult, sample: bool },
     /// A check that was cancelled: its channels keep their stored health.
-    Abandoned(Vec<String>),
+    Abandoned { ids: Vec<String>, sample: bool },
 }
+
+/// Asked when every sample check failed to connect: `true` if the connection works after all
+/// (a recently Working channel answered). See `run.rs`.
+pub type OnlineProbe = Box<dyn Fn() -> Pin<Box<dyn Future<Output = bool> + Send>> + Send + Sync>;
 
 #[derive(Debug, Default)]
 pub struct WriterReport {
@@ -38,14 +45,24 @@ pub struct Writer {
     pub inner: Arc<Inner>,
     pub reporter: Arc<dyn ScanReporter>,
     pub cancel: CancellationToken,
-    /// Results held before anything is stored: min(20, total).
+    /// The first checks started that decide the offline guard: min(20, total). Every result
+    /// is held until all of them have finished.
     pub guard_size: usize,
+    pub probe: OnlineProbe,
 }
 
-fn looks_offline(r: &CheckResult) -> bool {
+pub fn looks_offline(reason: Option<HealthReason>) -> bool {
     matches!(
-        r.outcome.reason,
+        reason,
         Some(HealthReason::ConnectionFailed | HealthReason::DnsFailed)
+    )
+}
+
+/// Refused before any request (a blocked or invalid address): no evidence either way.
+fn made_no_contact(reason: Option<HealthReason>) -> bool {
+    matches!(
+        reason,
+        Some(HealthReason::BlockedAddress | HealthReason::InvalidAddress)
     )
 }
 
@@ -112,6 +129,10 @@ impl Writer {
         let mut pending: Vec<CheckResult> = Vec::new();
         let mut held: Vec<CheckResult> = Vec::new();
         let mut guard_open = self.guard_size > 0;
+        // Sample checks finished; how many failed to connect; how many never used the network.
+        let mut sample_done = 0usize;
+        let mut sample_offline = 0usize;
+        let mut sample_neutral = 0usize;
         let mut in_flight: HashSet<String> = HashSet::new();
         let mut markers: Vec<String> = Vec::new();
         let mut revert: Vec<String> = Vec::new();
@@ -129,31 +150,31 @@ impl Writer {
                         in_flight.extend(ids.iter().cloned());
                         markers.extend(ids);
                     }
-                    Some(WriterMsg::Abandoned(ids)) => {
+                    Some(WriterMsg::Abandoned { ids, sample }) => {
                         for id in &ids {
                             in_flight.remove(id);
                         }
                         revert.extend(ids);
+                        if sample {
+                            sample_done += 1;
+                        }
                     }
-                    Some(WriterMsg::Done(result)) => {
+                    Some(WriterMsg::Done { result, sample }) => {
                         for id in &result.channel_ids {
                             in_flight.remove(id);
                         }
                         if report.offline || report.failed {
                             revert.extend(result.channel_ids);
                         } else if guard_open {
-                            held.push(result);
-                            if held.len() >= self.guard_size {
-                                guard_open = false;
-                                if held.iter().all(looks_offline) {
-                                    log::warn!("scan stopped: no internet connection");
-                                    report.offline = true;
-                                    self.cancel.cancel();
-                                    revert.extend(held.drain(..).flat_map(|r| r.channel_ids));
-                                } else {
-                                    pending.append(&mut held);
+                            if sample {
+                                sample_done += 1;
+                                if looks_offline(result.outcome.reason) {
+                                    sample_offline += 1;
+                                } else if made_no_contact(result.outcome.reason) {
+                                    sample_neutral += 1;
                                 }
                             }
+                            held.push(result);
                         } else {
                             pending.push(result);
                             if pending.len() >= tuning.batch_size {
@@ -176,6 +197,32 @@ impl Writer {
                         })
                         .collect();
                     send(self.reporter.as_ref(), &live);
+                }
+            }
+
+            // Every sample check has finished: decide the offline guard (FR-017).
+            if guard_open && sample_done >= self.guard_size {
+                guard_open = false;
+                // Checks that never used the network say nothing about the connection.
+                let all_failed =
+                    sample_offline > 0 && sample_offline + sample_neutral == self.guard_size;
+                if all_failed && !(self.probe)().await {
+                    if self.cancel.is_cancelled() {
+                        // Stopped while confirming: nothing is known, so nothing is stored.
+                        revert.extend(held.drain(..).flat_map(|r| r.channel_ids));
+                    } else {
+                        log::warn!("scan stopped: no internet connection");
+                        report.offline = true;
+                        self.cancel.cancel();
+                        revert.extend(held.drain(..).flat_map(|r| r.channel_ids));
+                    }
+                } else {
+                    if all_failed {
+                        log::info!(
+                            "offline check: a recently working channel answered; the scan continues"
+                        );
+                    }
+                    pending.append(&mut held);
                 }
             }
         }

@@ -8,7 +8,7 @@ use tokio::task::JoinSet;
 use tokio::time::{Instant, MissedTickBehavior, interval_at};
 use tokio_util::sync::CancellationToken;
 
-use super::writer::{Writer, WriterMsg, WriterReport};
+use super::writer::{OnlineProbe, Writer, WriterMsg, WriterReport, looks_offline};
 use super::{Inner, ScanReporter, db_call};
 use crate::db::health::{self, CheckResult};
 use crate::db::scans::{self, ScanCounts};
@@ -69,6 +69,57 @@ fn spawn_progress(
     })
 }
 
+/// Recently Working streams re-checked when every sample check fails to connect (FR-017).
+const PROBES: usize = 3;
+
+/// The writer's check that the connection really is gone: re-check up to `PROBES` streams that
+/// were Working most recently (outside the sample). Any answer other than a connection or
+/// name-lookup failure means the connection works. With none to ask, the sample alone decides.
+/// Probe results are not stored.
+async fn online_probe(a: &RunArgs, sample: &[health::Candidate]) -> Result<OnlineProbe, AppError> {
+    let exclude: std::collections::HashSet<String> =
+        sample.iter().map(|c| c.stream_key.clone()).collect();
+    let probes = db_call(&a.inner.db, move |conn| {
+        health::recent_working(conn, &exclude, PROBES)
+    })
+    .await?;
+    let probes = Arc::new(probes);
+    let net = Arc::clone(&a.net);
+    let token = a.token.clone();
+    let timeout = secs(a.settings.network_timeout_secs, 10);
+    let retry_delay = a.inner.tuning.retry_delay;
+    Ok(Box::new(move || {
+        let probes = Arc::clone(&probes);
+        let net = Arc::clone(&net);
+        let token = token.clone();
+        Box::pin(async move {
+            let mut set = JoinSet::new();
+            for c in probes.iter().cloned() {
+                let net = Arc::clone(&net);
+                let token = token.clone();
+                set.spawn(async move {
+                    let ctx = CheckContext {
+                        net: &net,
+                        timeout,
+                        cancel: &token,
+                        retry_delay,
+                    };
+                    check_stream(&c.stream_url, &ctx)
+                        .await
+                        .is_ok_and(|o| !looks_offline(o.reason))
+                });
+            }
+            let asked = set.len();
+            let mut answered = 0usize;
+            while let Some(r) = set.join_next().await {
+                answered += usize::from(r.unwrap_or(false));
+            }
+            log::info!("offline check: {answered} of {asked} recently working channel(s) answered");
+            answered > 0
+        })
+    }))
+}
+
 async fn execute(a: &RunArgs) -> Result<Ended, AppError> {
     let mut counts = ScanCounts::default();
 
@@ -103,7 +154,11 @@ async fn execute(a: &RunArgs) -> Result<Ended, AppError> {
         health::load_candidates(conn, force, ttl, chrono::Utc::now())
     })
     .await?;
+    let mut candidates = candidates;
     let due = candidates.due.len();
+    let guard_size = a.inner.tuning.offline_guard.min(due);
+    health::spread_hosts(&mut candidates.due, guard_size);
+    let probe = online_probe(a, &candidates.due[..guard_size]).await?;
     let status = a.inner.update_status(|s| {
         s.phase = Some(ScanPhase::Checking);
         s.due = u32::try_from(due).unwrap_or(u32::MAX);
@@ -135,7 +190,8 @@ async fn execute(a: &RunArgs) -> Result<Ended, AppError> {
             inner: Arc::clone(&a.inner),
             reporter: Arc::clone(&a.reporter),
             cancel: a.token.clone(),
-            guard_size: a.inner.tuning.offline_guard.min(due),
+            guard_size,
+            probe,
         }
         .run(rx),
     );
@@ -146,7 +202,8 @@ async fn execute(a: &RunArgs) -> Result<Ended, AppError> {
     let semaphore = Arc::new(Semaphore::new(permits));
     let timeout = secs(a.settings.network_timeout_secs, 10);
     let mut tasks = JoinSet::new();
-    for candidate in candidates.due {
+    for (index, candidate) in candidates.due.into_iter().enumerate() {
+        let sample = index < guard_size;
         let permit = tokio::select! {
             biased;
             () = a.token.cancelled() => break,
@@ -182,13 +239,19 @@ async fn execute(a: &RunArgs) -> Result<Ended, AppError> {
                         outcome.reason.map_or("none", |r| r.as_db()),
                         outcome.duration_ms
                     );
-                    WriterMsg::Done(CheckResult {
-                        channel_ids: candidate.channel_ids,
-                        outcome,
-                        checked_at: db::now(),
-                    })
+                    WriterMsg::Done {
+                        result: CheckResult {
+                            channel_ids: candidate.channel_ids,
+                            outcome,
+                            checked_at: db::now(),
+                        },
+                        sample,
+                    }
                 }
-                Err(_) => WriterMsg::Abandoned(candidate.channel_ids),
+                Err(_) => WriterMsg::Abandoned {
+                    ids: candidate.channel_ids,
+                    sample,
+                },
             };
             let _ = tx.send(msg).await;
         });

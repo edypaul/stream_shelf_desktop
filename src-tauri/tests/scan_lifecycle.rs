@@ -487,6 +487,120 @@ async fn offline_scan_changes_no_health() {
     );
 }
 
+/// 25 due channels on 25 servers that do not exist, plus one channel that is not due and was
+/// Working a moment ago at `probe_url`.
+fn dead_servers_and_one_recent(env: &Env, probe_url: &str) {
+    let dead: Vec<(String, String)> = (0..25)
+        .map(|i| {
+            (
+                format!("Dead{i:02}"),
+                format!("http://gone{i:02}.test/live.m3u8"),
+            )
+        })
+        .collect();
+    let mut entries: Vec<(&str, &str)> =
+        dead.iter().map(|(n, u)| (n.as_str(), u.as_str())).collect();
+    entries.push(("Recent", probe_url));
+    env.add_playlist("p.m3u", &entries);
+    let now = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+    env.sql(|c| {
+        c.execute(
+            "UPDATE channels SET health_status = 'healthy', last_checked_at = ?1
+             WHERE name = 'Recent'",
+            [now],
+        )
+        .unwrap()
+    });
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn dead_servers_first_are_not_mistaken_for_offline() {
+    let server = MockServer::start().await;
+    serve(&server, "/recent.ts", 200, ts()).await;
+    let env = env();
+    dead_servers_and_one_recent(&env, &at(&server, "a.test", "/recent.ts"));
+
+    let status = scan(&env, false).await;
+    let last = status.last_scan.unwrap();
+    assert_eq!(
+        last.outcome,
+        ScanOutcome::Finished,
+        "FR-017: a Working channel answered"
+    );
+    assert_eq!(status.notice, None);
+    assert_eq!(last.checked, 25);
+    assert_eq!(
+        env.count("SELECT COUNT(*) FROM channels WHERE health_status = 'unavailable'"),
+        25
+    );
+    // The probe was asked once and its result was not stored.
+    assert_eq!(paths(&server).await, ["/recent.ts"]);
+    assert_eq!(
+        env.count(
+            "SELECT COUNT(*) FROM health_checks h JOIN channels c ON c.id = h.channel_id
+             WHERE c.name = 'Recent'"
+        ),
+        0
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn offline_when_recent_working_channels_also_fail() {
+    let env = env();
+    dead_servers_and_one_recent(&env, "http://gone-too.test/recent.ts");
+
+    let status = scan(&env, false).await;
+    assert_eq!(status.notice.as_deref(), Some(NOTICE_OFFLINE));
+    assert_eq!(status.last_scan.unwrap().outcome, ScanOutcome::Offline);
+    assert_eq!(env.count("SELECT COUNT(*) FROM health_checks"), 0, "SC-009");
+    assert_eq!(
+        env.count("SELECT COUNT(*) FROM channels WHERE health_status = 'unknown'"),
+        25
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn blocked_addresses_do_not_hide_a_lost_connection() {
+    let env = env();
+    // A blocked address is refused without any request, so it proves nothing about the
+    // connection; the other checks all fail to resolve.
+    env.add_playlist(
+        "p.m3u",
+        &[
+            ("Local", "http://private.test/live.m3u8"),
+            ("One", "http://gone1.test/live.m3u8"),
+            ("Two", "http://gone2.test/live.m3u8"),
+        ],
+    );
+    env.sql(|c| {
+        c.execute(
+            "UPDATE channels SET health_status = 'healthy', last_checked_at = ?1",
+            [OLD],
+        )
+        .unwrap()
+    });
+
+    let status = scan(&env, true).await;
+    assert_eq!(status.last_scan.unwrap().outcome, ScanOutcome::Offline);
+    assert_eq!(env.count("SELECT COUNT(*) FROM health_checks"), 0, "SC-009");
+    for name in ["Local", "One", "Two"] {
+        assert_eq!(env.health_of(name), ("healthy".to_owned(), None));
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn only_blocked_addresses_are_recorded_normally() {
+    let env = env();
+    env.add_playlist("p.m3u", &[("Local", "http://private.test/live.m3u8")]);
+
+    let status = scan(&env, true).await;
+    assert_eq!(status.last_scan.unwrap().outcome, ScanOutcome::Finished);
+    assert_eq!(
+        env.health_of("Local"),
+        ("unavailable".to_owned(), Some("blocked_address".to_owned()))
+    );
+}
+
 /// A source of slow channels and a scan in progress.
 async fn slow_scan(server: &MockServer, n: usize) -> (Env, String) {
     serve_stamped(server, ts(), Duration::from_millis(1200)).await;

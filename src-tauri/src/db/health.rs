@@ -108,6 +108,56 @@ pub fn load_candidates(
     })
 }
 
+/// Reorder `due` so its first `n` entries use as many different hosts as possible, keeping the
+/// order otherwise (FR-017). Then one dead server cannot fill the whole offline-guard sample.
+pub fn spread_hosts(due: &mut Vec<Candidate>, n: usize) {
+    let mut seen = std::collections::HashSet::new();
+    let mut first = Vec::with_capacity(n);
+    let mut rest = Vec::with_capacity(due.len());
+    for c in due.drain(..) {
+        let host = crate::discovery::stream_url::host_of(&c.stream_url).unwrap_or_default();
+        if first.len() < n && seen.insert(host) {
+            first.push(c);
+        } else {
+            rest.push(c);
+        }
+    }
+    // Fewer hosts than `n`: the sample is topped up in the original order.
+    first.append(&mut rest);
+    *due = first;
+}
+
+/// Up to `limit` streams of enabled sources that were Working, most recent first, other than
+/// `exclude` (stream keys). Used to confirm an apparent loss of connection (FR-017).
+pub fn recent_working(
+    conn: &Connection,
+    exclude: &std::collections::HashSet<String>,
+    limit: usize,
+) -> Result<Vec<Candidate>, AppError> {
+    let mut stmt = conn.prepare(
+        "SELECT c.stream_key, c.stream_url
+         FROM channels c JOIN sources s ON s.id = c.source_id
+         WHERE s.enabled = 1 AND c.health_status = 'healthy'
+         ORDER BY c.last_checked_at DESC, c.stream_key",
+    )?;
+    let mut rows = stmt.query([])?;
+    let mut keys = std::collections::HashSet::new();
+    let mut out = Vec::new();
+    while out.len() < limit {
+        let Some(row) = rows.next()? else { break };
+        let key: String = row.get(0)?;
+        if exclude.contains(&key) || !keys.insert(key.clone()) {
+            continue;
+        }
+        out.push(Candidate {
+            stream_key: key,
+            stream_url: row.get(1)?,
+            channel_ids: Vec::new(),
+        });
+    }
+    Ok(out)
+}
+
 /// One finished check, to be written to every channel that holds the stream.
 #[derive(Debug, Clone)]
 pub struct CheckResult {
@@ -275,4 +325,63 @@ pub fn stored_health(
         }
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn c(url: &str) -> Candidate {
+        Candidate {
+            stream_key: url.to_owned(),
+            stream_url: url.to_owned(),
+            channel_ids: Vec::new(),
+        }
+    }
+
+    fn urls(v: &[Candidate]) -> Vec<&str> {
+        v.iter().map(|c| c.stream_url.as_str()).collect()
+    }
+
+    #[test]
+    fn spread_hosts_puts_different_servers_first() {
+        let mut due = vec![
+            c("http://dead.example/1"),
+            c("http://dead.example/2"),
+            c("http://dead.example/3"),
+            c("http://b.example/1"),
+            c("http://c.example/1"),
+            c("http://b.example/2"),
+        ];
+        spread_hosts(&mut due, 3);
+        assert_eq!(
+            urls(&due),
+            [
+                "http://dead.example/1",
+                "http://b.example/1",
+                "http://c.example/1",
+                "http://dead.example/2",
+                "http://dead.example/3",
+                "http://b.example/2",
+            ]
+        );
+    }
+
+    #[test]
+    fn spread_hosts_keeps_order_when_hosts_run_out() {
+        let mut due = vec![
+            c("http://a.example/1"),
+            c("http://a.example/2"),
+            c("http://b.example/1"),
+        ];
+        spread_hosts(&mut due, 3);
+        assert_eq!(
+            urls(&due),
+            [
+                "http://a.example/1",
+                "http://b.example/1",
+                "http://a.example/2"
+            ]
+        );
+    }
 }

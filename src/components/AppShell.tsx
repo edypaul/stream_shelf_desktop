@@ -42,7 +42,14 @@ export function AppShell() {
         Skip to content
       </a>
       <NavSidebar />
-      <main id="content" ref={mainRef} tabIndex={-1} className="min-w-0 flex-1 overflow-y-auto">
+      {/* `relative` keeps screen-reader-only (absolutely positioned) text inside the scroll
+          area; otherwise it can sit below the window and add a second scrollbar. */}
+      <main
+        id="content"
+        ref={mainRef}
+        tabIndex={-1}
+        className="relative min-w-0 flex-1 overflow-y-auto"
+      >
         <Outlet />
       </main>
       <ScanNoticeDialog />

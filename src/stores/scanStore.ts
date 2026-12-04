@@ -95,6 +95,19 @@ export function endAnnouncement(status: ScanStatus): string {
   return `Check finished: ${count(s.healthy)} working, ${count(s.degraded)} unstable, ${count(s.unavailable)} not working`;
 }
 
+/**
+ * A command's reply can arrive after later `scan-status` events: Tauri does not order replies
+ * against events. A running or stopping reply for a scan that has already ended is out of date.
+ */
+export function isStale(incoming: ScanStatus, current: ScanStatus | null): boolean {
+  return (
+    incoming.state !== "idle" &&
+    current?.state === "idle" &&
+    incoming.startedAt !== null &&
+    current.lastScan?.startedAt === incoming.startedAt
+  );
+}
+
 async function currentSettings(): Promise<Settings | null> {
   const cached = useSettingsStore.getState().settings;
   if (cached) return cached;
@@ -110,6 +123,7 @@ async function currentSettings(): Promise<Settings | null> {
 export const useScanStore = create<ScanState>()((set, get) => {
   function onStatus(status: ScanStatus) {
     const before = get().status;
+    if (isStale(status, before)) return;
     const wasRunning = before !== null && before.state !== "idle";
     let announcement = get().announcement;
     if (status.state === "running" && !wasRunning) announcement = "Checking channels started";
@@ -157,7 +171,7 @@ export const useScanStore = create<ScanState>()((set, get) => {
       }
       try {
         const status = await getScanStatus();
-        if (status) set({ status });
+        if (status && !isStale(status, get().status)) set({ status });
       } catch {
         // Keep the indicator in its neutral state.
       }

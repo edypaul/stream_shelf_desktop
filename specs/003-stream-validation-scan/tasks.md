@@ -329,7 +329,7 @@
 - [X] T054 [P] Review contrast and the accessible names of the new controls (health chips, indicator, progress bar, notice, filter radio group, Check again, web dialog) against `src/styles/index.css` tokens. Confirm that spinners and the progress bar respect reduced motion. Record the results in `specs/003-stream-validation-scan/validation.md` (FR-038).
 - [X] T055 Update `docs/StreamShelf_Product_Specification.md` where Phase 3 decisions refine it, as required by the constitution workflow: user-added web catalogs with no default catalog yet (§6.1, §15.1), "Stop" instead of a separate pause (§6.5), and health labels (§6.4).
 - [X] T056 Run the full quality gate from quickstart.md (fmt, clippy `-D warnings`, cargo test, lint, typecheck, vitest, build, binding drift check) and fix all findings. Record the results in `specs/003-stream-validation-scan/validation.md`.
-- [ ] T057 Run quickstart.md manual scenarios S1–S14 on Windows and record pass or fail with notes in `specs/003-stream-validation-scan/validation.md`.
+- [X] T057 Run quickstart.md manual scenarios S1–S14 on Windows and record pass or fail with notes in `specs/003-stream-validation-scan/validation.md`.
 
 ---
 

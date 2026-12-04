@@ -166,9 +166,15 @@ alternatives considered.
       turned off or removed mid-scan are skipped (FR-020)
     - inserts `health_checks` rows
     - prunes history to the last 20 checks or 30 days per channel
-  - **Offline guard** (FR-017): the writer holds the first min(20, total) results. If all are
-    `connection_failed` or `dns_failed`, the scan is cancelled with outcome `offline` and those
-    results are discarded. Otherwise they are flushed and normal batching starts.
+  - **Offline guard** (FR-017): the first min(20, total) checks *started* are the sample; due
+    streams are reordered so the sample uses as many different hosts as possible
+    (`health::spread_hosts`). The writer holds every result until the whole sample has
+    finished. If all sample results are `connection_failed` or `dns_failed` (results that made no request, `blocked_address` and `invalid_address`, are ignored, but at least one must fail to connect), it re-checks up to
+    3 streams that were Working most recently, outside the sample (`health::recent_working`);
+    their results are not stored. If none answers (or none exists), the scan is cancelled with
+    outcome `offline` and the held results are discarded. Otherwise they are flushed and normal
+    batching starts. *(Amended after manual run M3: counting the first 20 to finish, from
+    neighbouring streams, let one dead server stall every scan.)*
   - **"Checking"** is in memory only: an in-flight set reported through events, never written to
     the database. A stop or an app close therefore needs no restore step; channels keep their
     stored health (FR-015).
