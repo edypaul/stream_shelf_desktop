@@ -1,0 +1,219 @@
+// 004 T033 — the shared channel detail panel, opened from Discover
+// (contracts/ui.md "Channel detail panel").
+import { screen, waitFor, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it } from "vitest";
+import type { ChannelCard, ChannelDetail, ChannelSummary } from "../lib/tauri";
+import { resetDiscoverStore } from "../stores/discoverStore";
+import { initialScanState, useScanStore } from "../stores/scanStore";
+import { initialSourcesState, useSourcesStore } from "../stores/sourcesStore";
+import { fakeLayout } from "../test/layout";
+import { renderRoute } from "../test/renderRoute";
+import {
+  NOW,
+  called,
+  makeChannel,
+  makeDetail,
+  makeSource,
+  mockSourcesBackend,
+} from "../test/sourcesBackend";
+
+fakeLayout();
+
+const SOURCE = makeSource();
+
+const toCard = (c: ChannelSummary): ChannelCard => ({
+  id: c.id,
+  name: c.name,
+  countryCode: c.countryCode,
+  countryName: c.countryName,
+  quality: c.quality,
+  healthStatus: c.healthStatus,
+  lastCheckedAt: c.lastCheckedAt,
+  healthReason: c.healthReason,
+  failureKind: c.failureKind,
+  hasLogo: false,
+});
+
+const EURONEWS = makeChannel(1, {
+  name: "Euronews",
+  countryCode: "FR",
+  countryName: "France",
+  languages: [
+    { code: "en", name: "English" },
+    { code: "fr", name: "French" },
+  ],
+  genres: ["news"],
+  quality: "HD",
+  healthStatus: "healthy",
+  lastCheckedAt: NOW,
+});
+const PLAIN = makeChannel(2, { name: "Plain TV", healthStatus: "healthy", lastCheckedAt: NOW });
+const GONE = makeChannel(3, { name: "Gone TV", healthStatus: "healthy", lastCheckedAt: NOW });
+
+function detailOf(channel: ChannelSummary): ChannelDetail {
+  const base = makeDetail(channel, SOURCE);
+  if (channel.id === PLAIN.id) {
+    return { ...base, originalName: channel.name, groupTitle: null, epgId: null };
+  }
+  return {
+    ...base,
+    originalName: "FR: Euronews HD",
+    sources: [
+      {
+        sourceId: "src_1",
+        sourceName: "News list",
+        attribution: "Imported from news.m3u",
+        userProvided: false,
+      },
+      {
+        sourceId: "src_2",
+        sourceName: "World catalog",
+        attribution: "User-provided",
+        userProvided: true,
+      },
+    ],
+  };
+}
+
+function backend() {
+  const channels = [EURONEWS, PLAIN, GONE];
+  return mockSourcesBackend({
+    list_sources: () => [SOURCE],
+    discover_channels: () => ({
+      total: channels.length,
+      offset: 0,
+      items: channels.map(toCard),
+      hiddenByHealth: 0,
+    }),
+    get_channel: (a) => {
+      const c = channels.find((ch) => ch.id === a.channelId && ch.id !== GONE.id);
+      return c ? detailOf(c) : Promise.reject({ code: "not_found", message: "Not found" });
+    },
+    check_channel: (a) => ({
+      ...detailOf(channels.find((ch) => ch.id === a.channelId) ?? EURONEWS),
+      healthStatus: "unavailable",
+      healthReason: "timeout",
+      failureKind: "temporary",
+      lastCheckedAt: NOW,
+    }),
+  });
+}
+
+const cardButton = (name: string) =>
+  within(screen.getByRole("grid")).getByRole("button", { name: new RegExp(`^${name},`) });
+
+async function openCard(user: ReturnType<typeof renderRoute>["user"], name: string) {
+  await screen.findByRole("grid");
+  await user.click(cardButton(name));
+  return screen.findByRole("dialog");
+}
+
+/** `label → value` of the panel's field list. */
+function fields(panel: HTMLElement): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const term of within(panel).getAllByRole("term")) {
+    out[term.textContent ?? ""] = term.nextElementSibling?.textContent ?? "";
+  }
+  return out;
+}
+
+describe("ChannelDetailPanel", () => {
+  beforeEach(() => {
+    resetDiscoverStore();
+    useScanStore.setState(initialScanState);
+    useSourcesStore.setState(initialSourcesState);
+  });
+
+  it("shows every field, the original name and every source", async () => {
+    backend();
+    const { user } = renderRoute("/discover");
+    const panel = await openCard(user, "Euronews");
+    expect(await within(panel).findByRole("heading", { name: "Euronews" })).toHaveAttribute(
+      "dir",
+      "auto",
+    );
+    expect(within(panel).getByText("Originally: FR: Euronews HD")).toBeInTheDocument();
+    expect(fields(panel)).toMatchObject({
+      Country: "France",
+      Languages: "English, French",
+      Genres: "News",
+      Quality: "HD",
+      "Catalog group": "News",
+    });
+    const sources = within(within(panel).getByRole("region", { name: "Sources" })).getAllByRole(
+      "listitem",
+    );
+    expect(sources.map((s) => s.textContent)).toEqual([
+      "News list· Imported from news.m3u",
+      "World catalogUser-provided",
+    ]);
+    expect(within(sources[1]).getByText("User-provided")).toBeInTheDocument();
+    expect(panel).not.toHaveTextContent(/Also in \d+ other/);
+    expect(within(panel).queryByRole("button", { name: /play/i })).toBeNull();
+  });
+
+  it("says Unknown for missing values and omits Originally when the name is unchanged", async () => {
+    backend();
+    const { user } = renderRoute("/discover");
+    const panel = await openCard(user, "Plain TV");
+    await within(panel).findByRole("heading", { name: "Plain TV" });
+    expect(fields(panel)).toMatchObject({
+      Country: "Unknown",
+      Languages: "Unknown",
+      Genres: "Other",
+      Quality: "—",
+      "Catalog group": "—",
+      "EPG ID": "—",
+    });
+    expect(within(panel).queryByText(/^Originally:/)).toBeNull();
+  });
+
+  it("Check again updates the panel and the card", async () => {
+    const calls = backend();
+    const { user } = renderRoute("/discover");
+    const panel = await openCard(user, "Euronews");
+    await user.click(await within(panel).findByRole("button", { name: "Check again" }));
+    const health = within(panel).getByRole("region", { name: "Health" });
+    await waitFor(() =>
+      expect(within(health).getByText("Not working", { selector: "[data-health]" })).toBeVisible(),
+    );
+    expect(called(calls, "check_channel")[0].args).toEqual({ channelId: EURONEWS.id });
+    expect(within(panel).getByRole("status")).toHaveTextContent("Check finished: Not working");
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(cardButton("Euronews")).toHaveAccessibleName(/^Euronews, HD, France, Not working/);
+  });
+
+  it("Escape and Close return focus to the opening card", async () => {
+    backend();
+    const { user } = renderRoute("/discover");
+    let panel = await openCard(user, "Plain TV");
+    await within(panel).findByRole("heading", { name: "Plain TV" });
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(cardButton("Plain TV")).toHaveFocus();
+
+    await user.keyboard("{ArrowLeft}{Enter}");
+    panel = await screen.findByRole("dialog");
+    await within(panel).findByRole("heading", { name: "Euronews" });
+    await user.click(within(panel).getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(cardButton("Euronews")).toHaveFocus();
+  });
+
+  it("says when the channel is no longer in the sources", async () => {
+    backend();
+    const { user } = renderRoute("/discover");
+    const panel = await openCard(user, "Gone TV");
+    expect(
+      await within(panel).findByText("This channel is no longer in your sources."),
+    ).toBeInTheDocument();
+    expect(within(panel).queryByRole("button", { name: "Check again" })).toBeNull();
+    const closes = within(panel).getAllByRole("button", { name: "Close" });
+    await user.click(closes[closes.length - 1]);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(cardButton("Gone TV")).toHaveTextContent("This channel is no longer in your sources");
+    expect(cardButton("Gone TV")).toHaveFocus();
+  });
+});

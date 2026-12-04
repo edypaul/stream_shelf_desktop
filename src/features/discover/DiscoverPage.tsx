@@ -7,7 +7,7 @@ import type { ChannelCard } from "../../lib/tauri";
 import { DEFAULT_QUERY, PAGE_SIZE, useDiscoverStore } from "../../stores/discoverStore";
 import { patchChannel, useScanStore } from "../../stores/scanStore";
 import { useSourcesStore } from "../../stores/sourcesStore";
-import { DetailPanel } from "../settings/sources/SourceChannelsPage";
+import { ChannelDetailPanel } from "../../components/ChannelDetailPanel";
 import { ChannelGrid, focusCard } from "./ChannelGrid";
 import { FilterBar } from "./FilterBar";
 import { UpdateNotice } from "./UpdateNotice";
@@ -248,7 +248,7 @@ export function DiscoverPage() {
 
       {body}
 
-      <DetailPanel
+      <ChannelDetailPanel
         channelId={openId}
         onClose={() => setOpenId(null)}
         onMissing={markMissing}

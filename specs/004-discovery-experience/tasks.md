@@ -124,13 +124,13 @@
 
 ### Tests for User Story 3
 
-- [ ] T032 [P] [US3] Add tests to `src-tauri/tests/channel_health_queries.rs`: `get_channel` lists every turned-on source holding the stream, the primary's source first, with attribution and `userProvided`; a turned-off source is omitted; `hasLogo` reflects a stored logo address; `not_found` for a removed channel.
-- [ ] T033 [P] [US3] Write Vitest tests in `src/components/ChannelDetailPanel.test.tsx`: all fields with "Unknown" for missing values; "Originally: …" only when the name was cleaned; sources list with the "User-provided" tag; Check again updates the panel and the card; Escape and Close return focus to the opening card; a missing channel shows "This channel is no longer in your sources". Keep `SourceChannelsHealth.test.tsx` passing.
+- [X] T032 [P] [US3] Add tests to `src-tauri/tests/channel_health_queries.rs`: `get_channel` lists every turned-on source holding the stream, the primary's source first, with attribution and `userProvided`; a turned-off source is omitted; `hasLogo` reflects a stored logo address; `not_found` for a removed channel.
+- [X] T033 [P] [US3] Write Vitest tests in `src/components/ChannelDetailPanel.test.tsx`: all fields with "Unknown" for missing values; "Originally: …" only when the name was cleaned; sources list with the "User-provided" tag; Check again updates the panel and the card; Escape and Close return focus to the opening card; a missing channel shows "This channel is no longer in your sources". Keep `SourceChannelsHealth.test.tsx` passing.
 
 ### Implementation for User Story 3
 
-- [ ] T034 [US3] Extend `detail()` in `src-tauri/src/db/channels.rs` with `sources` and `hasLogo` (contracts/commands.md `get_channel`). Make T032 pass.
-- [ ] T035 [US3] Extract the Phase 3 detail panel from `src/features/settings/sources/SourceChannelsPage.tsx` into `src/components/ChannelDetailPanel.tsx`, add the Discover fields and sources list (contracts/ui.md "Channel detail panel"; title with `dir="auto"`), and use it from both pages. Make T033 pass.
+- [X] T034 [US3] Extend `detail()` in `src-tauri/src/db/channels.rs` with `sources` and `hasLogo` (contracts/commands.md `get_channel`). Make T032 pass.
+- [X] T035 [US3] Extract the Phase 3 detail panel from `src/features/settings/sources/SourceChannelsPage.tsx` into `src/components/ChannelDetailPanel.tsx`, add the Discover fields and sources list (contracts/ui.md "Channel detail panel"; title with `dir="auto"`), and use it from both pages. Make T033 pass.
 
 **Checkpoint**: Search, filters and details work together.
 

@@ -1,41 +1,24 @@
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { Link, useParams } from "react-router";
-import * as Dialog from "@radix-ui/react-dialog";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { ArrowLeft, Loader2, RefreshCw, X } from "lucide-react";
-import { CheckedAgo, HealthChip, HealthSummary } from "../../../components/HealthChip";
-import { HEALTH_LABEL, REASON_TEXT, healthReasonText } from "../../../lib/health";
+import { ArrowLeft } from "lucide-react";
+import { ChannelDetailPanel } from "../../../components/ChannelDetailPanel";
+import { HealthSummary } from "../../../components/HealthChip";
+import { GENRE_LABEL } from "../../../lib/genres";
 import {
-  checkChannel,
   errorMessage,
-  getChannel,
   isAppError,
   listSourceChannels,
-  type ChannelDetail,
   type ChannelSummary,
-  type Genre,
   type HealthFilter,
 } from "../../../lib/tauri";
-import { absoluteTime, nextCheckText } from "../../../lib/time";
 import { patchChannel, useScanStore } from "../../../stores/scanStore";
 import { useSourcesStore } from "../../../stores/sourcesStore";
-import { buttonSmall, pill } from "./styles";
+import { pill } from "./styles";
 
 /** Rows fetched per request (contracts/commands.md `list_source_channels`, max 200). */
 export const PAGE_SIZE = 200;
 const ROW_HEIGHT = 64;
-
-const GENRE_LABEL: Record<Genre, string> = {
-  news: "News",
-  sports: "Sports",
-  movies: "Movies",
-  entertainment: "Entertainment",
-  kids: "Kids",
-  music: "Music",
-  documentary: "Documentary",
-  general: "General",
-  other: "Other",
-};
 
 /** contracts/ui.md "Channel list page": the "Show" options, default first. */
 export const FILTERS: readonly { value: HealthFilter; label: string }[] = [
@@ -52,8 +35,6 @@ let sessionFilter: HealthFilter = "playable";
 export function resetSessionFilter() {
   sessionFilter = "playable";
 }
-
-const formatDate = (iso: string) => new Date(iso).toLocaleString();
 
 function ChannelRowContent({ channel }: { channel: ChannelSummary }) {
   const facts = [
@@ -164,230 +145,6 @@ function FilterGroup({
         })}
       </div>
     </div>
-  );
-}
-
-/** Exported for Discover until the shared `ChannelDetailPanel` (004 tasks.md T035). */
-export function DetailPanel({
-  channelId,
-  onClose,
-  onReturnFocus,
-  onMissing,
-}: {
-  channelId: string | null;
-  onClose: () => void;
-  /** The panel has no Trigger, so the page puts focus back on the row. */
-  onReturnFocus: () => void;
-  /** The channel is no longer in the sources (`not_found`). */
-  onMissing?: (channelId: string) => void;
-}) {
-  const [loaded, setLoaded] = useState<ChannelDetail | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [checking, setChecking] = useState(false);
-  const [checkError, setCheckError] = useState<string | null>(null);
-  const [announcement, setAnnouncement] = useState("");
-  const live = useScanStore((s) => s.live);
-  const applyUpdates = useScanStore((s) => s.applyUpdates);
-  const detail = loaded && patchChannel(loaded, live);
-
-  useEffect(() => {
-    if (!channelId) return;
-    let alive = true;
-    setLoaded(null);
-    setError(null);
-    setCheckError(null);
-    setAnnouncement("");
-    getChannel(channelId).then(
-      (d) => alive && setLoaded(d),
-      (e: unknown) => {
-        if (!alive) return;
-        if (isAppError(e) && e.code === "not_found") {
-          setError("This channel is no longer in your sources.");
-          onMissing?.(channelId);
-        } else setError(errorMessage(e));
-      },
-    );
-    return () => {
-      alive = false;
-    };
-  }, [channelId, onMissing]);
-
-  async function checkAgain() {
-    if (!channelId) return;
-    setChecking(true);
-    setCheckError(null);
-    setAnnouncement("Checking…");
-    try {
-      const d = await checkChannel(channelId);
-      setLoaded(d);
-      applyUpdates([
-        {
-          channelId: d.id,
-          health: d.healthStatus,
-          lastCheckedAt: d.lastCheckedAt,
-          reason: d.healthReason,
-          failureKind: d.failureKind,
-        },
-      ]);
-      const reason = healthReasonText({
-        status: d.healthStatus,
-        reason: d.healthReason,
-        failureKind: d.failureKind,
-      });
-      setAnnouncement(
-        `Check finished: ${HEALTH_LABEL[d.healthStatus]}${reason ? `, ${reason}` : ""}`,
-      );
-    } catch (e: unknown) {
-      setCheckError(errorMessage(e));
-      setAnnouncement(errorMessage(e));
-    } finally {
-      setChecking(false);
-    }
-  }
-
-  const rows: [string, string][] = detail
-    ? [
-        ["Original name", detail.originalName],
-        ["Group", detail.groupTitle ?? "—"],
-        ["EPG ID", detail.epgId ?? "—"],
-        ["Stream host", detail.streamHost],
-        ["Source", detail.sourceName],
-        ["First seen", formatDate(detail.createdAt)],
-        ["Last updated", formatDate(detail.updatedAt)],
-      ]
-    : [];
-  const reason = detail
-    ? healthReasonText({
-        status: detail.healthStatus,
-        reason: detail.healthReason,
-        failureKind: detail.failureKind,
-      })
-    : "";
-
-  return (
-    <Dialog.Root open={channelId !== null} onOpenChange={(open) => !open && onClose()}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 bg-black/60" />
-        <Dialog.Content
-          onCloseAutoFocus={(e) => {
-            e.preventDefault();
-            onReturnFocus();
-          }}
-          className="fixed inset-y-0 right-0 w-[26rem] max-w-[90vw] overflow-y-auto border-l border-border bg-surface p-6 shadow-2xl"
-        >
-          <div className="flex items-start justify-between gap-4">
-            <Dialog.Title className="text-lg font-semibold">
-              {detail?.name ?? "Channel details"}
-            </Dialog.Title>
-            <Dialog.Close
-              className="rounded p-1 text-muted hover:bg-surface-2 hover:text-text"
-              aria-label="Close"
-            >
-              <X aria-hidden="true" className="h-5 w-5" />
-            </Dialog.Close>
-          </div>
-          <Dialog.Description className="sr-only">
-            Details from the playlist and its latest checks. The full stream link is not shown.
-          </Dialog.Description>
-          <p role="status" aria-live="polite" className="sr-only">
-            {announcement}
-          </p>
-
-          {error && (
-            <p role="alert" className="mt-4 text-danger">
-              {error}
-            </p>
-          )}
-          {!detail && !error && <p className="mt-4 text-muted">Loading…</p>}
-          {detail && (
-            <>
-              <div className="mt-3 flex flex-wrap gap-2">
-                {detail.quality && (
-                  <span className={`${pill} border-text/60 text-text`}>{detail.quality}</span>
-                )}
-                {detail.notes.map((note) => (
-                  <span key={note} className={`${pill} border-muted text-muted`}>
-                    {note}
-                  </span>
-                ))}
-              </div>
-
-              <section aria-label="Health" className="mt-5 rounded-lg border border-border p-4">
-                <div className="flex flex-wrap items-center gap-2 text-sm">
-                  <HealthChip status={detail.healthStatus} />
-                  {reason && <span className="text-text">{reason}</span>}
-                </div>
-                <p className="mt-2 text-sm text-muted">
-                  {detail.lastCheckedAt ? (
-                    <CheckedAgo at={detail.lastCheckedAt} />
-                  ) : (
-                    "Never checked"
-                  )}
-                  {" · "}
-                  {detail.nextCheckAt ? (
-                    <time dateTime={detail.nextCheckAt} title={absoluteTime(detail.nextCheckAt)}>
-                      {nextCheckText(detail.nextCheckAt)}
-                    </time>
-                  ) : (
-                    "Source is off"
-                  )}
-                </p>
-                <button
-                  type="button"
-                  className={`${buttonSmall} mt-3`}
-                  disabled={checking}
-                  onClick={() => void checkAgain()}
-                >
-                  {checking ? (
-                    <Loader2 aria-hidden="true" className="h-4 w-4 motion-safe:animate-spin" />
-                  ) : (
-                    <RefreshCw aria-hidden="true" className="h-4 w-4" />
-                  )}
-                  {checking ? "Checking…" : "Check again"}
-                </button>
-                {checkError && (
-                  <p role="alert" className="mt-2 text-sm text-danger">
-                    {checkError}
-                  </p>
-                )}
-
-                <h3 className="mt-4 text-sm font-semibold">Recent checks</h3>
-                {detail.recentChecks.length === 0 ? (
-                  <p className="mt-1 text-sm text-muted">No checks yet.</p>
-                ) : (
-                  <ul className="mt-1 space-y-1 text-sm">
-                    {detail.recentChecks.map((c) => (
-                      <li key={`${c.checkedAt}-${c.status}`} className="flex flex-wrap gap-x-2">
-                        <time dateTime={c.checkedAt} className="text-muted">
-                          {formatDate(c.checkedAt)}
-                        </time>
-                        <span className="text-text">{HEALTH_LABEL[c.status]}</span>
-                        {c.reason && <span className="text-muted">{REASON_TEXT[c.reason]}</span>}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </section>
-
-              <dl className="mt-5 space-y-3 text-sm">
-                {rows.map(([label, value]) => (
-                  <div key={label}>
-                    <dt className="text-muted">{label}</dt>
-                    <dd className="m-0 break-words text-text">{value}</dd>
-                  </div>
-                ))}
-              </dl>
-              {detail.sameStreamSourceCount > 0 && (
-                <p className="mt-4 text-sm text-text">
-                  Also in {detail.sameStreamSourceCount} other source
-                  {detail.sameStreamSourceCount === 1 ? "" : "s"}
-                </p>
-              )}
-            </>
-          )}
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
   );
 }
 
@@ -644,7 +401,8 @@ export function SourceChannelsPage() {
         </div>
       )}
 
-      <DetailPanel
+      <ChannelDetailPanel
+        showOtherSourceCount
         channelId={openId}
         onClose={() => setOpenId(null)}
         onReturnFocus={() => {

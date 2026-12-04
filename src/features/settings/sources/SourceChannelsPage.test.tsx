@@ -109,7 +109,7 @@ describe("SourceChannelsPage", () => {
     await user.keyboard("{Enter}");
 
     const panel = await screen.findByRole("dialog");
-    expect(await within(panel).findByText("Canal 24 Horas [orig]")).toBeInTheDocument();
+    expect(await within(panel).findByText("Originally: Canal 24 Horas [orig]")).toBeInTheDocument();
     expect(within(panel).getByText("https://streams.example.com")).toBeInTheDocument();
     expect(within(panel).getByText("Also in 1 other source")).toBeInTheDocument();
     expect(panel).not.toHaveTextContent("/live/");
@@ -124,7 +124,7 @@ describe("SourceChannelsPage", () => {
     const { user } = renderRoute("/settings/sources/src_1");
     await screen.findByRole("list", { name: "Channels in Home" });
     await user.click(rowButton("Channel 2"));
-    expect(await screen.findByText("Channel 2 [orig]")).toBeInTheDocument();
+    expect(await screen.findByText("Originally: Channel 2 [orig]")).toBeInTheDocument();
   });
 
   it("moves between rows with the arrow keys, Home and End", async () => {

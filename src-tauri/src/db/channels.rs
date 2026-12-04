@@ -5,13 +5,14 @@ use std::collections::{HashMap, HashSet};
 
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
 
+use crate::catalog_fetch::WEB_ATTRIBUTION;
 use crate::discovery::identity::{channel_id, meta_hash};
 use crate::discovery::normalize::{fold, language};
 use crate::discovery::primary;
 use crate::discovery::{NewChannel, ParsedCatalog, stream_url};
 use crate::errors::AppError;
 use crate::models::channel::{
-    ChannelDetail, ChannelPage, ChannelSummary, Genre, HealthStatus, Language,
+    ChannelDetail, ChannelPage, ChannelSourceRef, ChannelSummary, Genre, HealthStatus, Language,
 };
 use crate::models::health::{FailureKind, HealthFilter, HealthReason};
 use crate::models::import::{ImportReport, SkipCount};
@@ -511,7 +512,6 @@ pub fn detail(conn: &Connection, channel_id: &str) -> Result<ChannelDetail, AppE
                         updated_at: row.get(n + 8)?,
                         next_check_at: None,
                         recent_checks: Vec::new(),
-                        // Filled by T034 (004 US3).
                         sources: Vec::new(),
                         has_logo: row.get(n + 11)?,
                     },
@@ -555,5 +555,31 @@ pub fn detail(conn: &Connection, channel_id: &str) -> Result<ChannelDetail, AppE
         |r| r.get(0),
     )?;
     detail.same_stream_source_count = u32::try_from(others).unwrap_or(u32::MAX);
+    detail.sources = stream_sources(conn, &stream_key)?;
     Ok(detail)
+}
+
+/// Every turned-on source holding the stream: the primary's source first, then by name
+/// (004 contracts/commands.md `get_channel`). Web catalogs carry the "User-provided"
+/// attribution (constitution Principle I).
+fn stream_sources(conn: &Connection, stream_key: &str) -> Result<Vec<ChannelSourceRef>, AppError> {
+    let rows = conn
+        .prepare_cached(
+            "SELECT s.id, s.display_name, coalesce(s.attribution, '')
+             FROM channels c JOIN sources s ON s.id = c.source_id
+             WHERE c.stream_key = ?1 AND s.enabled = 1
+             GROUP BY s.id
+             ORDER BY max(c.is_primary) DESC, s.display_name COLLATE NOCASE, s.id",
+        )?
+        .query_map([stream_key], |r| {
+            let attribution: String = r.get(2)?;
+            Ok(ChannelSourceRef {
+                source_id: r.get(0)?,
+                source_name: r.get(1)?,
+                user_provided: attribution == WEB_ATTRIBUTION,
+                attribution,
+            })
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(rows)
 }

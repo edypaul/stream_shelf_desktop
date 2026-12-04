@@ -18,6 +18,7 @@ import type {
   Genre,
   HealthFilter,
 } from "../../lib/tauri";
+import { GENRE_LABEL } from "../../lib/genres";
 import { DEFAULT_QUERY, useDiscoverStore } from "../../stores/discoverStore";
 
 /** Same wording as the Phase 3 channel list; contract order. */
@@ -46,18 +47,6 @@ const LISTS: readonly { key: ListKey; label: string; plural: string }[] = [
   { key: "genres", label: "Genre", plural: "genres" },
   { key: "sources", label: "Source", plural: "sources" },
 ];
-
-const GENRE_LABEL: Record<Genre, string> = {
-  news: "News",
-  sports: "Sports",
-  movies: "Movies",
-  entertainment: "Entertainment",
-  kids: "Kids",
-  music: "Music",
-  documentary: "Documentary",
-  general: "General",
-  other: "Other",
-};
 
 /** Lower case without accents, for the filter box. */
 const loose = (s: string) => s.normalize("NFKD").replace(/\p{M}/gu, "").toLocaleLowerCase();

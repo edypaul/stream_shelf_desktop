@@ -144,3 +144,114 @@ fn health_totals_per_source() {
         }
     );
 }
+
+// ---------- 004 T032: every source of a stream, and the logo flag ----------
+
+use common::entry;
+use streamshelf_lib::errors::ErrorCode;
+
+/// `(name, attribution, userProvided)` of each listed source.
+fn listed(env: &Env, channel_id: &str) -> Vec<(String, String, bool)> {
+    env.sql(|c| channels::detail(c, channel_id).unwrap())
+        .sources
+        .into_iter()
+        .map(|s| (s.source_name, s.attribution, s.user_provided))
+        .collect()
+}
+
+fn row(name: &str, attribution: &str, user: bool) -> (String, String, bool) {
+    (name.to_owned(), attribution.to_owned(), user)
+}
+
+#[test]
+fn detail_lists_every_turned_on_source_primary_first() {
+    let env = env();
+    let shared = "https://shared.invalid/live.m3u8";
+    let zeta = env.add_library(
+        "zeta.m3u",
+        &[entry("Shared", shared).logo("https://logo.invalid/s.png")],
+    );
+    let alpha = env.add_library("alpha.m3u", &[entry("Shared Alpha", shared)]);
+    let beta = env.add_library(
+        "beta.m3u",
+        &[
+            entry("Shared Beta", shared),
+            entry("Only Beta", "https://b.invalid/x"),
+        ],
+    );
+    // A web catalog carries the "User-provided" attribution.
+    env.sql(|c| {
+        c.execute(
+            "UPDATE sources SET attribution = 'User-provided' WHERE id = ?1",
+            [&alpha.id],
+        )
+        .unwrap()
+    });
+    let beta_ids = env.ids_by_name(&beta.id);
+    let from_beta = &beta_ids["Shared Beta"];
+
+    // Opened from any copy: the primary's source (oldest) first, then by name.
+    let all = vec![
+        row("zeta", "Imported from zeta.m3u", false),
+        row("alpha", "User-provided", true),
+        row("beta", "Imported from beta.m3u", false),
+    ];
+    assert_eq!(listed(&env, from_beta), all);
+    assert_eq!(listed(&env, &env.ids_by_name(&zeta.id)["Shared"]), all);
+    assert_eq!(
+        listed(&env, &beta_ids["Only Beta"]),
+        vec![row("beta", "Imported from beta.m3u", false)]
+    );
+
+    // A turned-off source is left out; turning off the primary's source moves it.
+    env.sql(|c| sources::set_enabled(c, &alpha.id, false).unwrap());
+    assert_eq!(
+        listed(&env, from_beta),
+        vec![
+            row("zeta", "Imported from zeta.m3u", false),
+            row("beta", "Imported from beta.m3u", false),
+        ]
+    );
+    env.sql(|c| sources::set_enabled(c, &alpha.id, true).unwrap());
+    env.sql(|c| sources::set_enabled(c, &zeta.id, false).unwrap());
+    assert_eq!(
+        listed(&env, from_beta),
+        vec![
+            row("alpha", "User-provided", true),
+            row("beta", "Imported from beta.m3u", false),
+        ]
+    );
+}
+
+#[test]
+fn detail_has_logo_follows_the_stored_address() {
+    let env = env();
+    let s = env.add_library(
+        "l.m3u",
+        &[
+            entry("With Logo", "https://a.invalid/x").logo("https://logo.invalid/a.png"),
+            entry("Without Logo", "https://b.invalid/x"),
+        ],
+    );
+    let ids = env.ids_by_name(&s.id);
+    let has_logo = |name: &str| env.sql(|c| channels::detail(c, &ids[name]).unwrap().has_logo);
+    assert!(has_logo("With Logo"));
+    assert!(!has_logo("Without Logo"));
+    let json = env
+        .sql(|c| serde_json::to_string(&channels::detail(c, &ids["With Logo"]).unwrap()))
+        .unwrap();
+    assert!(
+        !json.contains("logo.invalid"),
+        "the logo address is never sent"
+    );
+}
+
+#[test]
+fn detail_of_a_removed_channel_is_not_found() {
+    let env = env();
+    let s = env.add_library("gone.m3u", &[entry("Gone", "https://g.invalid/x")]);
+    let id = env.ids_by_name(&s.id)["Gone"].clone();
+    env.sql(|c| sources::remove(c, &s.id).unwrap());
+    let err = env.sql(|c| channels::detail(c, &id).unwrap_err());
+    assert_eq!(err.code, ErrorCode::NotFound);
+}
