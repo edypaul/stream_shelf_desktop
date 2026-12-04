@@ -77,9 +77,10 @@ its reason, and the alternatives considered.
   The webview waits 150 ms after typing stops, asks for the page, and asks for facets once the page
   has arrived, so the cards come first. Budget (SC-002): 150 ms wait + ≤ 150 ms for the page and its
   counts = cards within 300 ms; facets within a further 300 ms.
-- **Query building** is one Rust function, `db::discover::where_clause(query, skip)`, which
-  returns SQL text with numbered parameters. `skip` names the filter left out when counting that
-  filter's values. Only fixed SQL fragments are ever concatenated; every user value is a bound
+- **Query building** is one Rust function, `db::discover::where_clause(query, skip, with_health)`,
+  which returns SQL text with numbered parameters. `skip` names the filter left out when counting
+  that filter's values; `with_health` adds the health choice (left out for `hiddenByHealth` and
+  the health counts). Only fixed SQL fragments are ever concatenated; every user value is a bound
   parameter.
 - **Offset paging** (`LIMIT/OFFSET`) over the sort index is fast enough at 50,000 rows (the
   webview requests pages near the visible range only); keyset paging was considered and deferred

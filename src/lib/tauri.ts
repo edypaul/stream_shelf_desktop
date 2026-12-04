@@ -15,6 +15,7 @@ import type { Settings } from "./bindings/Settings";
 import type { SettingsPatch } from "./bindings/SettingsPatch";
 import type { ChannelDetail } from "./bindings/ChannelDetail";
 import type { ChannelPage } from "./bindings/ChannelPage";
+import type { DiscoverFacets } from "./bindings/DiscoverFacets";
 import type { DiscoverPage } from "./bindings/DiscoverPage";
 import type { DiscoverQuery } from "./bindings/DiscoverQuery";
 import type { ImportOutcome } from "./bindings/ImportOutcome";
@@ -153,3 +154,7 @@ export const discoverChannels = (
   offset: number,
   limit: number,
 ): Promise<DiscoverPage> => call<DiscoverPage>("discover_channels", { query, offset, limit });
+
+/** Counts for every filter value and health choice, given the rest of the query. */
+export const discoverFacets = (query: DiscoverQuery): Promise<DiscoverFacets> =>
+  call<DiscoverFacets>("discover_facets", { query });

@@ -4,8 +4,10 @@
 import { create } from "zustand";
 import {
   discoverChannels,
+  discoverFacets,
   errorMessage,
   type ChannelCard,
+  type DiscoverFacets,
   type DiscoverQuery,
   type ScanStatus,
   type SourceSummary,
@@ -35,6 +37,8 @@ type DiscoverState = {
   /** Matches with the chosen health; null before the first result. */
   total: number | null;
   hiddenByHealth: number;
+  /** Counts per filter value, asked for after each first page (research.md R4). */
+  facets: DiscoverFacets | null;
   /** A reload is in flight (old cards stay, dimmed). */
   loading: boolean;
   error: string | null;
@@ -69,6 +73,7 @@ export const initialDiscoverState = {
   pages: new Map<number, ChannelCard[]>(),
   total: null,
   hiddenByHealth: 0,
+  facets: null,
   loading: false,
   error: null,
   stale: false,
@@ -129,6 +134,16 @@ export const useDiscoverStore = create<DiscoverState>()((set, get) => {
     );
   }
 
+  /** Facets follow the cards, so the cards come first. A failure keeps the old counts. */
+  function fetchFacets(gen: number) {
+    discoverFacets(get().query).then(
+      (facets) => {
+        if (gen === generation) set({ facets });
+      },
+      () => {},
+    );
+  }
+
   function watch() {
     if (watching) return;
     watching = true;
@@ -184,6 +199,7 @@ export const useDiscoverStore = create<DiscoverState>()((set, get) => {
           focusIndex: 0,
           announcement: result.total === 0 ? "No channels found" : `${plural(result.total)} found`,
         }));
+        fetchFacets(gen);
       } catch (error: unknown) {
         if (gen !== generation) return;
         requested = new Set();

@@ -1,7 +1,7 @@
-// 004 T018 — the Discover page (contracts/ui.md "Discover"). Filter counts arrive with US2.
+// 004 T018 — the Discover page (contracts/ui.md "Discover").
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import type { ChannelCard, DiscoverQuery, SourceSummary } from "../../lib/tauri";
+import { beforeEach, describe, expect, it } from "vitest";
+import type { ChannelCard, DiscoverPage, DiscoverQuery, SourceSummary } from "../../lib/tauri";
 import { resetDiscoverStore } from "../../stores/discoverStore";
 import { initialScanState, useScanStore } from "../../stores/scanStore";
 import { initialSourcesState, useSourcesStore } from "../../stores/sourcesStore";
@@ -9,6 +9,7 @@ import { renderRoute } from "../../test/renderRoute";
 import {
   NOW,
   called,
+  deferred,
   emitHealth,
   emitScanStatus,
   lastCall,
@@ -18,26 +19,9 @@ import {
   mockSourcesBackend,
   running,
 } from "../../test/sourcesBackend";
+import { fakeLayout } from "../../test/layout";
 
-const saved = {
-  clientHeight: Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientHeight"),
-  clientWidth: Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientWidth"),
-};
-beforeAll(() => {
-  Object.defineProperty(HTMLElement.prototype, "clientHeight", {
-    configurable: true,
-    get: () => 640,
-  });
-  Object.defineProperty(HTMLElement.prototype, "clientWidth", {
-    configurable: true,
-    get: () => 800,
-  });
-});
-afterAll(() => {
-  for (const [key, descriptor] of Object.entries(saved)) {
-    if (descriptor) Object.defineProperty(HTMLElement.prototype, key, descriptor);
-  }
-});
+fakeLayout();
 
 function card(i: number, name: string, overrides: Partial<ChannelCard> = {}): ChannelCard {
   return {
@@ -262,6 +246,28 @@ describe("DiscoverPage", () => {
     await waitFor(() => expect(called(calls, "discover_channels")).toHaveLength(before + 1));
     expect(lastCall(calls, "discover_channels")?.args).toMatchObject({ offset: 0 });
     await waitFor(() => expect(screen.queryByText("Channel health changed")).toBeNull());
+  });
+
+  it("asks for filter counts only after the cards arrive", async () => {
+    const page = deferred<DiscoverPage>();
+    const calls = mockSourcesBackend({
+      list_sources: () => [makeSource()],
+      discover_channels: () => page.promise,
+    });
+    renderRoute("/discover");
+    await waitFor(() => expect(called(calls, "discover_channels")).toHaveLength(1));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(called(calls, "discover_facets")).toHaveLength(0);
+    await act(async () => {
+      page.resolve({ total: 1, offset: 0, items: [CARDS[0]], hiddenByHealth: 0 });
+      await page.promise;
+    });
+    await waitFor(() => expect(called(calls, "discover_facets")).toHaveLength(1));
+    expect(called(calls, "discover_facets")[0].args).toEqual({
+      query: called(calls, "discover_channels")[0].args.query,
+    });
+    const order = calls.map((c) => c.cmd).filter((c) => c.startsWith("discover_"));
+    expect(order).toEqual(["discover_channels", "discover_facets"]);
   });
 
   it("keeps the search and results when coming back", async () => {

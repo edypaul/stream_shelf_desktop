@@ -2,30 +2,12 @@
 import { useState } from "react";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { ChannelCard } from "../../lib/tauri";
 import { ChannelGrid, columnsFor } from "./ChannelGrid";
+import { fakeLayout } from "../../test/layout";
 
-// jsdom has no layout: 800 px wide (4 columns) and 640 px high (2 full rows per screen).
-const saved = {
-  clientHeight: Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientHeight"),
-  clientWidth: Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientWidth"),
-};
-beforeAll(() => {
-  Object.defineProperty(HTMLElement.prototype, "clientHeight", {
-    configurable: true,
-    get: () => 640,
-  });
-  Object.defineProperty(HTMLElement.prototype, "clientWidth", {
-    configurable: true,
-    get: () => 800,
-  });
-});
-afterAll(() => {
-  for (const [key, descriptor] of Object.entries(saved)) {
-    if (descriptor) Object.defineProperty(HTMLElement.prototype, key, descriptor);
-  }
-});
+fakeLayout();
 
 const minutesAgo = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
 

@@ -8,10 +8,12 @@ use rusqlite::types::Value;
 use rusqlite::{Connection, params_from_iter};
 
 use crate::discovery::normalize::fold::fold;
+use crate::discovery::normalize::{country, language};
 use crate::errors::AppError;
-use crate::models::channel::HealthStatus;
+use crate::models::channel::{Genre, HealthStatus};
 use crate::models::discover::{
-    ChannelCard, DiscoverPage, DiscoverQuery, DiscoverSort, MAX_TEXT_CHARS,
+    ChannelCard, DiscoverFacets, DiscoverPage, DiscoverQuery, DiscoverSort, FacetValue,
+    HealthCounts, MAX_TEXT_CHARS,
 };
 use crate::models::health::{FailureKind, HealthFilter, HealthReason};
 
@@ -52,11 +54,69 @@ impl Where {
         self.params.push(value.into());
         format!("?{}", self.params.len())
     }
+
+    /// Bind every value and return `?a, ?b, …`.
+    fn bind_list<'a>(&mut self, values: impl IntoIterator<Item = &'a str>) -> String {
+        values
+            .into_iter()
+            .map(|v| self.bind(v.to_owned()))
+            .collect::<Vec<_>>()
+            .join(", ")
+    }
+
+    /// One filter: chosen values OR "unknown" (research.md R5). Nothing when no value is
+    /// chosen. `known` builds the condition for a non-empty list of placeholders.
+    fn filter(
+        &mut self,
+        values: &[String],
+        unknown: Option<&str>,
+        known: impl FnOnce(&str) -> String,
+    ) {
+        if values.is_empty() {
+            return;
+        }
+        let codes: Vec<&str> = values
+            .iter()
+            .map(String::as_str)
+            .filter(|v| *v != UNKNOWN)
+            .collect();
+        let mut parts = Vec::new();
+        if !codes.is_empty() {
+            let list = self.bind_list(codes);
+            parts.push(known(&list));
+        }
+        if let Some(unknown) = unknown
+            && values.iter().any(|v| v == UNKNOWN)
+        {
+            parts.push(unknown.to_owned());
+        }
+        if parts.is_empty() {
+            // Only "unknown" for a filter that has no unknown value: nothing matches.
+            parts.push("0".to_owned());
+        }
+        self.and(&format!("({})", parts.join(" OR ")));
+    }
 }
 
+/// The value standing for "no country" or "no language".
+pub const UNKNOWN: &str = "unknown";
+
+/// A filter whose own values are counted with that filter left out (FR-009).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Facet {
+    Country,
+    Language,
+    Genre,
+    Source,
+}
+
+const NO_LANGUAGE: &str =
+    "NOT EXISTS (SELECT 1 FROM channel_languages l WHERE l.channel_id = c.id)";
+
 /// The condition for `query`: primary channels (which are always in turned-on sources),
-/// every search word, and the health choice when `with_health` is set.
-pub fn where_clause(query: &DiscoverQuery, with_health: bool) -> Where {
+/// every search word, every filter except `skip`, and the health choice when `with_health`
+/// is set.
+pub fn where_clause(query: &DiscoverQuery, skip: Option<Facet>, with_health: bool) -> Where {
     let mut w = Where {
         sql: "c.is_primary = 1".to_owned(),
         params: Vec::new(),
@@ -66,6 +126,33 @@ pub fn where_clause(query: &DiscoverQuery, with_health: bool) -> Where {
         // needed, and no character of the word has a special meaning (research.md R2).
         let p = w.bind(word);
         w.and(&format!("instr(c.search_text, {p}) > 0"));
+    }
+    if skip != Some(Facet::Country) {
+        w.filter(&query.countries, Some("c.country_code IS NULL"), |list| {
+            format!("c.country_code IN ({list})")
+        });
+    }
+    if skip != Some(Facet::Language) {
+        w.filter(&query.languages, Some(NO_LANGUAGE), |list| {
+            format!(
+                "EXISTS (SELECT 1 FROM channel_languages l
+                         WHERE l.channel_id = c.id AND l.language IN ({list}))"
+            )
+        });
+    }
+    if skip != Some(Facet::Genre) {
+        let genres: Vec<String> = query.genres.iter().map(|g| g.as_str().to_owned()).collect();
+        w.filter(&genres, None, |list| {
+            format!(
+                "EXISTS (SELECT 1 FROM channel_genres g
+                         WHERE g.channel_id = c.id AND g.genre IN ({list}))"
+            )
+        });
+    }
+    if skip != Some(Facet::Source) {
+        w.filter(&query.sources, None, |list| {
+            format!("c.source_id IN ({list})")
+        });
     }
     if with_health && let Some(health) = query.health.sql() {
         w.and(health);
@@ -128,7 +215,7 @@ pub fn page(
     let limit = limit.clamp(1, MAX_LIMIT);
 
     // Both counts in one pass over the matches ignoring health.
-    let all = where_clause(query, false);
+    let all = where_clause(query, None, false);
     let shown = match query.health.sql() {
         Some(health) => format!("sum(CASE WHEN {health} THEN 1 ELSE 0 END)"),
         None => "count(*)".to_owned(),
@@ -140,7 +227,7 @@ pub fn page(
     )?;
     let total = total.unwrap_or(0);
 
-    let mut w = where_clause(query, true);
+    let mut w = where_clause(query, None, true);
     let limit_p = w.bind(i64::from(limit));
     let offset_p = w.bind(i64::from(offset));
     let items = conn
@@ -162,6 +249,181 @@ pub fn page(
         } else {
             count_u32(matches - total)
         },
+    })
+}
+
+/// `(value, label, count)` rows of one facet query.
+fn facet_rows(conn: &Connection, sql: &str, w: &Where) -> rusqlite::Result<Vec<FacetValue>> {
+    conn.prepare_cached(sql)?
+        .query_map(params_from_iter(w.params.iter()), |r| {
+            Ok(FacetValue {
+                value: r.get(0)?,
+                label: r.get(1)?,
+                count: count_u32(r.get(2)?),
+            })
+        })?
+        .collect()
+}
+
+/// List every chosen value (with 0 when it has no matches), then sort by label with
+/// "Unknown" last (research.md R5).
+fn finish(
+    mut values: Vec<FacetValue>,
+    chosen: &[String],
+    label_of: impl Fn(&str) -> String,
+) -> Vec<FacetValue> {
+    for value in chosen {
+        if !values.iter().any(|v| &v.value == value) {
+            values.push(FacetValue {
+                value: value.clone(),
+                label: label_of(value),
+                count: 0,
+            });
+        }
+    }
+    values.retain(|v| v.count > 0 || chosen.contains(&v.value));
+    values.sort_by_cached_key(|v| (v.value == UNKNOWN, fold(&v.label), v.value.clone()));
+    values
+}
+
+fn country_label(code: &str) -> String {
+    if code == UNKNOWN {
+        return "Unknown".to_owned();
+    }
+    country::lookup_code(code).map_or_else(|| code.to_owned(), |c| c.name.to_owned())
+}
+
+fn language_label(code: &str) -> String {
+    if code == UNKNOWN {
+        return "Unknown".to_owned();
+    }
+    language::name_of(code).unwrap_or(code).to_owned()
+}
+
+/// Count for each filter value given the search, the health choice and every other filter,
+/// and the count for each health choice given the search and every filter
+/// (contracts/commands.md `discover_facets`).
+pub fn facets(conn: &Connection, query: &DiscoverQuery) -> Result<DiscoverFacets, AppError> {
+    let w = where_clause(query, Some(Facet::Country), true);
+    let countries = facet_rows(
+        conn,
+        &format!(
+            "SELECT coalesce(c.country_code, '{UNKNOWN}'),
+                    coalesce(max(c.country_name), c.country_code, 'Unknown'), count(*)
+             FROM channels c WHERE {} GROUP BY c.country_code",
+            w.sql
+        ),
+        &w,
+    )?;
+    let countries = finish(countries, &query.countries, country_label);
+
+    let w = where_clause(query, Some(Facet::Language), true);
+    let mut languages: Vec<FacetValue> = facet_rows(
+        conn,
+        &format!(
+            "SELECT l.language, l.language, count(*)
+             FROM channels c JOIN channel_languages l ON l.channel_id = c.id
+             WHERE {} GROUP BY l.language",
+            w.sql
+        ),
+        &w,
+    )?
+    .into_iter()
+    .map(|v| FacetValue {
+        label: language_label(&v.value),
+        ..v
+    })
+    .collect();
+    let unknown: i64 = conn.query_row(
+        &format!(
+            "SELECT count(*) FROM channels c WHERE {} AND {NO_LANGUAGE}",
+            w.sql
+        ),
+        params_from_iter(w.params.iter()),
+        |r| r.get(0),
+    )?;
+    languages.push(FacetValue {
+        value: UNKNOWN.to_owned(),
+        label: "Unknown".to_owned(),
+        count: count_u32(unknown),
+    });
+    let languages = finish(languages, &query.languages, language_label);
+
+    let w = where_clause(query, Some(Facet::Genre), true);
+    let genres = facet_rows(
+        conn,
+        &format!(
+            "SELECT g.genre, g.genre, count(*)
+             FROM channels c JOIN channel_genres g ON g.channel_id = c.id
+             WHERE {} GROUP BY g.genre",
+            w.sql
+        ),
+        &w,
+    )?;
+    let genre_label = |v: &str| Genre::parse(v).map_or_else(|| v.to_owned(), |g| g.label().into());
+    let genres = genres
+        .into_iter()
+        .map(|v| FacetValue {
+            label: genre_label(&v.value),
+            ..v
+        })
+        .collect();
+    let chosen_genres: Vec<String> = query.genres.iter().map(|g| g.as_str().to_owned()).collect();
+    let genres = finish(genres, &chosen_genres, genre_label);
+
+    let w = where_clause(query, Some(Facet::Source), true);
+    let sources = facet_rows(
+        conn,
+        &format!(
+            "SELECT s.id, s.display_name, count(*)
+             FROM channels c JOIN sources s ON s.id = c.source_id
+             WHERE {} GROUP BY s.id",
+            w.sql
+        ),
+        &w,
+    )?;
+    let source_label = |id: &str| {
+        conn.query_row(
+            "SELECT display_name FROM sources WHERE id = ?1",
+            [id],
+            |r| r.get::<_, String>(0),
+        )
+        .unwrap_or_else(|_| "Removed source".to_owned())
+    };
+    let sources = finish(sources, &query.sources, source_label);
+
+    let w = where_clause(query, None, false);
+    let sum = |f: HealthFilter| {
+        format!(
+            "coalesce(sum(CASE WHEN {} THEN 1 ELSE 0 END), 0)",
+            f.sql().unwrap_or("1")
+        )
+    };
+    let health = conn.query_row(
+        &format!(
+            "SELECT {}, count(*), {}, {} FROM channels c WHERE {}",
+            sum(HealthFilter::Playable),
+            sum(HealthFilter::Unavailable),
+            sum(HealthFilter::Unknown),
+            w.sql
+        ),
+        params_from_iter(w.params.iter()),
+        |r| {
+            Ok(HealthCounts {
+                playable: count_u32(r.get(0)?),
+                all: count_u32(r.get(1)?),
+                unavailable: count_u32(r.get(2)?),
+                unknown: count_u32(r.get(3)?),
+            })
+        },
+    )?;
+
+    Ok(DiscoverFacets {
+        countries,
+        languages,
+        genres,
+        sources,
+        health,
     })
 }
 
@@ -205,7 +467,7 @@ mod tests {
 
     #[test]
     fn every_word_is_a_bound_parameter() {
-        let w = where_clause(&text("100% news' OR 1=1 --"), false);
+        let w = where_clause(&text("100% news' OR 1=1 --"), None, false);
         assert_eq!(
             w.sql,
             "c.is_primary = 1 AND instr(c.search_text, ?1) > 0 \
@@ -224,24 +486,79 @@ mod tests {
     #[test]
     fn only_primaries_and_health_per_filter() {
         let mut q = DiscoverQuery::default();
-        assert_eq!(where_clause(&q, false).sql, "c.is_primary = 1");
+        assert_eq!(where_clause(&q, None, false).sql, "c.is_primary = 1");
         assert_eq!(
-            where_clause(&q, true).sql,
+            where_clause(&q, None, true).sql,
             "c.is_primary = 1 AND c.health_status IN ('healthy', 'degraded')"
         );
         q.health = HealthFilter::All;
-        assert_eq!(where_clause(&q, true).sql, "c.is_primary = 1");
+        assert_eq!(where_clause(&q, None, true).sql, "c.is_primary = 1");
         q.health = HealthFilter::Unavailable;
         assert!(
-            where_clause(&q, true)
+            where_clause(&q, None, true)
                 .sql
                 .ends_with("c.health_status = 'unavailable'")
         );
         q.health = HealthFilter::Unknown;
         assert!(
-            where_clause(&q, true)
+            where_clause(&q, None, true)
                 .sql
                 .ends_with("c.health_status IN ('unknown', 'checking')")
+        );
+    }
+
+    #[test]
+    fn filters_bind_values_and_handle_unknown() {
+        let q = DiscoverQuery {
+            countries: vec!["ES".into(), UNKNOWN.into()],
+            languages: vec![UNKNOWN.into()],
+            genres: vec![Genre::News, Genre::Kids],
+            sources: vec!["src_1".into()],
+            ..DiscoverQuery::default()
+        };
+        let w = where_clause(&q, None, false);
+        assert!(
+            w.sql
+                .contains("(c.country_code IN (?1) OR c.country_code IS NULL)")
+        );
+        assert!(w.sql.contains(&format!("({NO_LANGUAGE})")));
+        assert!(w.sql.contains("g.genre IN (?2, ?3)"));
+        assert!(w.sql.contains("(c.source_id IN (?4))"));
+        assert_eq!(
+            w.params,
+            ["ES", "news", "kids", "src_1"]
+                .map(|s| Value::Text(s.to_owned()))
+                .to_vec()
+        );
+        assert!(!w.sql.contains("ES") && !w.sql.contains("src_1"));
+    }
+
+    #[test]
+    fn skip_leaves_out_one_filter() {
+        let q = DiscoverQuery {
+            countries: vec!["ES".into()],
+            languages: vec!["es".into()],
+            genres: vec![Genre::News],
+            sources: vec!["src_1".into()],
+            ..DiscoverQuery::default()
+        };
+        let sql = |skip| where_clause(&q, Some(skip), false).sql;
+        assert!(!sql(Facet::Country).contains("country_code"));
+        assert!(!sql(Facet::Language).contains("channel_languages"));
+        assert!(!sql(Facet::Genre).contains("channel_genres"));
+        assert!(!sql(Facet::Source).contains("source_id"));
+        assert!(sql(Facet::Source).contains("country_code"));
+    }
+
+    #[test]
+    fn an_unknown_source_matches_nothing() {
+        let q = DiscoverQuery {
+            sources: vec![UNKNOWN.into()],
+            ..DiscoverQuery::default()
+        };
+        assert_eq!(
+            where_clause(&q, None, false).sql,
+            "c.is_primary = 1 AND (0)"
         );
     }
 

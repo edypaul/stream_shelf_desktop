@@ -102,15 +102,15 @@
 
 ### Tests for User Story 2
 
-- [ ] T026 [P] [US2] Extend `src-tauri/tests/discover.rs` with table-driven US2 cases (SC-004): each filter alone; several values in one filter (union); filters combined (intersection); Unknown country and language; source filter including a turned-off source ID (matches nothing); facets count values given the search and the other filters, keep chosen values with 0; health counts; Country, Recently added and Reliability sorts (health rank, then success share from `Channel.recentOk`/`Channel.recentTotal`, then name); over-long filter lists are a `validation` error; facets under 300 ms at 50,000 channels (SC-002).
-- [ ] T027 [P] [US2] Write Vitest tests in `src/features/discover/FilterBar.test.tsx`: each filter popover lists values with counts and a filter box above 12 values; multi-select; Health single choice with Phase 3 wording; chips with "Remove filter: …" names; Clear all keeps the sort; sort select; returning to Discover in the same session restores query, results and scroll position (FR-013).
+- [X] T026 [P] [US2] Extend `src-tauri/tests/discover.rs` with table-driven US2 cases (SC-004): each filter alone; several values in one filter (union); filters combined (intersection); Unknown country and language; source filter including a turned-off source ID (matches nothing); facets count values given the search and the other filters, keep chosen values with 0; health counts; Country, Recently added and Reliability sorts (health rank, then success share from `Channel.recentOk`/`Channel.recentTotal`, then name); over-long filter lists are a `validation` error; facets under 300 ms at 50,000 channels (SC-002).
+- [X] T027 [P] [US2] Write Vitest tests in `src/features/discover/FilterBar.test.tsx`: each filter popover lists values with counts and a filter box above 12 values; multi-select; Health single choice with Phase 3 wording; chips with "Remove filter: …" names; Clear all keeps the sort; sort select; returning to Discover in the same session restores query, results and scroll position (FR-013).
 
 ### Implementation for User Story 2
 
-- [ ] T028 [US2] Extend `src-tauri/src/db/discover.rs` with the country, language, genre and source conditions (research.md R5), the `skip` parameter, `facets()` and the three other sorts (research.md R3). Make T026 pass.
-- [ ] T029 [US2] Add the `discover_facets` command in `src-tauri/src/commands/discover.rs` and register it.
-- [ ] T030 [US2] Add the `discoverFacets` wrapper; load facets after each page in `src/stores/discoverStore.ts`; keep the query, pages and scroll offset for the session.
-- [ ] T031 [US2] Create `src/features/discover/FilterBar.tsx` (popovers, chips, Clear all, sort select) and mount it in `DiscoverPage.tsx`. Make T027 pass.
+- [X] T028 [US2] Extend `src-tauri/src/db/discover.rs` with the country, language, genre and source conditions (research.md R5), the `skip` parameter, `facets()` and the three other sorts (research.md R3). Make T026 pass.
+- [X] T029 [US2] Add the `discover_facets` command in `src-tauri/src/commands/discover.rs` and register it.
+- [X] T030 [US2] Add the `discoverFacets` wrapper; load facets after each page in `src/stores/discoverStore.ts`; keep the query, pages and scroll offset for the session.
+- [X] T031 [US2] Create `src/features/discover/FilterBar.tsx` (popovers, chips, Clear all, sort select) and mount it in `DiscoverPage.tsx`. Make T027 pass.
 
 **Checkpoint**: Search and filters together meet the phase acceptance criterion.
 

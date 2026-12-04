@@ -66,6 +66,14 @@ export function ChannelGrid(props: ChannelGridProps) {
     return () => observer.disconnect();
   }, []);
 
+  // Back where the user left Discover (FR-013); `initialOffset` only seeds the virtualizer.
+  const restoreTo = useRef(props.initialScrollTop);
+  useLayoutEffect(() => {
+    if (scrollRef.current && restoreTo.current > 0) {
+      scrollRef.current.scrollTop = restoreTo.current;
+    }
+  }, []);
+
   const cols = columnsFor(width);
   const rows = Math.ceil(total / cols);
   const active = Math.min(focusIndex, Math.max(0, total - 1));

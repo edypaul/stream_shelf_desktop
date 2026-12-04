@@ -9,6 +9,7 @@ import { patchChannel, useScanStore } from "../../stores/scanStore";
 import { useSourcesStore } from "../../stores/sourcesStore";
 import { DetailPanel } from "../settings/sources/SourceChannelsPage";
 import { ChannelGrid, focusCard } from "./ChannelGrid";
+import { FilterBar } from "./FilterBar";
 import { UpdateNotice } from "./UpdateNotice";
 
 const plural = (n: number) => `${n.toLocaleString()} channel${n === 1 ? "" : "s"}`;
@@ -214,6 +215,8 @@ export function DiscoverPage() {
           className="w-full rounded-lg border border-border bg-surface py-2 pl-9 pr-3 text-text placeholder:text-muted"
         />
       </div>
+
+      <FilterBar />
 
       <p className="mt-3 min-h-6 text-sm text-muted">
         {total !== null && total > 0 && <span>{plural(total)}</span>}
