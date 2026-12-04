@@ -104,6 +104,8 @@ Initial implementation should support:
 
 Do not build a general-purpose crawler that follows arbitrary links across the web. Use known catalog endpoints and explicit source configuration. Add new providers through reviewed adapters.
 
+> **Phase 3 refinement (specs/003-stream-validation-scan):** catalogs are added by the user, as a playlist file or as an M3U web address ("User-provided" attribution). No default catalog ships yet (see §15.1). Web catalogs are refreshed with conditional requests when older than the cache TTL, and only their host and path are shown.
+
 ### 6.2 Metadata normalization
 
 Normalize each discovered entry into a common channel model.
@@ -177,6 +179,8 @@ Reliability rules:
 - Treat HTTP 200 as insufficient proof of a playable video stream.
 - Do not claim a stream is guaranteed to work; show “Last checked” and a health indicator.
 
+> **Phase 3 refinement:** the health states are shown to users as **Working** (`healthy`), **Unstable** (`degraded`: slow to respond or recently unreachable), **Not working** (`unavailable`, with a reason and “May be temporary” for temporary failures) and **Not checked yet** (`unknown`); `checking` is shown only while a check runs and is never stored. Each label has an icon, so meaning never depends on colour. Stages 1–4 plus a bounded media read are implemented; playback feedback (stage 6) waits for Phase 5.
+
 ### 6.5 Startup scan strategy
 
 A full internet-wide scan is neither practical nor appropriate. Use a staged background refresh:
@@ -194,8 +198,8 @@ Provide settings for:
 - Scan interval / cache TTL.
 - Maximum concurrent checks.
 - Network timeout.
-- Pause scan.
-- Manual “Refresh now”.
+- Pause scan. *(Phase 3: replaced by **Stop**, which ends the scan within 5 seconds and keeps its results; the next scan checks only what is still due, so a separate pause is not needed.)*
+- Manual “Refresh now”. *(Phase 3: **Check now** for channels; **Refresh now** per web catalog.)*
 
 The scan must be cancellable and should not block browsing or playback. On metered or limited connections, users should be able to disable automatic scanning.
 
@@ -664,7 +668,7 @@ The MVP is ready when:
 
 Use sensible defaults for the first implementation, but keep these decisions configurable:
 
-1. **Default catalogs:** Which specific public catalogs are permitted and reliable enough to ship enabled?
+1. **Default catalogs:** Which specific public catalogs are permitted and reliable enough to ship enabled? *(Phase 3: still open. Users add their own catalogs by file or web address; none ships enabled.)*
 2. **Player strategy:** Is an embedded player sufficient, or is an external-player fallback required?
 3. **EPG:** Should electronic program guide data be part of the MVP or a later release?
 4. **M3U export:** Include it in the first release or only JSON import/export?

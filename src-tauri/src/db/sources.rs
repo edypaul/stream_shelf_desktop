@@ -2,31 +2,77 @@
 
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
+use crate::catalog_fetch;
 use crate::errors::AppError;
+use crate::models::health::HealthTotals;
 use crate::models::import::ImportReport;
-use crate::models::source::{SourceFormat, SourceSummary};
+use crate::models::source::{RefreshError, RefreshErrorReason, SourceFormat, SourceSummary};
 
 /// Longest display name, in characters (data-model.md `Source.displayName`).
 pub const MAX_DISPLAY_NAME_CHARS: usize = 80;
 
+// Health totals use idx_channels_source_health (data-model.md `Source.healthTotals`).
 const SELECT: &str = "SELECT s.id, s.display_name, s.location, s.enabled, s.created_at,
             s.last_imported_at, s.last_report,
-            (SELECT COUNT(*) FROM channels c WHERE c.source_id = s.id)
+            (SELECT COUNT(*) FROM channels c WHERE c.source_id = s.id),
+            s.format, s.last_refresh_at, s.last_refresh_error, s.last_refresh_error_at,
+            (SELECT COUNT(*) FROM channels c WHERE c.source_id = s.id AND c.health_status = 'healthy'),
+            (SELECT COUNT(*) FROM channels c WHERE c.source_id = s.id AND c.health_status = 'degraded'),
+            (SELECT COUNT(*) FROM channels c WHERE c.source_id = s.id AND c.health_status = 'unavailable')
      FROM sources s";
+
+fn count(row: &Row<'_>, i: usize) -> rusqlite::Result<u32> {
+    Ok(u32::try_from(row.get::<_, i64>(i)?).unwrap_or(u32::MAX))
+}
 
 fn from_row(row: &Row<'_>) -> rusqlite::Result<SourceSummary> {
     let report: Option<String> = row.get(6)?;
+    let location: String = row.get(2)?;
+    let format = SourceFormat::parse(&row.get::<_, String>(8)?);
+    let channel_count = count(row, 7)?;
+    let (healthy, degraded, unavailable) = (count(row, 12)?, count(row, 13)?, count(row, 14)?);
+    // A web source's location is its full address: only host + path and the last path
+    // segment ever leave this function (FR-035).
+    let (file_name, catalog_display) = match format {
+        SourceFormat::UserM3u => (location, None),
+        SourceFormat::M3u => match url::Url::parse(&location) {
+            Ok(url) => (
+                catalog_fetch::report_name(&url),
+                Some(catalog_fetch::catalog_display(&url)),
+            ),
+            Err(_) => ("(invalid address)".to_owned(), None),
+        },
+    };
+    let last_refresh_error = match (
+        row.get::<_, Option<String>>(10)?,
+        row.get::<_, Option<String>>(11)?,
+    ) {
+        (Some(code), Some(at)) => {
+            RefreshErrorReason::parse(&code).map(|reason| RefreshError { reason, at })
+        }
+        _ => None,
+    };
     Ok(SourceSummary {
         id: row.get(0)?,
         display_name: row.get(1)?,
-        file_name: row.get(2)?,
-        format: SourceFormat::UserM3u,
+        file_name,
+        format,
+        kind: format.kind(),
+        catalog_display,
         enabled: row.get::<_, i64>(3)? != 0,
         created_at: row.get(4)?,
         last_imported_at: row.get(5)?,
         // A report that no longer parses is simply not shown.
         last_report: report.and_then(|json| serde_json::from_str::<ImportReport>(&json).ok()),
-        channel_count: u32::try_from(row.get::<_, i64>(7)?).unwrap_or(u32::MAX),
+        channel_count,
+        last_refresh_at: row.get(9)?,
+        last_refresh_error,
+        health_totals: HealthTotals {
+            healthy,
+            degraded,
+            unavailable,
+            unknown: channel_count.saturating_sub(healthy + degraded + unavailable),
+        },
     })
 }
 
@@ -43,6 +89,29 @@ pub fn get(conn: &Connection, id: &str) -> Result<SourceSummary, AppError> {
     conn.query_row(&format!("{SELECT} WHERE s.id = ?1"), [id], from_row)
         .optional()?
         .ok_or_else(|| AppError::not_found("source"))
+}
+
+/// The stored format of a source, or `None` if it does not exist.
+pub fn format_of(conn: &Connection, id: &str) -> Result<Option<SourceFormat>, AppError> {
+    Ok(conn
+        .query_row("SELECT format FROM sources WHERE id = ?1", [id], |r| {
+            r.get::<_, String>(0)
+        })
+        .optional()?
+        .map(|f| SourceFormat::parse(&f)))
+}
+
+/// Whether a web catalog with this normalized address exists (data-model.md
+/// `Source.kind`, unique web location).
+pub fn web_location_exists(conn: &Connection, location: &str) -> Result<bool, AppError> {
+    Ok(conn
+        .query_row(
+            "SELECT 1 FROM sources WHERE format = 'm3u' AND location = ?1",
+            [location],
+            |_| Ok(()),
+        )
+        .optional()?
+        .is_some())
 }
 
 pub fn exists(conn: &Connection, id: &str) -> Result<bool, AppError> {

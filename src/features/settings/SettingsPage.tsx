@@ -3,6 +3,7 @@ import * as AlertDialog from "@radix-ui/react-alert-dialog";
 import { useAppStatusStore } from "../../stores/appStatusStore";
 import { useSettingsStore } from "../../stores/settingsStore";
 import { AboutDiagnostics } from "./AboutDiagnostics";
+import { ScanControls } from "./ScanControls";
 import { SettingField } from "./SettingField";
 import { SourcesSection } from "./sources/SourcesSection";
 import { SETTING_FIELDS } from "./settingsRules";
@@ -72,6 +73,8 @@ export function SettingsPage() {
           </h2>
           {settings && <RestoreDefaults onConfirm={() => void reset()} />}
         </div>
+
+        <ScanControls />
 
         {loadError && (
           <p

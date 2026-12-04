@@ -41,9 +41,9 @@ fn fresh_file_creates_all_tables_indexes_and_current_version() {
     let opened = db::open_verified(&db_path(&dir)).unwrap();
     let conn = &opened.conn;
 
-    assert_eq!(opened.schema_version, 2);
-    assert_eq!(db::supported_schema_version(), 2);
-    assert_eq!(user_version(conn), 2);
+    assert_eq!(opened.schema_version, 3);
+    assert_eq!(db::supported_schema_version(), 3);
+    assert_eq!(user_version(conn), 3);
 
     let names: Vec<String> = conn
         .prepare("SELECT name FROM sqlite_master WHERE type IN ('table','index') AND name NOT LIKE 'sqlite_%'")
@@ -68,6 +68,9 @@ fn fresh_file_creates_all_tables_indexes_and_current_version() {
         "idx_playlist_channels_order",
         "idx_channels_stream_key",
         "idx_channels_source_name",
+        "scans",
+        "idx_channels_source_health",
+        "idx_sources_web_location",
     ] {
         assert!(names.iter().any(|n| n == expected), "missing {expected}");
     }
@@ -87,7 +90,7 @@ fn reopening_current_version_is_a_noop_that_preserves_data() {
         insert_setting(&opened.conn);
     }
     let opened = db::open_verified(&path).unwrap();
-    assert_eq!(opened.schema_version, 2);
+    assert_eq!(opened.schema_version, 3);
     assert_eq!(setting_count(&opened.conn), 1);
 }
 
@@ -101,7 +104,7 @@ fn upgrade_with_extra_migration_preserves_existing_rows() {
     }
     let extra = vec![M::up("CREATE TABLE test_extra (x INTEGER) STRICT;")];
     let opened = db::open_verified_with(&path, extra).unwrap();
-    assert_eq!(opened.schema_version, 3);
+    assert_eq!(opened.schema_version, 4);
     assert_eq!(
         setting_count(&opened.conn),
         1,
@@ -122,7 +125,7 @@ fn failed_migration_leaves_previous_state() {
     assert_eq!(err.code, DataStoreErrorCode::MigrationFailed);
 
     let conn = Connection::open(&path).unwrap();
-    assert_eq!(user_version(&conn), 2, "FR-015: version unchanged");
+    assert_eq!(user_version(&conn), 3, "FR-015: version unchanged");
     assert_eq!(setting_count(&conn), 1, "FR-015: data unchanged");
 }
 
@@ -167,7 +170,7 @@ fn phase1_database_upgrades_to_v2_keeping_settings() {
         insert_setting(&conn);
     }
     let opened = db::open_verified(&path).unwrap();
-    assert_eq!(opened.schema_version, 2);
+    assert_eq!(opened.schema_version, 3);
     assert_eq!(setting_count(&opened.conn), 1);
     let value: String = opened
         .conn
@@ -262,7 +265,7 @@ fn empty_file_is_treated_as_a_new_database() {
     let path = db_path(&dir);
     fs::write(&path, b"").unwrap();
     let opened = db::open_verified(&path).unwrap();
-    assert_eq!(opened.schema_version, 2);
+    assert_eq!(opened.schema_version, 3);
 }
 
 #[test]
@@ -338,4 +341,141 @@ fn playlist_entry_survives_without_channel_fk() {
         [],
     )
     .unwrap();
+}
+
+/// 003 T005: a Phase 2 (v2) database with sources, channels, history and settings upgrades
+/// to v3 with every row and value kept; new columns get their defaults (data-model.md
+/// `Channel.consecutiveFailures`, `Channel.failureKind`, `HealthCheck.failureKind`, the
+/// Source web fields and `Scan`).
+#[test]
+fn phase2_database_upgrades_to_v3() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = db_path(&dir);
+    let dump = |conn: &Connection| -> Vec<String> {
+        let mut out = Vec::new();
+        for (table, cols) in [
+            ("settings", "key, value, updated_at"),
+            (
+                "sources",
+                "id, display_name, location, format, enabled, last_imported_at, last_report",
+            ),
+            (
+                "channels",
+                "id, name, stream_url, stream_key, source_id, health_status, last_checked_at, last_error, meta_hash",
+            ),
+            (
+                "health_checks",
+                "channel_id, checked_at, status, stage, error, duration_ms",
+            ),
+        ] {
+            let mut stmt = conn
+                .prepare(&format!("SELECT {cols} FROM {table} ORDER BY 1, 2"))
+                .unwrap();
+            let n = stmt.column_count();
+            let rows = stmt
+                .query_map([], |r| {
+                    let vals: Vec<String> = (0..n)
+                        .map(|i| format!("{:?}", r.get_ref(i).unwrap()))
+                        .collect();
+                    Ok(format!("{table}: {}", vals.join(" | ")))
+                })
+                .unwrap()
+                .map(Result::unwrap);
+            out.extend(rows);
+        }
+        out
+    };
+    let before = {
+        let mut conn = Connection::open(&path).unwrap();
+        rusqlite_migration::Migrations::new(vec![
+            M::up(include_str!("../src/db/migrations/0001_initial.sql")),
+            M::up(include_str!(
+                "../src/db/migrations/0002_catalog_ingestion.sql"
+            )),
+        ])
+        .to_latest(&mut conn)
+        .unwrap();
+        assert_eq!(user_version(&conn), 2);
+        conn.execute_batch(
+            "INSERT INTO settings (key, value, updated_at) VALUES ('cache_ttl_hours', '48', 't');
+             INSERT INTO sources (id, display_name, location, format, enabled, created_at, updated_at,
+                                  last_imported_at, last_report)
+                 VALUES ('s1', 'News', 'news.m3u', 'user_m3u', 0, 't', 't', 't', '{}');
+             INSERT INTO channels (id, name, original_name, stream_url, stream_key, source_id,
+                                   health_status, last_checked_at, last_error, meta_hash,
+                                   created_at, updated_at)
+                 VALUES ('c1', 'A', 'A', 'https://example.com/a', 'https://example.com/a', 's1',
+                         'healthy', '2026-12-01T00:00:00Z', NULL, 'h1', 't', 't');
+             INSERT INTO health_checks (channel_id, checked_at, status, stage, error, duration_ms)
+                 VALUES ('c1', '2026-12-01T00:00:00Z', 'healthy', NULL, NULL, 120);",
+        )
+        .unwrap();
+        dump(&conn)
+    };
+
+    let opened = db::open_verified(&path).unwrap();
+    assert_eq!(opened.schema_version, 3);
+    let conn = &opened.conn;
+    assert_eq!(dump(conn), before, "every row and value is kept");
+
+    let (failures, kind): (i64, Option<String>) = conn
+        .query_row(
+            "SELECT consecutive_failures, failure_kind FROM channels WHERE id = 'c1'",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!((failures, kind), (0, None));
+    let hc_kind: Option<String> = conn
+        .query_row("SELECT failure_kind FROM health_checks", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(hc_kind, None);
+    type Web = (
+        Option<String>,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+    );
+    let web: Web = conn
+        .query_row(
+            "SELECT catalog_etag, catalog_last_modified, last_refresh_at, last_refresh_error,
+                    last_refresh_error_at FROM sources WHERE id = 's1'",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+        )
+        .unwrap();
+    assert_eq!(web, (None, None, None, None, None));
+    let scans: i64 = conn
+        .query_row("SELECT COUNT(*) FROM scans", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(scans, 0);
+}
+
+/// 003 T005: the unique partial index refuses a second web source at the same address,
+/// while file sources may share a file name.
+#[test]
+fn web_location_is_unique_but_file_names_are_not() {
+    let dir = tempfile::tempdir().unwrap();
+    let opened = db::open_verified(&db_path(&dir)).unwrap();
+    let conn = &opened.conn;
+    let insert = |id: &str, location: &str, format: &str| {
+        conn.execute(
+            "INSERT INTO sources (id, display_name, location, format, created_at, updated_at)
+             VALUES (?1, ?1, ?2, ?3, 't', 't')",
+            [id, location, format],
+        )
+    };
+    insert("f1", "news.m3u", "user_m3u").unwrap();
+    insert("f2", "news.m3u", "user_m3u").unwrap();
+    insert("w1", "https://example.com/a.m3u", "m3u").unwrap();
+    assert!(insert("w2", "https://example.com/a.m3u", "m3u").is_err());
+    // Isolate the CHECK from the foreign key.
+    conn.pragma_update(None, "foreign_keys", false).unwrap();
+    let bad_kind = conn.execute(
+        "INSERT INTO health_checks (channel_id, checked_at, status, failure_kind)
+         VALUES ('x', 't', 'healthy', 'sometimes')",
+        [],
+    );
+    assert!(bad_kind.is_err(), "failure_kind CHECK is enforced");
 }

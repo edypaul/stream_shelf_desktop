@@ -3,4 +3,4 @@
 /**
  * Partial update: only present fields change.
  */
-export type SettingsPatch = { scanOnStartup?: boolean, cacheTtlHours?: number, maxConcurrentChecks?: number, networkTimeoutSecs?: number, keepPlaybackHistory?: boolean, };
+export type SettingsPatch = { scanOnStartup?: boolean, cacheTtlHours?: number, maxConcurrentChecks?: number, networkTimeoutSecs?: number, keepPlaybackHistory?: boolean, scanNoticeAcknowledged?: boolean, };

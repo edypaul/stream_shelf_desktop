@@ -1,9 +1,13 @@
 // Shared fixtures and a mockIPC backend for the Sources UI tests (specs/002-catalog-ingestion).
 import { mockIPC } from "@tauri-apps/api/mocks";
+import { emit } from "@tauri-apps/api/event";
 import type {
   ChannelDetail,
+  ChannelHealthUpdate,
   ChannelSummary,
   ImportReport,
+  ScanStatus,
+  ScanSummary,
   Settings,
   SourceSummary,
 } from "../lib/tauri";
@@ -45,6 +49,11 @@ export function makeSource(overrides: Partial<SourceSummary> = {}): SourceSummar
     createdAt: NOW,
     lastImportedAt: NOW,
     lastReport: makeReport(),
+    kind: "file",
+    catalogDisplay: null,
+    lastRefreshAt: null,
+    lastRefreshError: null,
+    healthTotals: { healthy: 0, degraded: 0, unavailable: 0, unknown: 11 },
     ...overrides,
   };
 }
@@ -60,6 +69,9 @@ export function makeChannel(i: number, overrides: Partial<ChannelSummary> = {}):
     languages: [],
     genres: ["other"],
     healthStatus: "unknown",
+    lastCheckedAt: null,
+    healthReason: null,
+    failureKind: null,
     ...overrides,
   };
 }
@@ -76,16 +88,19 @@ export function makeDetail(channel: ChannelSummary, source: SourceSummary): Chan
     sameStreamSourceCount: 1,
     createdAt: NOW,
     updatedAt: NOW,
-    lastCheckedAt: null,
+    nextCheckAt: NOW,
+    recentChecks: [],
   };
 }
 
-const SETTINGS: Settings = {
+export const SETTINGS: Settings = {
   scanOnStartup: true,
   cacheTtlHours: 24,
   maxConcurrentChecks: 8,
   networkTimeoutSecs: 10,
   keepPlaybackHistory: true,
+  // Acknowledged, so the first-scan notice does not cover pages under test.
+  scanNoticeAcknowledged: true,
 };
 
 export type Call = { cmd: string; args: Record<string, unknown> };
@@ -94,24 +109,85 @@ type Handler = (args: Record<string, unknown>) => unknown;
 /** Mock every command the Settings and channel pages call; `handlers` override per command. */
 export function mockSourcesBackend(handlers: Partial<Record<string, Handler>> = {}) {
   const calls: Call[] = [];
-  mockIPC((cmd, args) => {
-    const a = (args ?? {}) as Record<string, unknown>;
-    calls.push({ cmd, args: a });
-    const handler = handlers[cmd];
-    if (handler) return handler(a);
-    switch (cmd) {
-      case "get_settings":
-        return SETTINGS;
-      case "list_sources":
-        return [];
-      default:
-        return null;
-    }
-  });
+  mockIPC(
+    (cmd, args) => {
+      const a = (args ?? {}) as Record<string, unknown>;
+      calls.push({ cmd, args: a });
+      const handler = handlers[cmd];
+      if (handler) return handler(a);
+      switch (cmd) {
+        case "get_settings":
+          return SETTINGS;
+        case "list_sources":
+          return [];
+        default:
+          return null;
+      }
+    },
+    // `listen`/`emit` work in tests, so events can be sent with `emitScanStatus` etc.
+    { shouldMockEvents: true },
+  );
   return calls;
 }
 
+export function makeScanSummary(overrides: Partial<ScanSummary> = {}): ScanSummary {
+  return {
+    startedAt: NOW,
+    endedAt: NOW,
+    trigger: "manual",
+    outcome: "finished",
+    checked: 2100,
+    healthy: 1820,
+    degraded: 90,
+    unavailable: 190,
+    catalogsRefreshed: 0,
+    catalogsFailed: 0,
+    ...overrides,
+  };
+}
+
+export function makeScanStatus(overrides: Partial<ScanStatus> = {}): ScanStatus {
+  return {
+    state: "idle",
+    trigger: null,
+    phase: null,
+    startedAt: null,
+    due: 0,
+    checked: 0,
+    healthy: 0,
+    degraded: 0,
+    unavailable: 0,
+    notice: null,
+    lastScan: null,
+    ...overrides,
+  };
+}
+
+export const running = (overrides: Partial<ScanStatus> = {}) =>
+  makeScanStatus({
+    state: "running",
+    trigger: "manual",
+    phase: "checking",
+    startedAt: NOW,
+    due: 2100,
+    checked: 340,
+    ...overrides,
+  });
+
+/** Send `scan-status` as the backend would (contracts/events.md). */
+export const emitScanStatus = (status: ScanStatus) => emit("scan-status", { v: 1, status });
+
+/** Send one `channel-health-updated` batch. */
+export const emitHealth = (updates: ChannelHealthUpdate[]) =>
+  emit("channel-health-updated", { v: 1, updates });
+
 export const called = (calls: Call[], cmd: string) => calls.filter((c) => c.cmd === cmd);
+
+/** The most recent call of `cmd`, if any. */
+export function lastCall(calls: Call[], cmd: string): Call | undefined {
+  const matching = called(calls, cmd);
+  return matching[matching.length - 1];
+}
 
 /** A promise plus its resolver, for holding a command open. */
 export function deferred<T>() {

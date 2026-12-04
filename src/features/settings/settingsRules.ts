@@ -6,6 +6,8 @@ type BaseField = {
   key: SettingKey;
   label: string;
   description: string;
+  /** Shows FUTURE_HINT: the setting has no effect yet. */
+  future?: boolean;
 };
 
 export type BoolField = BaseField & { kind: "bool" };
@@ -64,6 +66,7 @@ export const SETTING_FIELDS: readonly SettingField[] = [
     kind: "bool",
     label: "Keep playback history",
     description: "Remember recently played channels on this device.",
+    future: true,
   },
 ];
 

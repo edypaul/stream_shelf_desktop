@@ -10,14 +10,48 @@ use rusqlite::Connection;
 use crate::db::{self, DB_FILE_NAME};
 use crate::errors::AppError;
 use crate::models::app_status::{AppStatus, DataStoreErrorCode, DataStoreState};
+use crate::net::Net;
+use crate::scan::{ScanManager, ScanTuning};
 
-pub struct AppState {
-    db: Mutex<Option<Connection>>,
-    status: AppStatus,
-    importing: Arc<AtomicBool>,
+/// The shared connection. Cloned into the scan engine; every access is serialized.
+#[derive(Clone, Default)]
+pub struct Db(Arc<Mutex<Option<Connection>>>);
+
+impl Db {
+    fn new(conn: Option<Connection>) -> Self {
+        Self(Arc::new(Mutex::new(conn)))
+    }
+
+    /// Run `f` with the open connection, or fail with `data_store_unavailable`.
+    pub fn with<T>(
+        &self,
+        f: impl FnOnce(&mut Connection) -> Result<T, AppError>,
+    ) -> Result<T, AppError> {
+        let mut guard = self
+            .0
+            .lock()
+            .map_err(|_| AppError::internal("data store mutex poisoned"))?;
+        match guard.as_mut() {
+            Some(conn) => f(conn),
+            None => Err(AppError::data_store_unavailable()),
+        }
+    }
+
+    fn close(&self) {
+        if let Ok(mut guard) = self.0.lock()
+            && let Some(conn) = guard.take()
+        {
+            db::close(conn);
+            log::info!("data store closed");
+        }
+    }
 }
 
-/// Held while an import runs; releases the busy flag when dropped (research.md R10).
+/// One import or catalog refresh at a time (002 research.md R10, 003 research.md R7).
+#[derive(Clone, Default)]
+pub struct ImportLock(Arc<AtomicBool>);
+
+/// Held while an import runs; releases the busy flag when dropped.
 #[derive(Debug)]
 pub struct ImportGuard {
     flag: Arc<AtomicBool>,
@@ -29,10 +63,56 @@ impl Drop for ImportGuard {
     }
 }
 
+impl ImportLock {
+    /// Start an import, or `None` if one is already running.
+    pub fn try_begin(&self) -> Option<ImportGuard> {
+        self.0
+            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+            .ok()
+            .map(|_| ImportGuard {
+                flag: Arc::clone(&self.0),
+            })
+    }
+
+    pub fn is_busy(&self) -> bool {
+        self.0.load(Ordering::Acquire)
+    }
+}
+
+pub struct AppState {
+    db: Db,
+    status: AppStatus,
+    imports: ImportLock,
+    net: Option<Arc<Net>>,
+    scans: ScanManager,
+}
+
+fn build_net() -> Option<Arc<Net>> {
+    match Net::strict() {
+        Ok(net) => Some(Arc::new(net)),
+        Err(err) => {
+            log::error!("cannot build the network client: {err}");
+            None
+        }
+    }
+}
+
 impl AppState {
-    /// Create the data folder if needed and open the verified data store inside it.
-    /// Never panics: failures are reported through `status().data_store`.
+    /// Create the data folder if needed and open the verified data store inside it, with
+    /// the production network policy. Never panics: failures are reported through
+    /// `status().data_store`.
     pub fn initialize(data_dir: &Path, app_version: String) -> Self {
+        Self::initialize_with(data_dir, app_version, build_net(), ScanTuning::default())
+    }
+
+    /// Like [`AppState::initialize`] with a given client and scan timing. Integration
+    /// tests use it with `NetPolicy::for_tests`; commands never do.
+    pub fn initialize_with(
+        data_dir: &Path,
+        app_version: String,
+        net: Option<Arc<Net>>,
+        tuning: ScanTuning,
+    ) -> Self {
         let data_dir_display = data_dir.display().to_string();
 
         if let Err(err) = fs::create_dir_all(data_dir) {
@@ -47,9 +127,18 @@ impl AppState {
         match db::open_verified(&data_dir.join(DB_FILE_NAME)) {
             Ok(opened) => {
                 log::info!("data store ready (schema v{})", opened.schema_version);
+                let interrupted = db::scans::mark_interrupted(&opened.conn).unwrap_or(0);
+                if interrupted > 0 {
+                    log::info!("marked {interrupted} interrupted scan(s) as stopped");
+                }
+                let db = Db::new(Some(opened.conn));
+                let imports = ImportLock::default();
+                let scans = ScanManager::new(db.clone(), net.clone(), imports.clone(), tuning);
                 Self {
-                    importing: Arc::default(),
-                    db: Mutex::new(Some(opened.conn)),
+                    db,
+                    imports,
+                    net,
+                    scans,
                     status: AppStatus {
                         app_version,
                         schema_version: Some(opened.schema_version),
@@ -68,9 +157,13 @@ impl AppState {
 
     /// State with no usable data store.
     pub fn failed(code: DataStoreErrorCode, data_dir: String, app_version: String) -> Self {
+        let db = Db::new(None);
+        let imports = ImportLock::default();
         Self {
-            importing: Arc::default(),
-            db: Mutex::new(None),
+            scans: ScanManager::new(db.clone(), None, imports.clone(), ScanTuning::default()),
+            db,
+            imports,
+            net: None,
             status: AppStatus {
                 app_version,
                 schema_version: None,
@@ -84,30 +177,38 @@ impl AppState {
     /// Close the data store on app exit so the WAL is checkpointed into the main file.
     /// Later database access fails with `data_store_unavailable`.
     pub fn close(&self) {
-        if let Ok(mut guard) = self.db.lock()
-            && let Some(conn) = guard.take()
-        {
-            db::close(conn);
-            log::info!("data store closed");
-        }
+        self.scans.cancel_quietly();
+        self.db.close();
     }
 
     /// Start an import, or `None` if one is already running.
     pub fn try_begin_import(&self) -> Option<ImportGuard> {
-        self.importing
-            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
-            .ok()
-            .map(|_| ImportGuard {
-                flag: Arc::clone(&self.importing),
-            })
+        self.imports.try_begin()
     }
 
     pub fn is_importing(&self) -> bool {
-        self.importing.load(Ordering::Acquire)
+        self.imports.is_busy()
+    }
+
+    pub fn imports(&self) -> &ImportLock {
+        &self.imports
     }
 
     pub fn status(&self) -> &AppStatus {
         &self.status
+    }
+
+    pub fn db(&self) -> &Db {
+        &self.db
+    }
+
+    /// The shared client, or `None` if it could not be built.
+    pub fn net(&self) -> Option<&Arc<Net>> {
+        self.net.as_ref()
+    }
+
+    pub fn scans(&self) -> &ScanManager {
+        &self.scans
     }
 
     /// Run `f` with the open connection, or fail with `data_store_unavailable`.
@@ -115,14 +216,7 @@ impl AppState {
         &self,
         f: impl FnOnce(&mut Connection) -> Result<T, AppError>,
     ) -> Result<T, AppError> {
-        let mut guard = self
-            .db
-            .lock()
-            .map_err(|_| AppError::internal("data store mutex poisoned"))?;
-        match guard.as_mut() {
-            Some(conn) => f(conn),
-            None => Err(AppError::data_store_unavailable()),
-        }
+        self.db.with(f)
     }
 }
 
@@ -137,8 +231,38 @@ mod tests {
         let data_dir = dir.path().join("nested").join("data");
         let state = AppState::initialize(&data_dir, "0.1.0".into());
         assert!(state.status().data_store.is_ready());
-        assert_eq!(state.status().schema_version, Some(2));
+        assert_eq!(state.status().schema_version, Some(3));
         assert!(data_dir.join(DB_FILE_NAME).exists());
+    }
+
+    #[test]
+    fn production_state_uses_the_strict_policy() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = AppState::initialize(dir.path(), "0.1.0".into());
+        assert!(state.net().expect("client builds").policy().is_strict());
+    }
+
+    #[test]
+    fn interrupted_scans_are_marked_stopped_on_start() {
+        let dir = tempfile::tempdir().unwrap();
+        {
+            let state = AppState::initialize(dir.path(), "0.1.0".into());
+            state
+                .with_db(|conn| {
+                    conn.execute(
+                        "INSERT INTO scans (started_at, trigger, outcome) VALUES ('t', 'manual', 'running')",
+                        [],
+                    )?;
+                    Ok(())
+                })
+                .unwrap();
+            state.close();
+        }
+        let state = AppState::initialize(dir.path(), "0.1.0".into());
+        let outcome: String = state
+            .with_db(|conn| Ok(conn.query_row("SELECT outcome FROM scans", [], |r| r.get(0))?))
+            .unwrap();
+        assert_eq!(outcome, "stopped", "data-model.md Scan.outcome");
     }
 
     #[test]

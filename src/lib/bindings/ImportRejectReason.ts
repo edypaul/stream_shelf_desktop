@@ -3,4 +3,4 @@
 /**
  * Why a whole file was rejected (contracts/commands.md `ImportRejectReason`).
  */
-export type ImportRejectReason = "file_too_large" | "too_many_entries" | "not_a_playlist" | "no_valid_entries" | "read_failed";
+export type ImportRejectReason = "file_too_large" | "too_many_entries" | "not_a_playlist" | "no_valid_entries" | "read_failed" | "already_added" | "blocked_address" | "download_failed";

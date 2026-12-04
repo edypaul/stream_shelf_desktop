@@ -4,6 +4,7 @@ use rusqlite::Connection;
 use streamshelf_lib::db::{self, channels, sources};
 use streamshelf_lib::discovery::parse_catalog;
 use streamshelf_lib::errors::ErrorCode;
+use streamshelf_lib::models::health::HealthFilter;
 
 fn open() -> (tempfile::TempDir, Connection) {
     let dir = tempfile::tempdir().unwrap();
@@ -65,12 +66,17 @@ fn set_enabled_keeps_channels_and_hides_them_from_pages() {
     let off = sources::set_enabled(&conn, &id, false).unwrap();
     assert!(!off.enabled);
     assert_eq!(off.channel_count, 2, "channels are kept");
-    let page = channels::page(&conn, &id, 0, 50).unwrap();
+    let page = channels::page(&conn, &id, 0, 50, HealthFilter::All).unwrap();
     assert_eq!((page.total, page.items.len()), (0, 0));
 
     let on = sources::set_enabled(&conn, &id, true).unwrap();
     assert!(on.enabled);
-    assert_eq!(channels::page(&conn, &id, 0, 50).unwrap().total, 2);
+    assert_eq!(
+        channels::page(&conn, &id, 0, 50, HealthFilter::All)
+            .unwrap()
+            .total,
+        2
+    );
 }
 
 #[test]

@@ -10,6 +10,7 @@ use serde_json::Value;
 use streamshelf_lib::db::{channels, sources};
 use streamshelf_lib::errors::ErrorCode;
 use streamshelf_lib::ingest::{ImportTarget, import_from_path};
+use streamshelf_lib::models::health::HealthFilter;
 use streamshelf_lib::models::import::{ImportRejectReason, ImportReport};
 use streamshelf_lib::models::source::{ImportOutcome, SourceSummary};
 use streamshelf_lib::state::AppState;
@@ -148,7 +149,11 @@ impl Env {
         &self,
         source_id: &str,
     ) -> Vec<streamshelf_lib::models::channel::ChannelSummary> {
-        self.sql(|c| channels::page(c, source_id, 0, 200).unwrap().items)
+        self.sql(|c| {
+            channels::page(c, source_id, 0, 200, HealthFilter::All)
+                .unwrap()
+                .items
+        })
     }
 }
 
@@ -448,7 +453,7 @@ fn duplicate_default_names_are_made_unique() {
 fn channel_pages_are_ordered_clamped_and_counted() {
     let env = env();
     let (source, report) = env.add(&fixture("catalog_reference.m3u"));
-    let page = env.sql(|c| channels::page(c, &source.id, 0, 5).unwrap());
+    let page = env.sql(|c| channels::page(c, &source.id, 0, 5, HealthFilter::All).unwrap());
     assert_eq!(page.total, report.added);
     assert_eq!(page.items.len(), 5);
 
@@ -466,15 +471,15 @@ fn channel_pages_are_ordered_clamped_and_counted() {
     assert_eq!(cnn.len(), 2);
     assert!(cnn[0] < cnn[1]);
 
-    let clamped = env.sql(|c| channels::page(c, &source.id, 0, 10_000).unwrap());
+    let clamped = env.sql(|c| channels::page(c, &source.id, 0, 10_000, HealthFilter::All).unwrap());
     assert_eq!(clamped.items.len() as u32, report.added.min(200));
-    let zero = env.sql(|c| channels::page(c, &source.id, 0, 0).unwrap());
+    let zero = env.sql(|c| channels::page(c, &source.id, 0, 0, HealthFilter::All).unwrap());
     assert_eq!(zero.items.len(), 1, "limit clamps up to 1");
-    let past = env.sql(|c| channels::page(c, &source.id, 1_000, 50).unwrap());
+    let past = env.sql(|c| channels::page(c, &source.id, 1_000, 50, HealthFilter::All).unwrap());
     assert!(past.items.is_empty());
     assert_eq!(past.offset, 1_000);
 
-    let err = env.sql(|c| channels::page(c, "src_missing", 0, 10).unwrap_err());
+    let err = env.sql(|c| channels::page(c, "src_missing", 0, 10, HealthFilter::All).unwrap_err());
     assert_eq!(err.code, ErrorCode::NotFound);
 }
 
@@ -533,7 +538,8 @@ fn page_from_fifty_thousand_channels_is_fast() {
     assert_eq!(report.added, 50_000);
     for offset in [0, 25_000, 49_800] {
         let start = Instant::now();
-        let page = env.sql(|c| channels::page(c, &source.id, offset, 200).unwrap());
+        let page =
+            env.sql(|c| channels::page(c, &source.id, offset, 200, HealthFilter::All).unwrap());
         let took = start.elapsed();
         assert_eq!(page.items.len(), 200);
         eprintln!("page at {offset} took {took:?}");

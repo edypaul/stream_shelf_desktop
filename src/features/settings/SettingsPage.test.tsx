@@ -13,6 +13,7 @@ const DEFAULTS: Settings = {
   maxConcurrentChecks: 8,
   networkTimeoutSecs: 10,
   keepPlaybackHistory: true,
+  scanNoticeAcknowledged: true,
 };
 
 type Handler = (cmd: string, args: Record<string, unknown>) => unknown;
@@ -150,11 +151,18 @@ describe("SettingsPage", () => {
     expect(called(calls, "reset_settings")).toHaveLength(0);
   });
 
-  it("labels every setting as taking effect in a future update", async () => {
+  it("keeps the future-update hint only on Keep playback history (003 T043)", async () => {
     mockBackend();
     renderRoute("/settings");
     await screen.findByRole("switch", { name: "Scan on startup" });
-    expect(screen.getAllByText("Takes effect in a future update")).toHaveLength(5);
+    const hints = screen.getAllByText("Takes effect in a future update");
+    expect(hints).toHaveLength(1);
+    expect(
+      screen.getByRole("switch", { name: "Keep playback history" }),
+    ).toHaveAccessibleDescription(/takes effect in a future update/i);
+    expect(screen.getByRole("switch", { name: "Scan on startup" })).not.toHaveAccessibleDescription(
+      /future update/i,
+    );
   });
 
   it("shows an error if settings cannot be loaded", async () => {

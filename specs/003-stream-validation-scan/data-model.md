@@ -93,7 +93,7 @@ Existing columns are reused. The **kind** is derived from `format`:
 - Duplicates are refused through the unique partial index (`already_added`).
 - The default display name is the last path segment without its extension, made unique (Phase 2
   rule); it falls back to the host.
-- `attribution` is set to `User-provided` for both kinds (constitution Principle I).
+- `attribution` is `User-provided` for web catalogs. File sources keep the Phase 2 text "Imported from <file name>", which already names a user-chosen source (constitution Principle I).
 
 **Due for refresh**: kind `web`, enabled, and `last_refresh_at` is `NULL` or older than Check
 freshness.

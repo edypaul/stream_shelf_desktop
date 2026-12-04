@@ -154,7 +154,9 @@ describe("SourceRow", () => {
     await user.click(within(dialog).getByRole("button", { name: "Remove" }));
 
     expect(
-      await screen.findByText("No sources yet. Add a playlist file to get started."),
+      await screen.findByText(
+        "No sources yet. Add a playlist file or a catalog address to get started.",
+      ),
     ).toBeInTheDocument();
     expect(called(calls, "remove_source")[0].args).toEqual({ sourceId: "src_1" });
   });

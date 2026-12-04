@@ -7,6 +7,8 @@
 //! 4. only then: WAL mode, foreign keys, pending migrations (each in a transaction)
 
 pub mod channels;
+pub mod health;
+pub mod scans;
 pub mod settings;
 pub mod sources;
 
@@ -25,6 +27,7 @@ pub const DB_FILE_NAME: &str = "streamshelf.db";
 const BASE_MIGRATIONS: &[&str] = &[
     include_str!("migrations/0001_initial.sql"),
     include_str!("migrations/0002_catalog_ingestion.sql"),
+    include_str!("migrations/0003_scan_lifecycle.sql"),
 ];
 
 /// Current time as ISO-8601 UTC with milliseconds.

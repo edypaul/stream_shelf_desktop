@@ -32,9 +32,18 @@ unicode-normalization = "0.1.26"
 regex = "1"
 sha2 = "0.11.3"
 uuid = { version = "1", features = ["v4"] }
+# Phase 3 networking (research.md "Dependencies added"). rustls with the ring provider,
+# HTTP/2, no proxies, no decompression, no cookies.
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "http2"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+tokio = { version = "1", features = ["sync", "time", "macros", "rt", "net"] }
+tokio-util = "0.7"
+roxmltree = "0.20"
 
 [dev-dependencies]
 tempfile = "3"
+wiremock = "0.6"
+tokio = { version = "1", features = ["sync", "time", "macros", "rt", "net", "rt-multi-thread", "test-util"] }
 
 [profile.release]
 codegen-units = 1

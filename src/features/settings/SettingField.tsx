@@ -27,7 +27,7 @@ function Hints({ id, field }: { id: string; field: FieldDef }) {
   return (
     <div id={id} className="mt-1 space-y-0.5">
       <p className="text-sm text-muted">{field.description}</p>
-      <p className="text-xs uppercase tracking-wide text-muted">{FUTURE_HINT}</p>
+      {field.future && <p className="text-xs uppercase tracking-wide text-muted">{FUTURE_HINT}</p>}
     </div>
   );
 }

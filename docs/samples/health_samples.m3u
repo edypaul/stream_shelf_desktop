@@ -1,0 +1,11 @@
+#EXTM3U
+#EXTINF:-1 group-title="Samples",Apple HLS example
+https://devstreaming-cdn.apple.com/videos/streaming/examples/bipbop_4x3/bipbop_4x3_variant.m3u8
+#EXTINF:-1 group-title="Samples",Web page
+https://example.com/
+#EXTINF:-1 group-title="Samples",Missing file
+https://example.com/missing/stream.m3u8
+#EXTINF:-1 group-title="Samples",Local network
+http://192.168.1.1/live.m3u8
+#EXTINF:-1 group-title="Samples",Unknown server
+https://stream.invalid/live.m3u8

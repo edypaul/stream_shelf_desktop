@@ -36,7 +36,9 @@ describe("SourcesSection", () => {
     renderRoute("/settings");
     expect(await screen.findByRole("heading", { name: "Sources" })).toBeInTheDocument();
     expect(
-      await screen.findByText("No sources yet. Add a playlist file to get started."),
+      await screen.findByText(
+        "No sources yet. Add a playlist file or a catalog address to get started.",
+      ),
     ).toBeInTheDocument();
   });
 
@@ -102,7 +104,7 @@ describe("SourcesSection", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("This file is larger than 20 MB.");
     expect(screen.queryByRole("list", { name: "Sources" })).not.toBeInTheDocument();
     expect(
-      screen.getByText("No sources yet. Add a playlist file to get started."),
+      screen.getByText("No sources yet. Add a playlist file or a catalog address to get started."),
     ).toBeInTheDocument();
   });
 

@@ -16,15 +16,19 @@ pub enum SettingKey {
     MaxConcurrentChecks,
     NetworkTimeoutSecs,
     KeepPlaybackHistory,
+    /// Hidden: the first-scan notice was answered (data-model.md
+    /// `Settings.scanNoticeAcknowledged`, research.md R9).
+    ScanNoticeAcknowledged,
 }
 
 impl SettingKey {
-    pub const ALL: [SettingKey; 5] = [
+    pub const ALL: [SettingKey; 6] = [
         SettingKey::ScanOnStartup,
         SettingKey::CacheTtlHours,
         SettingKey::MaxConcurrentChecks,
         SettingKey::NetworkTimeoutSecs,
         SettingKey::KeepPlaybackHistory,
+        SettingKey::ScanNoticeAcknowledged,
     ];
 
     /// Key stored in the `settings` table (data-model.md `settings.key`).
@@ -35,6 +39,7 @@ impl SettingKey {
             Self::MaxConcurrentChecks => "max_concurrent_checks",
             Self::NetworkTimeoutSecs => "network_timeout_secs",
             Self::KeepPlaybackHistory => "keep_playback_history",
+            Self::ScanNoticeAcknowledged => "scan_notice_acknowledged",
         }
     }
 
@@ -54,7 +59,7 @@ impl SettingKey {
             Self::NetworkTimeoutSecs => {
                 Some((2, 60, "Network timeout must be between 2 and 60 seconds."))
             }
-            Self::ScanOnStartup | Self::KeepPlaybackHistory => None,
+            Self::ScanOnStartup | Self::KeepPlaybackHistory | Self::ScanNoticeAcknowledged => None,
         }
     }
 
@@ -81,6 +86,7 @@ pub struct Settings {
     pub max_concurrent_checks: i32,
     pub network_timeout_secs: i32,
     pub keep_playback_history: bool,
+    pub scan_notice_acknowledged: bool,
 }
 
 impl Default for Settings {
@@ -91,6 +97,7 @@ impl Default for Settings {
             max_concurrent_checks: 8,
             network_timeout_secs: 10,
             keep_playback_history: true,
+            scan_notice_acknowledged: false,
         }
     }
 }
@@ -115,6 +122,9 @@ pub struct SettingsPatch {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub keep_playback_history: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub scan_notice_acknowledged: Option<bool>,
 }
 
 /// A single setting value, used for per-key persistence.
@@ -141,6 +151,7 @@ impl Settings {
             SettingKey::MaxConcurrentChecks => SettingValue::Int(self.max_concurrent_checks),
             SettingKey::NetworkTimeoutSecs => SettingValue::Int(self.network_timeout_secs),
             SettingKey::KeepPlaybackHistory => SettingValue::Bool(self.keep_playback_history),
+            SettingKey::ScanNoticeAcknowledged => SettingValue::Bool(self.scan_notice_acknowledged),
         }
     }
 
@@ -151,6 +162,9 @@ impl Settings {
             (SettingKey::ScanOnStartup, SettingValue::Bool(b)) => self.scan_on_startup = b,
             (SettingKey::KeepPlaybackHistory, SettingValue::Bool(b)) => {
                 self.keep_playback_history = b
+            }
+            (SettingKey::ScanNoticeAcknowledged, SettingValue::Bool(b)) => {
+                self.scan_notice_acknowledged = b
             }
             (k, SettingValue::Int(i)) if !k.is_bool() && k.validate_int(i).is_ok() => match k {
                 SettingKey::CacheTtlHours => self.cache_ttl_hours = i,
@@ -177,6 +191,9 @@ impl Settings {
             keep_playback_history: patch
                 .keep_playback_history
                 .unwrap_or(self.keep_playback_history),
+            scan_notice_acknowledged: patch
+                .scan_notice_acknowledged
+                .unwrap_or(self.scan_notice_acknowledged),
         }
     }
 
@@ -213,6 +230,7 @@ mod tests {
         assert_eq!(d.max_concurrent_checks, 8);
         assert_eq!(d.network_timeout_secs, 10);
         assert!(d.keep_playback_history);
+        assert!(!d.scan_notice_acknowledged);
         assert!(d.validate().is_ok());
     }
 
@@ -269,6 +287,19 @@ mod tests {
                 SettingKey::KeepPlaybackHistory
             ]
         );
+    }
+
+    #[test]
+    fn scan_notice_acknowledged_patches_and_round_trips() {
+        let patch: SettingsPatch =
+            serde_json::from_str(r#"{"scanNoticeAcknowledged": true}"#).unwrap();
+        let merged = Settings::default().merge(&patch);
+        assert!(merged.scan_notice_acknowledged);
+        assert_eq!(
+            Settings::default().changed_keys(&merged),
+            vec![SettingKey::ScanNoticeAcknowledged]
+        );
+        assert!(SettingKey::ScanNoticeAcknowledged.is_bool());
     }
 
     #[test]

@@ -1,5 +1,6 @@
 //! contracts/commands.md → list_sources, add_source_from_file, update_source_from_file,
-//! rename_source, set_source_enabled, remove_source.
+//! rename_source, set_source_enabled, remove_source; 003: add_source_from_url,
+//! refresh_source.
 //!
 //! The native picker is opened here, in Rust: the webview never supplies a path and gets
 //! no dialog or filesystem capability (research.md R2).
@@ -9,10 +10,13 @@ use std::path::PathBuf;
 use tauri::{AppHandle, Manager};
 use tauri_plugin_dialog::DialogExt;
 
+use tokio_util::sync::CancellationToken;
+
+use crate::catalog_fetch;
 use crate::db::sources;
 use crate::errors::AppError;
 use crate::ingest::{self, ImportTarget};
-use crate::models::source::{ImportOutcome, SourceSummary};
+use crate::models::source::{ImportOutcome, RefreshOutcome, SourceFormat, SourceSummary};
 use crate::state::AppState;
 
 /// Blocks until the user picks a file or closes the picker.
@@ -60,13 +64,52 @@ pub async fn update_source_from_file(
     app: AppHandle,
     source_id: String,
 ) -> Result<ImportOutcome, AppError> {
-    let exists = app
+    let format = app
         .state::<AppState>()
-        .with_db(|conn| sources::exists(conn, &source_id))?;
-    if !exists {
-        return Err(AppError::not_found("source"));
+        .with_db(|conn| sources::format_of(conn, &source_id))?;
+    match format {
+        None => return Err(AppError::not_found("source")),
+        Some(SourceFormat::M3u) => {
+            return Err(AppError::invalid(
+                "This source is a web catalog. Use Refresh now instead.",
+            ));
+        }
+        Some(SourceFormat::UserM3u) => {}
     }
     pick_and_import(app, ImportTarget::Existing { source_id }).await
+}
+
+/// Download and import a catalog from a web address (FR-030, FR-031).
+#[tauri::command]
+pub async fn add_source_from_url(
+    app: AppHandle,
+    url: String,
+    display_name: Option<String>,
+) -> Result<ImportOutcome, AppError> {
+    let state = app.state::<AppState>();
+    let net = state
+        .net()
+        .cloned()
+        .ok_or_else(|| AppError::internal("network client unavailable"))?;
+    catalog_fetch::add_from_url(state.db(), &net, state.imports(), &url, display_name).await
+}
+
+/// Refresh one web catalog now (FR-032).
+#[tauri::command]
+pub async fn refresh_source(app: AppHandle, source_id: String) -> Result<RefreshOutcome, AppError> {
+    let state = app.state::<AppState>();
+    let net = state
+        .net()
+        .cloned()
+        .ok_or_else(|| AppError::internal("network client unavailable"))?;
+    catalog_fetch::refresh_source(
+        state.db(),
+        &net,
+        state.imports(),
+        &source_id,
+        &CancellationToken::new(),
+    )
+    .await
 }
 
 #[tauri::command]

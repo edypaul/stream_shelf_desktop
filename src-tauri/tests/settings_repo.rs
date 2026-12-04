@@ -34,6 +34,7 @@ fn update_round_trips_across_reopen() {
         max_concurrent_checks: 4,
         network_timeout_secs: 30,
         keep_playback_history: false,
+        scan_notice_acknowledged: true,
     };
     {
         let mut conn = open(&dir);
@@ -43,6 +44,7 @@ fn update_round_trips_across_reopen() {
             max_concurrent_checks: Some(4),
             network_timeout_secs: Some(30),
             keep_playback_history: Some(false),
+            scan_notice_acknowledged: Some(true),
         };
         assert_eq!(repo::update(&mut conn, &patch).unwrap(), expected);
     }
@@ -118,6 +120,30 @@ fn multi_key_update_is_atomic() {
         stored(&conn, "cache_ttl_hours"),
         None,
         "FR-023: first key rolled back"
+    );
+}
+
+#[test]
+fn scan_notice_acknowledged_defaults_false_and_survives_reset() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut conn = open(&dir);
+    assert!(!repo::load(&conn).unwrap().scan_notice_acknowledged);
+    repo::update(
+        &mut conn,
+        &SettingsPatch {
+            scan_notice_acknowledged: Some(true),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        stored(&conn, "scan_notice_acknowledged").as_deref(),
+        Some("true")
+    );
+    let reset = repo::reset(&mut conn).unwrap();
+    assert!(
+        reset.scan_notice_acknowledged,
+        "reset keeps the notice answered"
     );
 }
 

@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { useSourcesStore } from "../../../stores/sourcesStore";
+import { AddCatalogDialog } from "./AddCatalogDialog";
 import { AddSourceDialog } from "./AddSourceDialog";
 import { ImportReportView } from "./ImportReportView";
 import { SourceRow } from "./SourceRow";
@@ -20,11 +21,14 @@ export function SourcesSection() {
         <h2 id="settings-sources" className="text-xl font-semibold">
           Sources
         </h2>
-        <AddSourceDialog />
+        <div className="flex flex-wrap gap-2">
+          <AddSourceDialog />
+          <AddCatalogDialog />
+        </div>
       </div>
       <p className="mt-2 text-muted">
-        Add M3U playlist files of free, legally available channels. Channels are not checked or
-        played yet.
+        Add M3U playlists of free, legally available channels, from a file or a web address.
+        Channels are checked in the background; nothing is played yet.
       </p>
 
       {/* Import results and errors for screen readers (FR-031). */}
@@ -50,7 +54,7 @@ export function SourcesSection() {
 
       {sources && sources.length === 0 && (
         <p className="mt-6 rounded-xl border border-dashed border-border px-6 py-8 text-center text-muted">
-          No sources yet. Add a playlist file to get started.
+          No sources yet. Add a playlist file or a catalog address to get started.
         </p>
       )}
 

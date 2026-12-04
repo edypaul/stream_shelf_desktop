@@ -1,9 +1,12 @@
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { Link, useParams } from "react-router";
 import * as Dialog from "@radix-ui/react-dialog";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { ArrowLeft, X } from "lucide-react";
+import { ArrowLeft, Loader2, RefreshCw, X } from "lucide-react";
+import { CheckedAgo, HealthChip, HealthSummary } from "../../../components/HealthChip";
+import { HEALTH_LABEL, REASON_TEXT, healthReasonText } from "../../../lib/health";
 import {
+  checkChannel,
   errorMessage,
   getChannel,
   isAppError,
@@ -11,9 +14,12 @@ import {
   type ChannelDetail,
   type ChannelSummary,
   type Genre,
+  type HealthFilter,
 } from "../../../lib/tauri";
+import { absoluteTime, nextCheckText } from "../../../lib/time";
+import { patchChannel, useScanStore } from "../../../stores/scanStore";
 import { useSourcesStore } from "../../../stores/sourcesStore";
-import { pill } from "./styles";
+import { buttonSmall, pill } from "./styles";
 
 /** Rows fetched per request (contracts/commands.md `list_source_channels`, max 200). */
 export const PAGE_SIZE = 200;
@@ -31,12 +37,23 @@ const GENRE_LABEL: Record<Genre, string> = {
   other: "Other",
 };
 
-const formatDate = (iso: string) => new Date(iso).toLocaleString();
+/** contracts/ui.md "Channel list page": the "Show" options, default first. */
+export const FILTERS: readonly { value: HealthFilter; label: string }[] = [
+  { value: "playable", label: "Working & unstable" },
+  { value: "all", label: "All" },
+  { value: "unavailable", label: "Not working" },
+  { value: "unknown", label: "Not checked yet" },
+];
 
-/** Neutral health chip: Phase 2 never checks channels, so nothing suggests playability. */
-function HealthChip() {
-  return <span className={`${pill} border-border text-muted`}>Not checked yet</span>;
+/** The filter is kept for the session (not stored). */
+let sessionFilter: HealthFilter = "playable";
+
+/** Tests start each case from the default. */
+export function resetSessionFilter() {
+  sessionFilter = "playable";
 }
+
+const formatDate = (iso: string) => new Date(iso).toLocaleString();
 
 function ChannelRowContent({ channel }: { channel: ChannelSummary }) {
   const facts = [
@@ -58,8 +75,13 @@ function ChannelRowContent({ channel }: { channel: ChannelSummary }) {
         ))}
       </span>
       <span className="mt-1 flex min-w-0 items-center gap-2 text-sm text-muted">
-        <span className="truncate">{facts.join(" · ")}</span>
-        <HealthChip />
+        {facts.length > 0 && <span className="truncate">{facts.join(" · ")}</span>}
+        <HealthSummary
+          status={channel.healthStatus}
+          reason={channel.healthReason}
+          failureKind={channel.failureKind}
+          lastCheckedAt={channel.lastCheckedAt}
+        />
       </span>
     </>
   );
@@ -74,6 +96,77 @@ function SkeletonRow() {
   );
 }
 
+/** Radio group labelled "Show"; arrow keys move and select (contracts/ui.md). */
+function FilterGroup({
+  value,
+  onChange,
+}: {
+  value: HealthFilter;
+  onChange: (next: HealthFilter) => void;
+}) {
+  const labelId = useId();
+  const refs = useRef<(HTMLButtonElement | null)[]>([]);
+
+  function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
+    const current = FILTERS.findIndex((f) => f.value === value);
+    const last = FILTERS.length - 1;
+    const moves: Record<string, number> = {
+      ArrowRight: current === last ? 0 : current + 1,
+      ArrowDown: current === last ? 0 : current + 1,
+      ArrowLeft: current === 0 ? last : current - 1,
+      ArrowUp: current === 0 ? last : current - 1,
+      Home: 0,
+      End: last,
+    };
+    if (e.key in moves) {
+      e.preventDefault();
+      const next = moves[e.key];
+      onChange(FILTERS[next].value);
+      refs.current[next]?.focus();
+    }
+  }
+
+  return (
+    <div className="mt-4 flex flex-wrap items-center gap-3">
+      <span id={labelId} className="text-sm text-muted">
+        Show
+      </span>
+      {/* Roving tabindex: the checked radio inside takes focus, not the group itself. */}
+      {/* eslint-disable-next-line jsx-a11y/interactive-supports-focus */}
+      <div
+        role="radiogroup"
+        aria-labelledby={labelId}
+        onKeyDown={onKeyDown}
+        className="inline-flex flex-wrap gap-1 rounded-lg border border-border bg-surface p-1"
+      >
+        {FILTERS.map((f, i) => {
+          const checked = f.value === value;
+          return (
+            <button
+              key={f.value}
+              ref={(el) => {
+                refs.current[i] = el;
+              }}
+              type="button"
+              role="radio"
+              aria-checked={checked}
+              tabIndex={checked ? 0 : -1}
+              onClick={() => onChange(f.value)}
+              className={`rounded-md px-3 py-1 text-sm motion-safe:transition-colors ${
+                checked
+                  ? "bg-surface-2 font-semibold text-text underline decoration-2 underline-offset-4"
+                  : "text-muted hover:text-text"
+              }`}
+            >
+              {f.label}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 function DetailPanel({
   channelId,
   onClose,
@@ -84,22 +177,63 @@ function DetailPanel({
   /** The panel has no Trigger, so the page puts focus back on the row. */
   onReturnFocus: () => void;
 }) {
-  const [detail, setDetail] = useState<ChannelDetail | null>(null);
+  const [loaded, setLoaded] = useState<ChannelDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [checkError, setCheckError] = useState<string | null>(null);
+  const [announcement, setAnnouncement] = useState("");
+  const live = useScanStore((s) => s.live);
+  const applyUpdates = useScanStore((s) => s.applyUpdates);
+  const detail = loaded && patchChannel(loaded, live);
 
   useEffect(() => {
     if (!channelId) return;
-    let live = true;
-    setDetail(null);
+    let alive = true;
+    setLoaded(null);
     setError(null);
+    setCheckError(null);
+    setAnnouncement("");
     getChannel(channelId).then(
-      (d) => live && setDetail(d),
-      (e: unknown) => live && setError(errorMessage(e)),
+      (d) => alive && setLoaded(d),
+      (e: unknown) => alive && setError(errorMessage(e)),
     );
     return () => {
-      live = false;
+      alive = false;
     };
   }, [channelId]);
+
+  async function checkAgain() {
+    if (!channelId) return;
+    setChecking(true);
+    setCheckError(null);
+    setAnnouncement("Checking…");
+    try {
+      const d = await checkChannel(channelId);
+      setLoaded(d);
+      applyUpdates([
+        {
+          channelId: d.id,
+          health: d.healthStatus,
+          lastCheckedAt: d.lastCheckedAt,
+          reason: d.healthReason,
+          failureKind: d.failureKind,
+        },
+      ]);
+      const reason = healthReasonText({
+        status: d.healthStatus,
+        reason: d.healthReason,
+        failureKind: d.failureKind,
+      });
+      setAnnouncement(
+        `Check finished: ${HEALTH_LABEL[d.healthStatus]}${reason ? `, ${reason}` : ""}`,
+      );
+    } catch (e: unknown) {
+      setCheckError(errorMessage(e));
+      setAnnouncement(errorMessage(e));
+    } finally {
+      setChecking(false);
+    }
+  }
 
   const rows: [string, string][] = detail
     ? [
@@ -112,6 +246,13 @@ function DetailPanel({
         ["Last updated", formatDate(detail.updatedAt)],
       ]
     : [];
+  const reason = detail
+    ? healthReasonText({
+        status: detail.healthStatus,
+        reason: detail.healthReason,
+        failureKind: detail.failureKind,
+      })
+    : "";
 
   return (
     <Dialog.Root open={channelId !== null} onOpenChange={(open) => !open && onClose()}>
@@ -136,8 +277,11 @@ function DetailPanel({
             </Dialog.Close>
           </div>
           <Dialog.Description className="sr-only">
-            Details from the playlist file. The full stream link is not shown.
+            Details from the playlist and its latest checks. The full stream link is not shown.
           </Dialog.Description>
+          <p role="status" aria-live="polite" className="sr-only">
+            {announcement}
+          </p>
 
           {error && (
             <p role="alert" className="mt-4 text-danger">
@@ -156,8 +300,65 @@ function DetailPanel({
                     {note}
                   </span>
                 ))}
-                <HealthChip />
               </div>
+
+              <section aria-label="Health" className="mt-5 rounded-lg border border-border p-4">
+                <div className="flex flex-wrap items-center gap-2 text-sm">
+                  <HealthChip status={detail.healthStatus} />
+                  {reason && <span className="text-text">{reason}</span>}
+                </div>
+                <p className="mt-2 text-sm text-muted">
+                  {detail.lastCheckedAt ? (
+                    <CheckedAgo at={detail.lastCheckedAt} />
+                  ) : (
+                    "Never checked"
+                  )}
+                  {" · "}
+                  {detail.nextCheckAt ? (
+                    <time dateTime={detail.nextCheckAt} title={absoluteTime(detail.nextCheckAt)}>
+                      {nextCheckText(detail.nextCheckAt)}
+                    </time>
+                  ) : (
+                    "Source is off"
+                  )}
+                </p>
+                <button
+                  type="button"
+                  className={`${buttonSmall} mt-3`}
+                  disabled={checking}
+                  onClick={() => void checkAgain()}
+                >
+                  {checking ? (
+                    <Loader2 aria-hidden="true" className="h-4 w-4 motion-safe:animate-spin" />
+                  ) : (
+                    <RefreshCw aria-hidden="true" className="h-4 w-4" />
+                  )}
+                  {checking ? "Checking…" : "Check again"}
+                </button>
+                {checkError && (
+                  <p role="alert" className="mt-2 text-sm text-danger">
+                    {checkError}
+                  </p>
+                )}
+
+                <h3 className="mt-4 text-sm font-semibold">Recent checks</h3>
+                {detail.recentChecks.length === 0 ? (
+                  <p className="mt-1 text-sm text-muted">No checks yet.</p>
+                ) : (
+                  <ul className="mt-1 space-y-1 text-sm">
+                    {detail.recentChecks.map((c) => (
+                      <li key={`${c.checkedAt}-${c.status}`} className="flex flex-wrap gap-x-2">
+                        <time dateTime={c.checkedAt} className="text-muted">
+                          {formatDate(c.checkedAt)}
+                        </time>
+                        <span className="text-text">{HEALTH_LABEL[c.status]}</span>
+                        {c.reason && <span className="text-muted">{REASON_TEXT[c.reason]}</span>}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+
               <dl className="mt-5 space-y-3 text-sm">
                 {rows.map(([label, value]) => (
                   <div key={label}>
@@ -180,14 +381,17 @@ function DetailPanel({
   );
 }
 
-/** `#/settings/sources/:sourceId` — read-only channel list for one source (spec US2). */
+/** `#/settings/sources/:sourceId` — channel list for one source with a health filter. */
 export function SourceChannelsPage() {
   const { sourceId = "" } = useParams();
   const sources = useSourcesStore((s) => s.sources);
   const loadSources = useSourcesStore((s) => s.load);
   const source = sources?.find((s) => s.id === sourceId);
+  const live = useScanStore((s) => s.live);
 
+  const [filter, setFilterState] = useState<HealthFilter>(sessionFilter);
   const [total, setTotal] = useState<number | null>(null);
+  const [hidden, setHidden] = useState(0);
   const [pages, setPages] = useState<Map<number, ChannelSummary[]>>(new Map());
   const [notFound, setNotFound] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -197,6 +401,11 @@ export function SourceChannelsPage() {
   const focusPending = useRef(false);
   const scrollRef = useRef<HTMLDivElement>(null);
 
+  const setFilter = (next: HealthFilter) => {
+    sessionFilter = next;
+    setFilterState(next);
+  };
+
   useEffect(() => {
     if (!sources) void loadSources();
   }, [sources, loadSources]);
@@ -205,9 +414,10 @@ export function SourceChannelsPage() {
     (page: number) => {
       if (requested.current.has(page)) return;
       requested.current.add(page);
-      listSourceChannels(sourceId, page * PAGE_SIZE, PAGE_SIZE).then(
+      listSourceChannels(sourceId, page * PAGE_SIZE, PAGE_SIZE, filter).then(
         (result) => {
           setTotal(result.total);
+          setHidden(result.hiddenCount);
           setPages((prev) => new Map(prev).set(page, result.items));
         },
         (e: unknown) => {
@@ -217,14 +427,15 @@ export function SourceChannelsPage() {
         },
       );
     },
-    [sourceId],
+    [sourceId, filter],
   );
 
-  // Start over when the route points at another source.
+  // Start over when the route points at another source or the filter changes.
   useEffect(() => {
     requested.current = new Set();
     setPages(new Map());
     setTotal(null);
+    setHidden(0);
     setNotFound(false);
     setError(null);
     setActive(0);
@@ -250,8 +461,10 @@ export function SourceChannelsPage() {
     }
   }, [first, last, fetchPage]);
 
-  const channelAt = (index: number) =>
-    pages.get(Math.floor(index / PAGE_SIZE))?.[index % PAGE_SIZE];
+  const channelAt = (index: number) => {
+    const row = pages.get(Math.floor(index / PAGE_SIZE))?.[index % PAGE_SIZE];
+    return row && patchChannel(row, live);
+  };
 
   // Move focus to the active row once it is rendered.
   useEffect(() => {
@@ -299,6 +512,18 @@ export function SourceChannelsPage() {
 
   const name = source?.displayName ?? "…";
   const enabled = source?.enabled ?? true;
+  const unchecked = source?.healthTotals?.unknown ?? 0;
+
+  let empty: string | null = null;
+  if (total === 0) {
+    if (!enabled) empty = "This source is off. Turn it on in Settings to see its channels.";
+    else if (hidden === 0) empty = "This source has no channels.";
+    else if (filter === "playable") {
+      empty = `No working channels yet. ${
+        unchecked > 0 ? "Check now to test them." : "Show Not working to see what failed."
+      }`;
+    } else empty = "No channels match this filter.";
+  }
 
   return (
     <div className="flex h-full max-w-4xl flex-col px-10 py-8">
@@ -311,10 +536,28 @@ export function SourceChannelsPage() {
       </Link>
       <h1 className="mt-3 font-display text-3xl font-bold tracking-tight">{name}</h1>
       <p className="mt-1 text-muted">
-        {total === null
-          ? "Loading channels…"
-          : `${total.toLocaleString()} channel${total === 1 ? "" : "s"} · Not checked yet`}
+        {total === null ? (
+          "Loading channels…"
+        ) : (
+          <>
+            <span>{`${total.toLocaleString()} channel${total === 1 ? "" : "s"} shown`}</span>
+            {hidden > 0 && (
+              <>
+                {" · "}
+                <button
+                  type="button"
+                  className="text-text underline underline-offset-2 hover:text-accent"
+                  onClick={() => setFilter("all")}
+                >
+                  {hidden.toLocaleString()} hidden by filter
+                </button>
+              </>
+            )}
+          </>
+        )}
       </p>
+
+      <FilterGroup value={filter} onChange={setFilter} />
 
       {error && (
         <p
@@ -335,11 +578,9 @@ export function SourceChannelsPage() {
         </div>
       )}
 
-      {total === 0 && (
+      {empty && (
         <p className="mt-6 rounded-xl border border-dashed border-border px-6 py-8 text-center text-muted">
-          {enabled
-            ? "This source has no channels."
-            : "This source is off. Turn it on in Settings to see its channels."}
+          {empty}
         </p>
       )}
 

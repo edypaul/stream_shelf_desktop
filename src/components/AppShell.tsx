@@ -1,6 +1,8 @@
 import { useEffect, useRef, type MouseEvent } from "react";
 import { Outlet, useLocation } from "react-router";
+import { useScanStore } from "../stores/scanStore";
 import { NavSidebar } from "./NavSidebar";
+import { ScanNoticeDialog } from "./ScanNoticeDialog";
 
 /** Layout: skip link → primary navigation → main content (contracts/ui-routes.md). */
 export function AppShell() {
@@ -16,6 +18,13 @@ export function AppShell() {
     }
     mainRef.current?.focus();
   }, [pathname]);
+
+  // The shell renders stored data first; then the startup scan is requested once per app
+  // run (FR-016, SC-003). The store and the backend both ignore repeats.
+  const requestStartupScan = useScanStore((s) => s.requestStartupScan);
+  useEffect(() => {
+    void requestStartupScan();
+  }, [requestStartupScan]);
 
   // The router uses the URL hash, so the skip link must not change it.
   const skipToContent = (event: MouseEvent<HTMLAnchorElement>) => {
@@ -36,6 +45,7 @@ export function AppShell() {
       <main id="content" ref={mainRef} tabIndex={-1} className="min-w-0 flex-1 overflow-y-auto">
         <Outlet />
       </main>
+      <ScanNoticeDialog />
     </div>
   );
 }

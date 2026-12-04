@@ -94,6 +94,15 @@ impl AppError {
         }
     }
 
+    /// Like [`AppError::import_rejected`] with a specific message, for example one that
+    /// names the host a download failed from. Never pass a full address.
+    pub fn import_rejected_with(reason: ImportRejectReason, message: impl Into<String>) -> Self {
+        Self {
+            reject_reason: Some(reason),
+            ..Self::plain(ErrorCode::ImportRejected, message)
+        }
+    }
+
     /// `what` is a plain noun such as "source" or "channel".
     pub fn not_found(what: &str) -> Self {
         Self::plain(

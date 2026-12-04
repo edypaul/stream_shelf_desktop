@@ -5,6 +5,8 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+use super::health::{FailureKind, HealthCheckEntry, HealthReason};
+
 /// Fixed genre set (data-model.md `channel_genres.genre`; product spec §5).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case")]
@@ -103,6 +105,12 @@ pub struct ChannelSummary {
     pub languages: Vec<Language>,
     pub genres: Vec<Genre>,
     pub health_status: HealthStatus,
+    /// data-model.md `Channel.lastCheckedAt`.
+    pub last_checked_at: Option<String>,
+    /// data-model.md `Channel.healthReason` (stored in `last_error`).
+    pub health_reason: Option<HealthReason>,
+    /// data-model.md `Channel.failureKind`.
+    pub failure_kind: Option<FailureKind>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
@@ -123,7 +131,10 @@ pub struct ChannelDetail {
     pub same_stream_source_count: u32,
     pub created_at: String,
     pub updated_at: String,
-    pub last_checked_at: Option<String>,
+    /// data-model.md `Channel.nextCheckAt`: computed, `None` when the source is off.
+    pub next_check_at: Option<String>,
+    /// Newest first, at most 5 (data-model.md `HealthCheck`).
+    pub recent_checks: Vec<HealthCheckEntry>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
@@ -133,6 +144,8 @@ pub struct ChannelPage {
     pub total: u32,
     pub offset: u32,
     pub items: Vec<ChannelSummary>,
+    /// The source's channels not matched by the filter (FR-022).
+    pub hidden_count: u32,
 }
 
 #[cfg(test)]
@@ -160,6 +173,9 @@ mod tests {
                 languages: vec![],
                 genres: vec![Genre::News],
                 health_status: HealthStatus::Unknown,
+                last_checked_at: None,
+                health_reason: None,
+                failure_kind: None,
             },
             original_name: "CNN HD".into(),
             group_title: None,
@@ -170,11 +186,14 @@ mod tests {
             same_stream_source_count: 0,
             created_at: "t".into(),
             updated_at: "t".into(),
-            last_checked_at: None,
+            next_check_at: None,
+            recent_checks: vec![],
         };
         let json = serde_json::to_value(&detail).unwrap();
         assert_eq!(json["name"], "CNN");
         assert_eq!(json["healthStatus"], "unknown");
+        assert!(json.get("lastCheckedAt").is_some());
+        assert!(json.get("recentChecks").is_some());
         assert!(json.get("streamUrl").is_none());
         assert!(json.get("logoUrl").is_none());
     }

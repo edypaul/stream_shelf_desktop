@@ -1,8 +1,10 @@
 import { create } from "zustand";
 import {
   addSourceFromFile,
+  addSourceFromUrl,
   errorMessage,
   listSources,
+  refreshSource,
   removeSource,
   renameSource,
   setSourceEnabled,
@@ -20,6 +22,8 @@ type SourcesState = {
   importing: boolean;
   /** Source being updated, or null while adding a new one. */
   importingSourceId: string | null;
+  /** Web sources whose last Refresh now found nothing new ("No changes"). */
+  unchanged: ReadonlySet<string>;
   /** Most recent finished import, shown under the Sources heading. */
   lastOutcome: { sourceId: string; report: ImportReport } | null;
   /** Rejection or failure message shown in an alert. */
@@ -29,6 +33,10 @@ type SourcesState = {
   load: () => Promise<void>;
   add: (displayName?: string) => Promise<ImportResult>;
   update: (sourceId: string) => Promise<ImportResult>;
+  /** Add a web catalog. Resolves to an error message, or null on success. */
+  addFromUrl: (url: string, displayName?: string) => Promise<string | null>;
+  /** Refresh a web catalog now. */
+  refresh: (sourceId: string) => Promise<void>;
   /** Resolves to an error message, or null on success. */
   rename: (sourceId: string, displayName: string) => Promise<string | null>;
   setEnabled: (sourceId: string, enabled: boolean) => Promise<void>;
@@ -40,6 +48,7 @@ export const initialSourcesState = {
   loadError: null,
   importing: false,
   importingSourceId: null,
+  unchanged: new Set<string>(),
   lastOutcome: null,
   error: null,
   announcement: "",
@@ -109,6 +118,66 @@ export const useSourcesStore = create<SourcesState>()((set, get) => {
     update: (sourceId) => {
       if (get().importing) return Promise.resolve("error");
       return runImport(sourceId, () => updateSourceFromFile(sourceId));
+    },
+
+    addFromUrl: async (url, displayName) => {
+      if (get().importing) return "Another import is running. Try again when it finishes.";
+      const name = displayName?.trim() ? displayName.trim() : undefined;
+      set({ importing: true, importingSourceId: null, error: null });
+      try {
+        const outcome = await addSourceFromUrl(url.trim(), name);
+        if (outcome.status === "imported") {
+          const { source, report } = outcome;
+          const skipped = skippedTotal(report);
+          set((s) => ({
+            sources: upsert(s.sources, source),
+            lastOutcome: { sourceId: source.id, report },
+            announcement: `Imported ${plural(report.added, "channel", "channels")} from ${source.displayName}. ${plural(skipped, "entry", "entries")} skipped.`,
+          }));
+        }
+        return null;
+      } catch (error: unknown) {
+        // Shown inline in the dialog, which stays open.
+        return errorMessage(error);
+      } finally {
+        set({ importing: false, importingSourceId: null });
+      }
+    },
+
+    refresh: async (sourceId) => {
+      if (get().importing) return;
+      set({ importing: true, importingSourceId: sourceId, error: null });
+      const without = (ids: ReadonlySet<string>) => {
+        const next = new Set(ids);
+        next.delete(sourceId);
+        return next;
+      };
+      try {
+        const outcome = await refreshSource(sourceId);
+        const { source } = outcome;
+        if (outcome.status === "not_modified") {
+          set((s) => ({
+            sources: upsert(s.sources, source),
+            unchanged: new Set(s.unchanged).add(sourceId),
+            announcement: `${source.displayName}: no changes`,
+          }));
+        } else {
+          const { report } = outcome;
+          set((s) => ({
+            sources: upsert(s.sources, source),
+            unchanged: without(s.unchanged),
+            lastOutcome: { sourceId: source.id, report },
+            announcement: `Refreshed ${source.displayName}: ${report.added} added, ${report.updated} updated, ${report.removed} removed.`,
+          }));
+        }
+      } catch (error: unknown) {
+        const message = errorMessage(error);
+        set((s) => ({ error: message, announcement: message, unchanged: without(s.unchanged) }));
+        // The failure is recorded on the source (Last refresh failed …).
+        await get().load();
+      } finally {
+        set({ importing: false, importingSourceId: null });
+      }
     },
 
     rename: async (sourceId, displayName) => {

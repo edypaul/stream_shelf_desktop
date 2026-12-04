@@ -1,0 +1,286 @@
+//! One scan run: (refresh catalogs) → select due streams → check them → store → report.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use tokio::sync::{Semaphore, mpsc};
+use tokio::task::JoinSet;
+use tokio::time::{Instant, MissedTickBehavior, interval_at};
+use tokio_util::sync::CancellationToken;
+
+use super::writer::{Writer, WriterMsg, WriterReport};
+use super::{Inner, ScanReporter, db_call};
+use crate::db::health::{self, CheckResult};
+use crate::db::scans::{self, ScanCounts};
+use crate::db::{self};
+use crate::discovery::stream_url;
+use crate::errors::AppError;
+use crate::models::scan::{
+    NOTICE_FAILED, NOTICE_NOTHING_DUE, NOTICE_OFFLINE, NOTICE_STOPPED, ScanOutcome, ScanPhase,
+    ScanState, ScanStatus, ScanTrigger,
+};
+use crate::models::settings::Settings;
+use crate::net::Net;
+use crate::validation::{CheckContext, check_stream};
+
+pub(crate) struct RunArgs {
+    pub inner: Arc<Inner>,
+    pub net: Arc<Net>,
+    pub token: CancellationToken,
+    pub trigger: ScanTrigger,
+    pub force: bool,
+    pub settings: Settings,
+    pub started_at: String,
+    pub reporter: Arc<dyn ScanReporter>,
+}
+
+struct Ended {
+    outcome: ScanOutcome,
+    counts: ScanCounts,
+    notice: Option<&'static str>,
+}
+
+fn secs(v: i32, fallback: u64) -> Duration {
+    Duration::from_secs(u64::try_from(v).unwrap_or(fallback))
+}
+
+/// Emit `scan-status` once per second while the scan runs (FR-018).
+fn spawn_progress(
+    inner: Arc<Inner>,
+    reporter: Arc<dyn ScanReporter>,
+    done: CancellationToken,
+) -> tokio::task::JoinHandle<()> {
+    tokio::spawn(async move {
+        let every = inner.tuning.progress_every;
+        let mut tick = interval_at(Instant::now() + every, every);
+        tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
+        loop {
+            tokio::select! {
+                biased;
+                () = done.cancelled() => break,
+                _ = tick.tick() => {
+                    let status = inner.snapshot();
+                    if status.state == ScanState::Running {
+                        reporter.status(&status);
+                    }
+                }
+            }
+        }
+    })
+}
+
+async fn execute(a: &RunArgs) -> Result<Ended, AppError> {
+    let mut counts = ScanCounts::default();
+
+    // Catalogs first, so new channels are checked in this scan (FR-033).
+    let (refreshed, failed) = crate::catalog_fetch::refresh_due(
+        &a.inner.db,
+        &a.net,
+        &a.inner.imports,
+        &a.settings,
+        &a.token,
+        || {
+            let status = a
+                .inner
+                .update_status(|s| s.phase = Some(ScanPhase::RefreshingCatalogs));
+            a.reporter.status(&status);
+        },
+    )
+    .await;
+    counts.catalogs_refreshed = refreshed;
+    counts.catalogs_failed = failed;
+    if a.token.is_cancelled() {
+        return Ok(Ended {
+            outcome: ScanOutcome::Stopped,
+            counts,
+            notice: Some(NOTICE_STOPPED),
+        });
+    }
+
+    let ttl = chrono::Duration::hours(i64::from(a.settings.cache_ttl_hours));
+    let force = a.force;
+    let candidates = db_call(&a.inner.db, move |conn| {
+        health::load_candidates(conn, force, ttl, chrono::Utc::now())
+    })
+    .await?;
+    let due = candidates.due.len();
+    let status = a.inner.update_status(|s| {
+        s.phase = Some(ScanPhase::Checking);
+        s.due = u32::try_from(due).unwrap_or(u32::MAX);
+    });
+    a.reporter.status(&status);
+    log::info!(
+        "scan checking {due} of {} stream(s) (force={force})",
+        candidates.total_streams
+    );
+    if due == 0 {
+        let nothing_due = !force && candidates.total_streams > 0;
+        return Ok(Ended {
+            outcome: ScanOutcome::Finished,
+            counts,
+            notice: nothing_due.then_some(NOTICE_NOTHING_DUE),
+        });
+    }
+
+    let progress_done = CancellationToken::new();
+    let progress = spawn_progress(
+        Arc::clone(&a.inner),
+        Arc::clone(&a.reporter),
+        progress_done.clone(),
+    );
+
+    let (tx, rx) = mpsc::channel::<WriterMsg>(256);
+    let writer = tokio::spawn(
+        Writer {
+            inner: Arc::clone(&a.inner),
+            reporter: Arc::clone(&a.reporter),
+            cancel: a.token.clone(),
+            guard_size: a.inner.tuning.offline_guard.min(due),
+        }
+        .run(rx),
+    );
+
+    let permits = usize::try_from(a.settings.max_concurrent_checks)
+        .unwrap_or(1)
+        .max(1);
+    let semaphore = Arc::new(Semaphore::new(permits));
+    let timeout = secs(a.settings.network_timeout_secs, 10);
+    let mut tasks = JoinSet::new();
+    for candidate in candidates.due {
+        let permit = tokio::select! {
+            biased;
+            () = a.token.cancelled() => break,
+            permit = Arc::clone(&semaphore).acquire_owned() => {
+                permit.expect("the scan semaphore is never closed")
+            }
+        };
+        if tx
+            .send(WriterMsg::Checking(candidate.channel_ids.clone()))
+            .await
+            .is_err()
+        {
+            break;
+        }
+        let net = Arc::clone(&a.net);
+        let token = a.token.clone();
+        let tx = tx.clone();
+        let retry_delay = a.inner.tuning.retry_delay;
+        tasks.spawn(async move {
+            let _permit = permit;
+            let ctx = CheckContext {
+                net: &net,
+                timeout,
+                cancel: &token,
+                retry_delay,
+            };
+            let msg = match check_stream(&candidate.stream_url, &ctx).await {
+                Ok(outcome) => {
+                    log::debug!(
+                        "checked host={} result={:?} reason={} ms={}",
+                        stream_url::host_of(&candidate.stream_url).unwrap_or_default(),
+                        outcome.status,
+                        outcome.reason.map_or("none", |r| r.as_db()),
+                        outcome.duration_ms
+                    );
+                    WriterMsg::Done(CheckResult {
+                        channel_ids: candidate.channel_ids,
+                        outcome,
+                        checked_at: db::now(),
+                    })
+                }
+                Err(_) => WriterMsg::Abandoned(candidate.channel_ids),
+            };
+            let _ = tx.send(msg).await;
+        });
+        while tasks.try_join_next().is_some() {}
+    }
+    while tasks.join_next().await.is_some() {}
+    drop(tx);
+    let report: WriterReport = writer.await.map_err(AppError::internal)?;
+    progress_done.cancel();
+    let _ = progress.await;
+
+    let mut ended = Ended {
+        outcome: ScanOutcome::Finished,
+        counts: ScanCounts {
+            catalogs_refreshed: counts.catalogs_refreshed,
+            catalogs_failed: counts.catalogs_failed,
+            ..report.counts
+        },
+        notice: None,
+    };
+    if report.failed {
+        ended.outcome = ScanOutcome::Failed;
+        ended.notice = Some(NOTICE_FAILED);
+    } else if report.offline {
+        ended.outcome = ScanOutcome::Offline;
+        ended.notice = Some(NOTICE_OFFLINE);
+    } else if a.token.is_cancelled() {
+        ended.outcome = ScanOutcome::Stopped;
+        ended.notice = Some(NOTICE_STOPPED);
+    }
+    Ok(ended)
+}
+
+pub(crate) async fn run(a: RunArgs) {
+    let clock = Instant::now();
+    log::info!("scan started (trigger={})", a.trigger.as_db());
+    let started_at = a.started_at.clone();
+    let trigger = a.trigger;
+    let scan_id = db_call(&a.inner.db, move |conn| {
+        scans::insert_running(conn, trigger, &started_at)
+    })
+    .await;
+
+    let ended = match scan_id {
+        Ok(id) => execute(&a).await.map(|e| (id, e)),
+        Err(err) => Err(err),
+    };
+    let (outcome, counts, notice) = match ended {
+        Ok((id, ended)) => {
+            let counts = ended.counts;
+            let outcome = ended.outcome;
+            let stored = db_call(&a.inner.db, move |conn| {
+                scans::finish(conn, id, outcome, &counts, &db::now())
+            })
+            .await;
+            if let Err(err) = stored {
+                log::error!("recording the scan failed: {}", err.message);
+            }
+            (ended.outcome, ended.counts, ended.notice)
+        }
+        Err(err) => {
+            log::error!("scan failed: {}", err.message);
+            (
+                ScanOutcome::Failed,
+                ScanCounts::default(),
+                Some(NOTICE_FAILED),
+            )
+        }
+    };
+
+    let last_scan = db_call(&a.inner.db, |conn| scans::last_finished(conn))
+        .await
+        .ok()
+        .flatten();
+    let status = a.inner.update_status(|s| {
+        *s = ScanStatus {
+            notice: notice.map(str::to_owned),
+            ..ScanStatus::idle(last_scan.or_else(|| s.last_scan.clone()))
+        };
+    });
+    a.inner.finished();
+    a.reporter.status(&status);
+    log::info!(
+        "scan ended (trigger={}, outcome={}, checked={}, working={}, unstable={}, not_working={}, catalogs_refreshed={}, catalogs_failed={}, secs={:.1})",
+        a.trigger.as_db(),
+        outcome.as_db(),
+        counts.checked,
+        counts.healthy,
+        counts.degraded,
+        counts.unavailable,
+        counts.catalogs_refreshed,
+        counts.catalogs_failed,
+        clock.elapsed().as_secs_f64()
+    );
+}

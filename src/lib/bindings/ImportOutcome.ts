@@ -3,6 +3,6 @@ import type { ImportReport } from "./ImportReport";
 import type { SourceSummary } from "./SourceSummary";
 
 /**
- * Result of `add_source_from_file` / `update_source_from_file`.
+ * Result of `add_source_from_file` / `update_source_from_file` / `add_source_from_url`.
  */
 export type ImportOutcome = { "status": "cancelled" } | { "status": "imported", source: SourceSummary, report: ImportReport, };

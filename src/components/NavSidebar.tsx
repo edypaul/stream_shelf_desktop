@@ -11,6 +11,7 @@ import {
   Settings,
   type LucideIcon,
 } from "lucide-react";
+import { ScanStatusIndicator } from "./ScanStatusIndicator";
 
 type NavItem = { to: string; label: string; icon: LucideIcon };
 
@@ -90,6 +91,8 @@ export function NavSidebar() {
           ))}
         </ul>
       </nav>
+      {/* Reached after the navigation items (contracts/ui.md "Keyboard"). */}
+      <ScanStatusIndicator />
     </aside>
   );
 }

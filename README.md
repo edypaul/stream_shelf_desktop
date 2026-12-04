@@ -39,28 +39,74 @@ npm run check          # = npm run lint && npm run typecheck && npm test
 
 ## Sources
 
-Channels come from M3U or M3U8 playlist files that you choose. Use playlists of free,
-legally available channels only.
+Channels come from M3U or M3U8 playlists that you choose: a file on this computer or a catalog
+at a web address. Use playlists of free, legally available channels only.
 
 1. Open **Settings → Sources** and choose **Add playlist file…**.
 2. Optionally type a name (otherwise the file name is used), then **Choose file…**.
 3. The import report shows how many channels were added and which entries were skipped and why.
 
 Each source row has **View channels**, **Update from file…** (re-reads a newer copy of the file
-and shows what was added, updated and removed), an on/off switch (off hides the channels but
-keeps them) and **Remove**.
+and shows what was added, updated and removed; **Refresh now** for web catalogs), an on/off
+switch (off hides the channels but keeps them) and **Remove**. The row also shows how many of its
+channels are working, unstable, not working and not checked.
 
 Limits and behaviour:
 
 - Files can be up to 20 MB and 50,000 entries. Larger files are rejected and nothing is changed.
 - Only `http`/`https` links are kept. Links containing a username or password are skipped.
 - An import either completes fully or changes nothing.
-- Nothing is downloaded, checked or played yet. Every channel shows "Not checked yet", and only
-  the stream's host (never the full link) is shown or logged.
+- Only the stream's host (never the full link) is shown or logged. Nothing is played yet.
 
 Sample files for trying this out are in [docs/samples/](docs/samples/):
 `catalog_reference.m3u` (11 channels, 10 skipped entries), `catalog_reference_v2.m3u` (an updated
 copy of it) and `not_a_playlist.bin` (rejected).
+
+## Web catalogs
+
+**Settings → Sources → Add catalog from web address…** downloads an M3U catalog and imports it
+exactly like a file. Only add catalogs you are allowed to use; StreamShelf ships with none.
+
+- Catalogs follow the same limits as files (20 MB, 50,000 entries) and must be `http`/`https`
+  addresses without a user name or password. Addresses on your own computer or local network are
+  refused.
+- A catalog is refreshed at the start of a check when it is older than **Check freshness**, or at
+  any time with **Refresh now**. If the server says nothing changed, nothing is downloaded again.
+- If a refresh fails, the channels you already have are kept and the row shows
+  "Last refresh failed: <reason>".
+- The app shows only the catalog's host and path. The full address (which may contain a key) is
+  stored locally and used only to download it; logs show the host only.
+
+## Checking channels
+
+StreamShelf checks whether each channel's stream actually delivers video. A check contacts the
+stream server for a few seconds: it reads the playlist or the first bytes of the stream and looks
+for real video data. A server that answers "OK" with an error page is not counted as working.
+
+| Label | Meaning |
+|---|---|
+| Working | The last check received video data. |
+| Unstable | It worked, but slowly or after recent failures. |
+| Not working | The last check failed. "May be temporary" means a network or server error that may pass. |
+| Not checked yet | Never checked, or its source was just added. |
+
+A working result is not a guarantee: streams change. Every channel shows when it was last checked.
+
+- **When checks run**: with **Scan on startup** on, a check starts in the background each time the
+  app starts. Only channels that are due are checked: never-checked ones first, working ones after
+  **Check freshness**, failing ones less and less often. **Check now** in the sidebar or in Settings
+  starts one by hand; **Stop** ends it within a few seconds and keeps the results so far.
+- **Settings**: **Maximum concurrent checks** and **Network timeout** apply to the next check.
+  Each server gets at most 2 requests at a time, at least half a second apart.
+- **Channel list**: shows Working & unstable channels by default; choose **All**, **Not working**
+  or **Not checked yet** to see the rest. Open a channel to see why it failed, its recent checks
+  and **Check again**.
+- **Offline**: if every early check fails as if there were no internet connection, the check stops
+  and no channel's health is changed.
+- **Privacy**: checks reveal your IP address to the stream servers, which is why the app asks
+  before the first check and why automatic checks can be turned off. Proxies are not used.
+  Addresses on your own computer or local network are never contacted. No logos or other files
+  are downloaded during checks.
 
 ## Spec Kit scripts
 

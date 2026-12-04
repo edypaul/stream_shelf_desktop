@@ -1,15 +1,20 @@
 //! StreamShelf backend.
 //!
-//! Domain and persistence (`models`, `db`, `state`) contain no Tauri types; `commands`
-//! is the thin Tauri boundary (constitution Principle V).
+//! Domain and persistence (`models`, `db`, `state`), networking (`net`), stream checks
+//! (`validation`) and the scan engine (`scan`) contain no Tauri types; `commands` is the
+//! thin Tauri boundary (constitution Principle V).
 
+pub mod catalog_fetch;
 pub mod commands;
 pub mod db;
 pub mod discovery;
 pub mod errors;
 pub mod ingest;
 pub mod models;
+pub mod net;
+pub mod scan;
 pub mod state;
+pub mod validation;
 
 use tauri::Manager;
 
@@ -70,8 +75,14 @@ pub fn run() {
             commands::sources::rename_source,
             commands::sources::set_source_enabled,
             commands::sources::remove_source,
+            commands::sources::add_source_from_url,
+            commands::sources::refresh_source,
             commands::channels::list_source_channels,
             commands::channels::get_channel,
+            commands::scan::start_scan,
+            commands::scan::cancel_scan,
+            commands::scan::get_scan_status,
+            commands::scan::check_channel,
         ])
         .build(tauri::generate_context!())
         .expect("error while building StreamShelf")

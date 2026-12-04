@@ -83,12 +83,17 @@ fn patch_has(patch: &SettingsPatch, key: SettingKey) -> bool {
         SettingKey::MaxConcurrentChecks => patch.max_concurrent_checks.is_some(),
         SettingKey::NetworkTimeoutSecs => patch.network_timeout_secs.is_some(),
         SettingKey::KeepPlaybackHistory => patch.keep_playback_history.is_some(),
+        SettingKey::ScanNoticeAcknowledged => patch.scan_notice_acknowledged.is_some(),
     }
 }
 
-/// Write all defaults in one transaction.
+/// Write all defaults in one transaction. The hidden first-scan acknowledgement is kept,
+/// so a reset does not bring the notice back (research.md R9).
 pub fn reset(conn: &mut Connection) -> Result<Settings, AppError> {
-    let defaults = Settings::default();
+    let defaults = Settings {
+        scan_notice_acknowledged: load(conn)?.scan_notice_acknowledged,
+        ..Settings::default()
+    };
     write_keys(conn, &defaults, &SettingKey::ALL)?;
     Ok(defaults)
 }

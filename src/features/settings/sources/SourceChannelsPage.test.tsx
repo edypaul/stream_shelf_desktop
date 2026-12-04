@@ -44,7 +44,12 @@ function backend(channels: ChannelSummary[] = CHANNELS, total = channels.length)
     list_sources: () => [SOURCE],
     list_source_channels: (a) => {
       const offset = a.offset as number;
-      return { total, offset, items: channels.slice(offset, offset + (a.limit as number)) };
+      return {
+        total,
+        offset,
+        items: channels.slice(offset, offset + (a.limit as number)),
+        hiddenCount: 0,
+      };
     },
     get_channel: (a) => {
       const channel = channels.find((c) => c.id === a.channelId);
@@ -65,15 +70,16 @@ describe("SourceChannelsPage", () => {
     useSourcesStore.setState(initialSourcesState);
   });
 
-  it("shows the count and that nothing has been checked", async () => {
+  it("shows the shown count and requests the default filter", async () => {
     const calls = backend();
     renderRoute("/settings/sources/src_1");
     expect(await screen.findByRole("heading", { name: "Home" })).toBeInTheDocument();
-    expect(await screen.findByText("3 channels · Not checked yet")).toBeInTheDocument();
+    expect(await screen.findByText("3 channels shown")).toBeInTheDocument();
     expect(called(calls, "list_source_channels")[0].args).toEqual({
       sourceId: "src_1",
       offset: 0,
       limit: 200,
+      filter: "playable",
     });
     // Settings stays active in the nav.
     expect(screen.getByRole("link", { name: "Settings" })).toHaveAttribute("aria-current", "page");
@@ -159,7 +165,7 @@ describe("SourceChannelsPage", () => {
     const many = Array.from({ length: 450 }, (_, i) => makeChannel(i + 1));
     const calls = backend(many);
     renderRoute("/settings/sources/src_1");
-    await screen.findByText("450 channels · Not checked yet");
+    await screen.findByText("450 channels shown");
     expect(called(calls, "list_source_channels")).toHaveLength(1);
 
     const scroller = screen.getByTestId("channel-scroll");

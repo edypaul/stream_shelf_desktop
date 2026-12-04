@@ -35,6 +35,12 @@ pub enum ImportRejectReason {
     NotAPlaylist,
     NoValidEntries,
     ReadFailed,
+    /// A web catalog at this address already exists (003).
+    AlreadyAdded,
+    /// The address points at a local or private network (003, research.md R2).
+    BlockedAddress,
+    /// The catalog could not be downloaded (003).
+    DownloadFailed,
 }
 
 impl ImportRejectReason {
@@ -48,6 +54,13 @@ impl ImportRejectReason {
             Self::NotAPlaylist => "This file is not an M3U playlist, so it was not imported.",
             Self::NoValidEntries => "This playlist has no valid channels, so nothing was imported.",
             Self::ReadFailed => "The file could not be read. Check that it still exists.",
+            Self::AlreadyAdded => "This catalog has already been added.",
+            Self::BlockedAddress => {
+                "This address points to your own computer or local network, so it can't be used."
+            }
+            Self::DownloadFailed => {
+                "The catalog couldn't be downloaded. Check the address and try again."
+            }
         }
     }
 }
@@ -171,8 +184,12 @@ mod tests {
             NotAPlaylist,
             NoValidEntries,
             ReadFailed,
+            AlreadyAdded,
+            BlockedAddress,
+            DownloadFailed,
         ] {
             assert!(r.message().ends_with('.'));
+            assert!(!r.message().contains("://"));
         }
         assert!(FileTooLarge.message().contains("20 MB"));
     }
