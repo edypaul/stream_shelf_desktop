@@ -1,0 +1,96 @@
+//! contracts/commands.md → list_sources, add_source_from_file, update_source_from_file,
+//! rename_source, set_source_enabled, remove_source.
+//!
+//! The native picker is opened here, in Rust: the webview never supplies a path and gets
+//! no dialog or filesystem capability (research.md R2).
+
+use std::path::PathBuf;
+
+use tauri::{AppHandle, Manager};
+use tauri_plugin_dialog::DialogExt;
+
+use crate::db::sources;
+use crate::errors::AppError;
+use crate::ingest::{self, ImportTarget};
+use crate::models::source::{ImportOutcome, SourceSummary};
+use crate::state::AppState;
+
+/// Blocks until the user picks a file or closes the picker.
+fn pick_playlist(app: &AppHandle) -> Option<PathBuf> {
+    app.dialog()
+        .file()
+        .add_filter("Playlist", &["m3u", "m3u8"])
+        .blocking_pick_file()
+        .and_then(|file| file.into_path().ok())
+}
+
+/// Take the busy guard, show the picker, then import — all off the main thread.
+async fn pick_and_import(app: AppHandle, target: ImportTarget) -> Result<ImportOutcome, AppError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let guard = state.try_begin_import().ok_or_else(AppError::busy)?;
+        let Some(path) = pick_playlist(&app) else {
+            return Ok(ImportOutcome::Cancelled);
+        };
+        ingest::import_from_path(&state, &guard, &path, target)
+    })
+    .await
+    .map_err(AppError::internal)?
+}
+
+#[tauri::command]
+pub fn list_sources(state: tauri::State<'_, AppState>) -> Result<Vec<SourceSummary>, AppError> {
+    state.with_db(|conn| sources::list(conn))
+}
+
+#[tauri::command]
+pub async fn add_source_from_file(
+    app: AppHandle,
+    display_name: Option<String>,
+) -> Result<ImportOutcome, AppError> {
+    let display_name = match display_name {
+        Some(name) if !name.trim().is_empty() => Some(sources::validate_display_name(&name)?),
+        _ => None,
+    };
+    pick_and_import(app, ImportTarget::New { display_name }).await
+}
+
+#[tauri::command]
+pub async fn update_source_from_file(
+    app: AppHandle,
+    source_id: String,
+) -> Result<ImportOutcome, AppError> {
+    let exists = app
+        .state::<AppState>()
+        .with_db(|conn| sources::exists(conn, &source_id))?;
+    if !exists {
+        return Err(AppError::not_found("source"));
+    }
+    pick_and_import(app, ImportTarget::Existing { source_id }).await
+}
+
+#[tauri::command]
+pub fn rename_source(
+    state: tauri::State<'_, AppState>,
+    source_id: String,
+    display_name: String,
+) -> Result<SourceSummary, AppError> {
+    state.with_db(|conn| sources::rename(conn, &source_id, &display_name))
+}
+
+#[tauri::command]
+pub fn set_source_enabled(
+    state: tauri::State<'_, AppState>,
+    source_id: String,
+    enabled: bool,
+) -> Result<SourceSummary, AppError> {
+    state.with_db(|conn| sources::set_enabled(conn, &source_id, enabled))
+}
+
+#[tauri::command]
+pub fn remove_source(state: tauri::State<'_, AppState>, source_id: String) -> Result<(), AppError> {
+    if state.is_importing() {
+        return Err(AppError::busy());
+    }
+    state.with_db(|conn| sources::remove(conn, &source_id))
+}

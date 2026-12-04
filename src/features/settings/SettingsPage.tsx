@@ -4,6 +4,7 @@ import { useAppStatusStore } from "../../stores/appStatusStore";
 import { useSettingsStore } from "../../stores/settingsStore";
 import { AboutDiagnostics } from "./AboutDiagnostics";
 import { SettingField } from "./SettingField";
+import { SourcesSection } from "./sources/SourcesSection";
 import { SETTING_FIELDS } from "./settingsRules";
 
 const buttonBase =
@@ -95,6 +96,8 @@ export function SettingsPage() {
           </div>
         )}
       </section>
+
+      <SourcesSection />
 
       {status && <AboutDiagnostics status={status} />}
     </div>

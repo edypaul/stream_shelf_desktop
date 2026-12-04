@@ -6,7 +6,9 @@
 //! 3. `PRAGMA quick_check`; reject if not `ok`
 //! 4. only then: WAL mode, foreign keys, pending migrations (each in a transaction)
 
+pub mod channels;
 pub mod settings;
+pub mod sources;
 
 use std::fmt;
 use std::io::Read;
@@ -20,7 +22,15 @@ use crate::models::app_status::DataStoreErrorCode;
 pub const DB_FILE_NAME: &str = "streamshelf.db";
 
 /// Embedded migrations, in order. Index + 1 = schema version after applying.
-const BASE_MIGRATIONS: &[&str] = &[include_str!("migrations/0001_initial.sql")];
+const BASE_MIGRATIONS: &[&str] = &[
+    include_str!("migrations/0001_initial.sql"),
+    include_str!("migrations/0002_catalog_ingestion.sql"),
+];
+
+/// Current time as ISO-8601 UTC with milliseconds.
+pub fn now() -> String {
+    chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
+}
 
 /// Highest schema version this build understands.
 pub fn supported_schema_version() -> u32 {

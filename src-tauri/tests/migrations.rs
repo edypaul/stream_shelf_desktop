@@ -36,14 +36,14 @@ fn setting_count(conn: &Connection) -> i64 {
 }
 
 #[test]
-fn fresh_file_creates_all_tables_indexes_and_version_1() {
+fn fresh_file_creates_all_tables_indexes_and_current_version() {
     let dir = tempfile::tempdir().unwrap();
     let opened = db::open_verified(&db_path(&dir)).unwrap();
     let conn = &opened.conn;
 
-    assert_eq!(opened.schema_version, 1);
-    assert_eq!(db::supported_schema_version(), 1);
-    assert_eq!(user_version(conn), 1);
+    assert_eq!(opened.schema_version, 2);
+    assert_eq!(db::supported_schema_version(), 2);
+    assert_eq!(user_version(conn), 2);
 
     let names: Vec<String> = conn
         .prepare("SELECT name FROM sqlite_master WHERE type IN ('table','index') AND name NOT LIKE 'sqlite_%'")
@@ -66,6 +66,8 @@ fn fresh_file_creates_all_tables_indexes_and_version_1() {
         "idx_channels_health_status",
         "idx_channels_source_id",
         "idx_playlist_channels_order",
+        "idx_channels_stream_key",
+        "idx_channels_source_name",
     ] {
         assert!(names.iter().any(|n| n == expected), "missing {expected}");
     }
@@ -77,7 +79,7 @@ fn fresh_file_creates_all_tables_indexes_and_version_1() {
 }
 
 #[test]
-fn reopening_v1_is_a_noop_that_preserves_data() {
+fn reopening_current_version_is_a_noop_that_preserves_data() {
     let dir = tempfile::tempdir().unwrap();
     let path = db_path(&dir);
     {
@@ -85,7 +87,7 @@ fn reopening_v1_is_a_noop_that_preserves_data() {
         insert_setting(&opened.conn);
     }
     let opened = db::open_verified(&path).unwrap();
-    assert_eq!(opened.schema_version, 1);
+    assert_eq!(opened.schema_version, 2);
     assert_eq!(setting_count(&opened.conn), 1);
 }
 
@@ -99,7 +101,7 @@ fn upgrade_with_extra_migration_preserves_existing_rows() {
     }
     let extra = vec![M::up("CREATE TABLE test_extra (x INTEGER) STRICT;")];
     let opened = db::open_verified_with(&path, extra).unwrap();
-    assert_eq!(opened.schema_version, 2);
+    assert_eq!(opened.schema_version, 3);
     assert_eq!(
         setting_count(&opened.conn),
         1,
@@ -120,8 +122,62 @@ fn failed_migration_leaves_previous_state() {
     assert_eq!(err.code, DataStoreErrorCode::MigrationFailed);
 
     let conn = Connection::open(&path).unwrap();
-    assert_eq!(user_version(&conn), 1, "FR-015: version unchanged");
+    assert_eq!(user_version(&conn), 2, "FR-015: version unchanged");
     assert_eq!(setting_count(&conn), 1, "FR-015: data unchanged");
+}
+
+/// 002 T008: the Phase 2 columns exist on a fresh database.
+#[test]
+fn fresh_database_has_catalog_ingestion_columns() {
+    let dir = tempfile::tempdir().unwrap();
+    let opened = db::open_verified(&db_path(&dir)).unwrap();
+    let columns = |table: &str| -> Vec<String> {
+        opened
+            .conn
+            .prepare(&format!("SELECT name FROM pragma_table_info('{table}')"))
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect()
+    };
+    let sources = columns("sources");
+    for c in ["last_imported_at", "last_report"] {
+        assert!(sources.iter().any(|n| n == c), "sources.{c}");
+    }
+    let channels = columns("channels");
+    for c in ["stream_key", "quality", "notes", "meta_hash"] {
+        assert!(channels.iter().any(|n| n == c), "channels.{c}");
+    }
+}
+
+/// 002 T008 / quickstart C12: a Phase 1 (v1) database upgrades to v2 with its data kept.
+#[test]
+fn phase1_database_upgrades_to_v2_keeping_settings() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = db_path(&dir);
+    {
+        let mut conn = Connection::open(&path).unwrap();
+        rusqlite_migration::Migrations::new(vec![M::up(include_str!(
+            "../src/db/migrations/0001_initial.sql"
+        ))])
+        .to_latest(&mut conn)
+        .unwrap();
+        assert_eq!(user_version(&conn), 1);
+        insert_setting(&conn);
+    }
+    let opened = db::open_verified(&path).unwrap();
+    assert_eq!(opened.schema_version, 2);
+    assert_eq!(setting_count(&opened.conn), 1);
+    let value: String = opened
+        .conn
+        .query_row(
+            "SELECT value FROM settings WHERE key = 'scan_on_startup'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(value, "false");
 }
 
 #[test]
@@ -206,7 +262,7 @@ fn empty_file_is_treated_as_a_new_database() {
     let path = db_path(&dir);
     fs::write(&path, b"").unwrap();
     let opened = db::open_verified(&path).unwrap();
-    assert_eq!(opened.schema_version, 1);
+    assert_eq!(opened.schema_version, 2);
 }
 
 #[test]

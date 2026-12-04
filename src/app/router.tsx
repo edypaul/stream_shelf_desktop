@@ -8,6 +8,7 @@ import { LanguagesPage } from "../features/languages/LanguagesPage";
 import { PlaylistsPage } from "../features/playlists/PlaylistsPage";
 import { RecentPage } from "../features/recent/RecentPage";
 import { SettingsPage } from "../features/settings/SettingsPage";
+import { SourceChannelsPage } from "../features/settings/sources/SourceChannelsPage";
 
 // contracts/ui-routes.md
 export const routes: RouteObject[] = [
@@ -22,6 +23,8 @@ export const routes: RouteObject[] = [
       { path: "playlists", element: <PlaylistsPage /> },
       { path: "recent", element: <RecentPage /> },
       { path: "settings", element: <SettingsPage /> },
+      // specs/002-catalog-ingestion/contracts/ui.md
+      { path: "settings/sources/:sourceId", element: <SourceChannelsPage /> },
       { path: "*", element: <Navigate to="/" replace /> },
     ],
   },

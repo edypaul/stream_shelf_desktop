@@ -5,6 +5,10 @@ import type { AppError } from "./bindings/AppError";
 import type { AppStatus } from "./bindings/AppStatus";
 import type { Settings } from "./bindings/Settings";
 import type { SettingsPatch } from "./bindings/SettingsPatch";
+import type { ChannelDetail } from "./bindings/ChannelDetail";
+import type { ChannelPage } from "./bindings/ChannelPage";
+import type { ImportOutcome } from "./bindings/ImportOutcome";
+import type { SourceSummary } from "./bindings/SourceSummary";
 
 export type { AppError, AppStatus, Settings, SettingsPatch };
 export type { SettingKey } from "./bindings/SettingKey";
@@ -41,3 +45,43 @@ export const updateSettings = (patch: SettingsPatch): Promise<Settings> =>
   call<Settings>("update_settings", { patch });
 
 export const resetSettings = (): Promise<Settings> => call<Settings>("reset_settings");
+
+// ---- Phase 2: sources and channels (specs/002-catalog-ingestion/contracts/commands.md) ----
+
+export type { ChannelDetail, ChannelPage, ImportOutcome, SourceSummary };
+export type { ChannelSummary } from "./bindings/ChannelSummary";
+export type { Genre } from "./bindings/Genre";
+export type { ImportReport } from "./bindings/ImportReport";
+export type { SkipReason } from "./bindings/SkipReason";
+
+/** Plain-language message for any rejected call. */
+export const errorMessage = (error: unknown): string =>
+  isAppError(error) ? error.message : GENERIC_ERROR.message;
+
+export const listSources = (): Promise<SourceSummary[]> => call<SourceSummary[]>("list_sources");
+
+/** Opens the native file picker in the backend; the webview never sends a path. */
+export const addSourceFromFile = (displayName?: string): Promise<ImportOutcome> =>
+  call<ImportOutcome>("add_source_from_file", { displayName: displayName ?? null });
+
+export const updateSourceFromFile = (sourceId: string): Promise<ImportOutcome> =>
+  call<ImportOutcome>("update_source_from_file", { sourceId });
+
+export const renameSource = (sourceId: string, displayName: string): Promise<SourceSummary> =>
+  call<SourceSummary>("rename_source", { sourceId, displayName });
+
+export const setSourceEnabled = (sourceId: string, enabled: boolean): Promise<SourceSummary> =>
+  call<SourceSummary>("set_source_enabled", { sourceId, enabled });
+
+export const removeSource = async (sourceId: string): Promise<void> => {
+  await call<unknown>("remove_source", { sourceId });
+};
+
+export const listSourceChannels = (
+  sourceId: string,
+  offset: number,
+  limit: number,
+): Promise<ChannelPage> => call<ChannelPage>("list_source_channels", { sourceId, offset, limit });
+
+export const getChannel = (channelId: string): Promise<ChannelDetail> =>
+  call<ChannelDetail>("get_channel", { channelId });

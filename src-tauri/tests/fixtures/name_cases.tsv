@@ -1,0 +1,68 @@
+raw	country	languages	expected_name	expected_quality	expected_notes
+␣␣US| CNN HD␣␣[Geo-blocked]	US		CNN	HD	Geo-blocked
+HD Plus			HD Plus		
+BBC One Scotland	GB	en	BBC One Scotland		
+TV5Monde Asie	FR	fr	TV5Monde Asie		
+Fox US	US		Fox US		
+NBC (East)	US		NBC (East)		
+FR| TF1	US		FR| TF1		
+CNN HD 1080p	US		CNN	1080p	
+CNN<ZWSP> International	US		CNN International		
+HD			HD		
+|||			|||		
+|US| ABC News	US		ABC News		
+US: Fox News	US		Fox News		
+[US] PBS Kids	US		PBS Kids		
+Rai 1 (IT)	IT		Rai 1		
+Rai 1 (IT)	FR		Rai 1 (IT)		
+Al Jazeera [Not 24/7]	QA		Al Jazeera		Not 24/7
+Al Jazeera (geo blocked)	QA		Al Jazeera		Geo-blocked
+ESPN [Geo-blocked] [Not 24/7]	US		ESPN		Geo-blocked,Not 24/7
+Sky News (720p)	GB		Sky News	720p	
+Sky News (720p) [Geo-blocked]	GB		Sky News	720p	Geo-blocked
+Euronews 4K			Euronews	4K	
+Euronews uhd			Euronews	UHD	
+NHK World SD	JP		NHK World	SD	
+ARTE FHD	FR		ARTE	FHD	
+Channel 4 576p	GB		Channel 4	576p	
+Channel 4 480p	GB		Channel 4	480p	
+Big Movie 2160p			Big Movie	2160p	
+CNN - HD	US		CNN	HD	
+** Music Hits **			Music Hits		
+~~ Kids TV ~~			Kids TV		
+= News 24 =			News 24		
+• Docu Channel •			Docu Channel		
+__Retro TV__			Retro TV		
+CNN<TAB>International			CNN International		
+␣␣multiple   spaces   here␣			multiple spaces here		
+EN| BBC World News	GB	en	BBC World News		
+ENG| Sky Sports	GB	en	Sky Sports		
+DE| ZDF	DE	de	ZDF		
+UK| ITV	GB		ITV		
+UK| ITV			UK| ITV		
+ES| La 1	ES	es	La 1		
+24			24		
+2 HD			2 HD		
+France 24 (French)	FR	fr	France 24 (French)		
+France 24 (FR)	FR	fr	France 24		
+HD Plus HD			HD Plus	HD	
+4K Ultra			4K Ultra		
+Café TV	FR		Café TV		
+Ελληνικά TV HD	GR	el	Ελληνικά TV	HD	
+日本テレビ	JP	ja	日本テレビ		
+CNN (HD)	US		CNN	HD	
+MTV [Unknown tag]	US		MTV [Unknown tag]		
+|| Kanal D ||	TR		Kanal D		
+Discovery Science : HD			Discovery Science	HD	
+(HD)			(HD)		
+Tele<ZWSP>5			Tele5		
+[US] (Geo-blocked)	US		[US] (Geo-blocked)		
+cnn hd	US		cnn	HD	
+Fox Sports 1 HD [Geo-blocked]	US		Fox Sports 1	HD	Geo-blocked
+DW (Deutsch)	DE	de	DW (Deutsch)		
+ABC: News			ABC: News		
+TVE Internacional (ES)	MX		TVE Internacional (ES)		
+TVE Internacional (ES)	MX	es	TVE Internacional		
+Canal+ HD	FR		Canal+	HD	
+RT Doc HD	RU		RT Doc	HD	
+Cartoon Network [Not 24/7] (East)	US		Cartoon Network (East)		Not 24/7

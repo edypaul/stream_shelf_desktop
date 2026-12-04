@@ -2,7 +2,8 @@
 
 use std::fs;
 use std::path::Path;
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 
 use rusqlite::Connection;
 
@@ -13,6 +14,19 @@ use crate::models::app_status::{AppStatus, DataStoreErrorCode, DataStoreState};
 pub struct AppState {
     db: Mutex<Option<Connection>>,
     status: AppStatus,
+    importing: Arc<AtomicBool>,
+}
+
+/// Held while an import runs; releases the busy flag when dropped (research.md R10).
+#[derive(Debug)]
+pub struct ImportGuard {
+    flag: Arc<AtomicBool>,
+}
+
+impl Drop for ImportGuard {
+    fn drop(&mut self) {
+        self.flag.store(false, Ordering::Release);
+    }
 }
 
 impl AppState {
@@ -34,6 +48,7 @@ impl AppState {
             Ok(opened) => {
                 log::info!("data store ready (schema v{})", opened.schema_version);
                 Self {
+                    importing: Arc::default(),
                     db: Mutex::new(Some(opened.conn)),
                     status: AppStatus {
                         app_version,
@@ -54,6 +69,7 @@ impl AppState {
     /// State with no usable data store.
     pub fn failed(code: DataStoreErrorCode, data_dir: String, app_version: String) -> Self {
         Self {
+            importing: Arc::default(),
             db: Mutex::new(None),
             status: AppStatus {
                 app_version,
@@ -74,6 +90,20 @@ impl AppState {
             db::close(conn);
             log::info!("data store closed");
         }
+    }
+
+    /// Start an import, or `None` if one is already running.
+    pub fn try_begin_import(&self) -> Option<ImportGuard> {
+        self.importing
+            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+            .ok()
+            .map(|_| ImportGuard {
+                flag: Arc::clone(&self.importing),
+            })
+    }
+
+    pub fn is_importing(&self) -> bool {
+        self.importing.load(Ordering::Acquire)
     }
 
     pub fn status(&self) -> &AppStatus {
@@ -107,7 +137,7 @@ mod tests {
         let data_dir = dir.path().join("nested").join("data");
         let state = AppState::initialize(&data_dir, "0.1.0".into());
         assert!(state.status().data_store.is_ready());
-        assert_eq!(state.status().schema_version, Some(1));
+        assert_eq!(state.status().schema_version, Some(2));
         assert!(data_dir.join(DB_FILE_NAME).exists());
     }
 
@@ -128,6 +158,21 @@ mod tests {
         assert!(!dir.path().join(format!("{DB_FILE_NAME}-wal")).exists());
         let err = state.with_db(|_| Ok(())).unwrap_err();
         assert_eq!(err.code, ErrorCode::DataStoreUnavailable);
+    }
+
+    #[test]
+    fn only_one_import_at_a_time() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = AppState::initialize(dir.path(), "0.1.0".into());
+        let guard = state.try_begin_import().expect("first import starts");
+        assert!(state.is_importing());
+        assert!(state.try_begin_import().is_none(), "second import is busy");
+        drop(guard);
+        assert!(!state.is_importing());
+        assert!(
+            state.try_begin_import().is_some(),
+            "flag released after drop"
+        );
     }
 
     #[test]

@@ -5,7 +5,9 @@
 
 pub mod commands;
 pub mod db;
+pub mod discovery;
 pub mod errors;
+pub mod ingest;
 pub mod models;
 pub mod state;
 
@@ -38,6 +40,9 @@ pub fn run() {
                 .level_for("rusqlite_migration", log::LevelFilter::Info)
                 .build(),
         )
+        // Native file picker, used only from Rust commands; no dialog permission is
+        // granted to the webview (research.md R2).
+        .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let version = app.package_info().version.to_string();
             let state = match app.path().app_data_dir() {
@@ -59,6 +64,14 @@ pub fn run() {
             commands::settings::get_settings,
             commands::settings::update_settings,
             commands::settings::reset_settings,
+            commands::sources::list_sources,
+            commands::sources::add_source_from_file,
+            commands::sources::update_source_from_file,
+            commands::sources::rename_source,
+            commands::sources::set_source_enabled,
+            commands::sources::remove_source,
+            commands::channels::list_source_channels,
+            commands::channels::get_channel,
         ])
         .build(tauri::generate_context!())
         .expect("error while building StreamShelf")

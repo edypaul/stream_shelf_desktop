@@ -26,9 +26,14 @@ chrono = { version = "0.4", default-features = false, features = ["clock", "std"
 rusqlite_migration = "2.9.0"
 ts-rs = "12.0.1"
 rusqlite = { version = "0.43", features = ["bundled"] }
+tauri-plugin-dialog = "2"
+url = "2"
+unicode-normalization = "0.1.26"
+regex = "1"
+sha2 = "0.11.3"
+uuid = { version = "1", features = ["v4"] }
 
 [dev-dependencies]
-sha2 = "0.11.3"
 tempfile = "3"
 
 [profile.release]

@@ -110,7 +110,7 @@ field_too_long`.
 |---|---|
 | File ≤ 20 MiB, ≤ 50,000 entries, text not binary, ≥ 1 valid entry, otherwise the whole file is rejected | FR-003, R3 |
 | URL: http/https with a host, no userinfo, ≤ 2,048 chars | FR-004/005, R4 |
-| Name, title or attribute > 512 chars causes `field_too_long` | FR-004 |
+| Name, title or attribute > 512 chars causes `field_too_long` (`tvg-logo` is exempt; it follows the logo rule below) | FR-004 |
 | Display name 1–80 chars after trimming | FR-022 |
-| Logo URL invalid → dropped, entry kept | FR-016 |
+| Logo URL invalid or > 2,048 chars → dropped, entry kept | FR-016 |
 | Unknown country or language → dropped | FR-013/014 |

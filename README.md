@@ -37,6 +37,38 @@ npm run check          # = npm run lint && npm run typecheck && npm test
 `cargo test` regenerates the TypeScript bindings in `src/lib/bindings/`; afterwards
 `git status` must show no changes there.
 
+## Sources
+
+Channels come from M3U or M3U8 playlist files that you choose. Use playlists of free,
+legally available channels only.
+
+1. Open **Settings → Sources** and choose **Add playlist file…**.
+2. Optionally type a name (otherwise the file name is used), then **Choose file…**.
+3. The import report shows how many channels were added and which entries were skipped and why.
+
+Each source row has **View channels**, **Update from file…** (re-reads a newer copy of the file
+and shows what was added, updated and removed), an on/off switch (off hides the channels but
+keeps them) and **Remove**.
+
+Limits and behaviour:
+
+- Files can be up to 20 MB and 50,000 entries. Larger files are rejected and nothing is changed.
+- Only `http`/`https` links are kept. Links containing a username or password are skipped.
+- An import either completes fully or changes nothing.
+- Nothing is downloaded, checked or played yet. Every channel shows "Not checked yet", and only
+  the stream's host (never the full link) is shown or logged.
+
+Sample files for trying this out are in [docs/samples/](docs/samples/):
+`catalog_reference.m3u` (11 channels, 10 skipped entries), `catalog_reference_v2.m3u` (an updated
+copy of it) and `not_a_playlist.bin` (rejected).
+
+## Spec Kit scripts
+
+The Spec Kit commands run PowerShell scripts in `.specify/scripts/powershell/`. If Windows blocks
+them with an execution-policy error, run them as
+`powershell -NoProfile -ExecutionPolicy Bypass -File .specify/scripts/powershell/<script>.ps1`,
+which affects only that one process.
+
 ## Local data
 
 All data is stored locally:

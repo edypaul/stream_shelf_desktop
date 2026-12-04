@@ -1,0 +1,260 @@
+{
+  "report": {
+    "totalEntries": 22,
+    "added": 11,
+    "duplicatesCombined": 1,
+    "skipped": [
+      {
+        "reason": "missing_stream_url",
+        "count": 2
+      },
+      {
+        "reason": "unsupported_scheme",
+        "count": 4
+      },
+      {
+        "reason": "invalid_url",
+        "count": 1
+      },
+      {
+        "reason": "url_has_credentials",
+        "count": 1
+      },
+      {
+        "reason": "field_too_long",
+        "count": 2
+      }
+    ],
+    "skippedEntries": [
+      {
+        "line": 6,
+        "reason": "missing_stream_url"
+      },
+      {
+        "line": 7,
+        "reason": "unsupported_scheme"
+      },
+      {
+        "line": 18,
+        "reason": "unsupported_scheme"
+      },
+      {
+        "line": 23,
+        "reason": "unsupported_scheme"
+      },
+      {
+        "line": 27,
+        "reason": "unsupported_scheme"
+      },
+      {
+        "line": 31,
+        "reason": "invalid_url"
+      },
+      {
+        "line": 35,
+        "reason": "url_has_credentials"
+      },
+      {
+        "line": 39,
+        "reason": "field_too_long"
+      },
+      {
+        "line": 43,
+        "reason": "field_too_long"
+      },
+      {
+        "line": 47,
+        "reason": "missing_stream_url"
+      }
+    ],
+    "skippedEntriesTruncated": false,
+    "replacedCharacters": 1
+  },
+  "channels": [
+    {
+      "quality": "HD",
+      "notes": [
+        "Geo-blocked"
+      ],
+      "countryCode": "US",
+      "countryName": "United States",
+      "languages": [
+        "en",
+        "es"
+      ],
+      "genres": [
+        "news"
+      ],
+      "groupTitle": "News",
+      "epgId": "cnn.us",
+      "hasLogo": true,
+      "streamUrl": "https://live.example.com/cnn/index.m3u8?token=abc123",
+      "name": "CNN",
+      "originalName": "  US| CNN HD  [Geo-blocked]"
+    },
+    {
+      "quality": "FHD",
+      "notes": [],
+      "countryCode": "ES",
+      "countryName": "Spain",
+      "languages": [
+        "en",
+        "es"
+      ],
+      "genres": [
+        "news",
+        "sports"
+      ],
+      "groupTitle": "News;Sports",
+      "epgId": null,
+      "hasLogo": false,
+      "streamUrl": "http://euronews.example.org/live.m3u8",
+      "name": "Euronews",
+      "originalName": "Euronews FHD"
+    },
+    {
+      "quality": "720p",
+      "notes": [],
+      "countryCode": "GB",
+      "countryName": "United Kingdom",
+      "languages": [],
+      "genres": [
+        "music"
+      ],
+      "groupTitle": "Music",
+      "epgId": null,
+      "hasLogo": false,
+      "streamUrl": "https://music.example.net/stream.m3u8",
+      "name": "Music Box",
+      "originalName": "Music Box (720p)"
+    },
+    {
+      "quality": null,
+      "notes": [],
+      "countryCode": null,
+      "countryName": null,
+      "languages": [],
+      "genres": [
+        "other"
+      ],
+      "groupTitle": "Kids, Family",
+      "epgId": "a=b",
+      "hasLogo": false,
+      "streamUrl": "https://kids.example.com/toon.m3u8",
+      "name": "Toon Time",
+      "originalName": "Toon Time"
+    },
+    {
+      "quality": null,
+      "notes": [],
+      "countryCode": null,
+      "countryName": null,
+      "languages": [],
+      "genres": [
+        "other"
+      ],
+      "groupTitle": null,
+      "epgId": null,
+      "hasLogo": false,
+      "streamUrl": "https://plain.example.com/channel.m3u8",
+      "name": "plain.example.com",
+      "originalName": "plain.example.com"
+    },
+    {
+      "quality": null,
+      "notes": [],
+      "countryCode": null,
+      "countryName": null,
+      "languages": [],
+      "genres": [
+        "other"
+      ],
+      "groupTitle": "Undefined",
+      "epgId": null,
+      "hasLogo": false,
+      "streamUrl": "https://mystery.example.org/live",
+      "name": "Mystery Channel",
+      "originalName": "Mystery Channel"
+    },
+    {
+      "quality": null,
+      "notes": [],
+      "countryCode": null,
+      "countryName": null,
+      "languages": [],
+      "genres": [
+        "other"
+      ],
+      "groupTitle": null,
+      "epgId": null,
+      "hasLogo": false,
+      "streamUrl": "https://longlogo.example.com/live",
+      "name": "Long Logo TV",
+      "originalName": "Long Logo TV"
+    },
+    {
+      "quality": null,
+      "notes": [],
+      "countryCode": null,
+      "countryName": null,
+      "languages": [],
+      "genres": [
+        "other"
+      ],
+      "groupTitle": null,
+      "epgId": null,
+      "hasLogo": false,
+      "streamUrl": "https://hd.example.com/live",
+      "name": "HD",
+      "originalName": "HD"
+    },
+    {
+      "quality": null,
+      "notes": [],
+      "countryCode": null,
+      "countryName": null,
+      "languages": [],
+      "genres": [
+        "other"
+      ],
+      "groupTitle": null,
+      "epgId": null,
+      "hasLogo": false,
+      "streamUrl": "https://cafe.example.com/live",
+      "name": "Caf� TV",
+      "originalName": "Caf� TV"
+    },
+    {
+      "quality": null,
+      "notes": [],
+      "countryCode": "CA",
+      "countryName": "Canada",
+      "languages": [],
+      "genres": [
+        "other"
+      ],
+      "groupTitle": null,
+      "epgId": null,
+      "hasLogo": false,
+      "streamUrl": "https://fallback.example.com/live",
+      "name": "Fallback Name",
+      "originalName": "Fallback Name"
+    },
+    {
+      "quality": null,
+      "notes": [],
+      "countryCode": "US",
+      "countryName": "United States",
+      "languages": [],
+      "genres": [
+        "other"
+      ],
+      "groupTitle": null,
+      "epgId": null,
+      "hasLogo": false,
+      "streamUrl": "https://other.example.com/cnn",
+      "name": "CNN",
+      "originalName": "CNN"
+    }
+  ]
+}

@@ -6,6 +6,7 @@
 use serde::Serialize;
 use ts_rs::TS;
 
+use crate::models::import::ImportRejectReason;
 use crate::models::settings::SettingKey;
 
 /// Machine-readable error category returned to the frontend.
@@ -16,6 +17,9 @@ pub enum ErrorCode {
     Validation,
     DataStoreUnavailable,
     Internal,
+    ImportRejected,
+    NotFound,
+    Busy,
 }
 
 /// Error returned by every Tauri command.
@@ -30,6 +34,10 @@ pub struct AppError {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub field: Option<SettingKey>,
+    /// Present only when `code` is `import_rejected`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub reject_reason: Option<ImportRejectReason>,
 }
 
 impl AppError {
@@ -38,6 +46,7 @@ impl AppError {
             code: ErrorCode::Validation,
             message: message.into(),
             field: Some(field),
+            reject_reason: None,
         }
     }
 
@@ -47,6 +56,7 @@ impl AppError {
             message: "Your local data could not be opened, so this action is unavailable."
                 .to_owned(),
             field: None,
+            reject_reason: None,
         }
     }
 
@@ -57,7 +67,46 @@ impl AppError {
             code: ErrorCode::Internal,
             message: "Something went wrong. Please try again.".to_owned(),
             field: None,
+            reject_reason: None,
         }
+    }
+}
+
+impl AppError {
+    fn plain(code: ErrorCode, message: impl Into<String>) -> Self {
+        Self {
+            code,
+            message: message.into(),
+            field: None,
+            reject_reason: None,
+        }
+    }
+
+    /// A validation error that is not about a setting (e.g. a source name).
+    pub fn invalid(message: impl Into<String>) -> Self {
+        Self::plain(ErrorCode::Validation, message)
+    }
+
+    pub fn import_rejected(reason: ImportRejectReason) -> Self {
+        Self {
+            reject_reason: Some(reason),
+            ..Self::plain(ErrorCode::ImportRejected, reason.message())
+        }
+    }
+
+    /// `what` is a plain noun such as "source" or "channel".
+    pub fn not_found(what: &str) -> Self {
+        Self::plain(
+            ErrorCode::NotFound,
+            format!("This {what} no longer exists. Refresh the list and try again."),
+        )
+    }
+
+    pub fn busy() -> Self {
+        Self::plain(
+            ErrorCode::Busy,
+            "Another import is still running. Try again when it has finished.",
+        )
     }
 }
 
@@ -84,6 +133,34 @@ mod tests {
         let json = serde_json::to_value(AppError::data_store_unavailable()).unwrap();
         assert_eq!(json["code"], "data_store_unavailable");
         assert!(json.get("field").is_none());
+    }
+
+    #[test]
+    fn import_rejected_carries_reason_and_plain_message() {
+        let json =
+            serde_json::to_value(AppError::import_rejected(ImportRejectReason::FileTooLarge))
+                .unwrap();
+        assert_eq!(json["code"], "import_rejected");
+        assert_eq!(json["rejectReason"], "file_too_large");
+        assert!(json["message"].as_str().unwrap().contains("20 MB"));
+        assert!(json.get("field").is_none());
+    }
+
+    #[test]
+    fn other_new_codes_omit_optional_fields() {
+        for (err, code) in [
+            (AppError::not_found("source"), "not_found"),
+            (AppError::busy(), "busy"),
+            (
+                AppError::invalid("Source name must be 1–80 characters."),
+                "validation",
+            ),
+        ] {
+            let json = serde_json::to_value(err).unwrap();
+            assert_eq!(json["code"], code);
+            assert!(json.get("rejectReason").is_none());
+            assert!(json.get("field").is_none());
+        }
     }
 
     #[test]

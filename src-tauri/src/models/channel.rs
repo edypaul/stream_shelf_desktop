@@ -1,0 +1,181 @@
+//! Channel types (data-model.md → Channel; contracts/commands.md).
+//!
+//! Phase 2 never sends `streamUrl` or `logoUrl` to the webview (contracts security notes).
+
+use serde::{Deserialize, Serialize};
+use ts_rs::TS;
+
+/// Fixed genre set (data-model.md `channel_genres.genre`; product spec §5).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum Genre {
+    News,
+    Sports,
+    Movies,
+    Entertainment,
+    Kids,
+    Music,
+    Documentary,
+    General,
+    Other,
+}
+
+impl Genre {
+    pub const ALL: [Genre; 9] = [
+        Self::News,
+        Self::Sports,
+        Self::Movies,
+        Self::Entertainment,
+        Self::Kids,
+        Self::Music,
+        Self::Documentary,
+        Self::General,
+        Self::Other,
+    ];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::News => "news",
+            Self::Sports => "sports",
+            Self::Movies => "movies",
+            Self::Entertainment => "entertainment",
+            Self::Kids => "kids",
+            Self::Music => "music",
+            Self::Documentary => "documentary",
+            Self::General => "general",
+            Self::Other => "other",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|g| g.as_str() == s)
+    }
+}
+
+/// data-model.md `Channel.healthStatus`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum HealthStatus {
+    Unknown,
+    Checking,
+    Healthy,
+    Degraded,
+    Unavailable,
+}
+
+impl HealthStatus {
+    pub fn parse(s: &str) -> Self {
+        match s {
+            "checking" => Self::Checking,
+            "healthy" => Self::Healthy,
+            "degraded" => Self::Degraded,
+            "unavailable" => Self::Unavailable,
+            _ => Self::Unknown,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct Language {
+    /// ISO 639-1 code, or ISO 639-2/T where no 639-1 code exists.
+    pub code: String,
+    /// English name.
+    pub name: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct ChannelSummary {
+    pub id: String,
+    /// Cleaned display name (data-model.md `Channel.name`).
+    pub name: String,
+    /// Quality badge, e.g. "HD" (data-model.md `Channel.quality`).
+    pub quality: Option<String>,
+    /// Known notes, e.g. "Geo-blocked" (data-model.md `Channel.notes`).
+    pub notes: Vec<String>,
+    pub country_code: Option<String>,
+    pub country_name: Option<String>,
+    pub languages: Vec<Language>,
+    pub genres: Vec<Genre>,
+    pub health_status: HealthStatus,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct ChannelDetail {
+    #[serde(flatten)]
+    #[ts(flatten)]
+    pub summary: ChannelSummary,
+    pub original_name: String,
+    pub group_title: Option<String>,
+    pub epg_id: Option<String>,
+    /// `scheme://host` only, never the full URL (FR-028).
+    pub stream_host: String,
+    pub source_id: String,
+    pub source_name: String,
+    /// Other sources holding the same stream (FR-019).
+    pub same_stream_source_count: u32,
+    pub created_at: String,
+    pub updated_at: String,
+    pub last_checked_at: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct ChannelPage {
+    pub total: u32,
+    pub offset: u32,
+    pub items: Vec<ChannelSummary>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn genre_round_trips_through_text() {
+        for g in Genre::ALL {
+            assert_eq!(Genre::parse(g.as_str()), Some(g));
+        }
+        assert_eq!(Genre::parse("bogus"), None);
+    }
+
+    #[test]
+    fn detail_flattens_summary_and_has_no_url_fields() {
+        let detail = ChannelDetail {
+            summary: ChannelSummary {
+                id: "ch_1".into(),
+                name: "CNN".into(),
+                quality: Some("HD".into()),
+                notes: vec![],
+                country_code: Some("US".into()),
+                country_name: Some("United States".into()),
+                languages: vec![],
+                genres: vec![Genre::News],
+                health_status: HealthStatus::Unknown,
+            },
+            original_name: "CNN HD".into(),
+            group_title: None,
+            epg_id: None,
+            stream_host: "https://live.example.com".into(),
+            source_id: "src_1".into(),
+            source_name: "news".into(),
+            same_stream_source_count: 0,
+            created_at: "t".into(),
+            updated_at: "t".into(),
+            last_checked_at: None,
+        };
+        let json = serde_json::to_value(&detail).unwrap();
+        assert_eq!(json["name"], "CNN");
+        assert_eq!(json["healthStatus"], "unknown");
+        assert!(json.get("streamUrl").is_none());
+        assert!(json.get("logoUrl").is_none());
+    }
+}

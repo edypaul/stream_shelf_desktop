@@ -3,4 +3,4 @@
 /**
  * Machine-readable error category returned to the frontend.
  */
-export type ErrorCode = "validation" | "data_store_unavailable" | "internal";
+export type ErrorCode = "validation" | "data_store_unavailable" | "internal" | "import_rejected" | "not_found" | "busy";

@@ -69,7 +69,10 @@ describe("SettingsPage", () => {
         patch: { scanOnStartup: false },
       }),
     );
-    expect(await screen.findByRole("status")).toHaveTextContent("Saved");
+    // The Sources section has its own live region too.
+    await waitFor(() =>
+      expect(screen.getAllByRole("status").map((el) => el.textContent)).toContain("Saved"),
+    );
     expect(screen.getByRole("switch", { name: "Scan on startup" })).not.toBeChecked();
   });
 

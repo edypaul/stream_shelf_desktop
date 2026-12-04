@@ -176,7 +176,8 @@ any request.
   | documentary | documentary, science, education, culture |
   | general | general |
 
-  Every other value maps to `other`. The genres are deduplicated in the order of their first
+  Every other value maps to `other`, also when it sits next to a recognized genre
+  (`News;Cooking` gives `news, other`; FR-015). The genres are deduplicated in the order of their first
   appearance. `group_title` keeps the raw text.
 - **Rationale**: The mapping is deterministic, easy to extend through a single table, and covered
   by tests.
