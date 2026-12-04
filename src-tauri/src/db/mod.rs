@@ -1,0 +1,184 @@
+//! Local SQLite data store: verified open + embedded migrations (research.md R3, R4).
+//!
+//! Open order (no write happens until every check passes):
+//! 1. create the file if missing
+//! 2. read `user_version`; reject if newer than supported
+//! 3. `PRAGMA quick_check`; reject if not `ok`
+//! 4. only then: WAL mode, foreign keys, pending migrations (each in a transaction)
+
+pub mod settings;
+
+use std::fmt;
+use std::io::Read;
+use std::path::Path;
+
+use rusqlite::{Connection, OpenFlags};
+use rusqlite_migration::{M, Migrations};
+
+use crate::models::app_status::DataStoreErrorCode;
+
+pub const DB_FILE_NAME: &str = "streamshelf.db";
+
+/// Embedded migrations, in order. Index + 1 = schema version after applying.
+const BASE_MIGRATIONS: &[&str] = &[include_str!("migrations/0001_initial.sql")];
+
+/// Highest schema version this build understands.
+pub fn supported_schema_version() -> u32 {
+    BASE_MIGRATIONS.len() as u32
+}
+
+/// An open, verified, fully migrated connection.
+#[derive(Debug)]
+pub struct OpenedStore {
+    pub conn: Connection,
+    pub schema_version: u32,
+}
+
+/// Why the store could not be opened. `detail` is for logs only, never for the UI.
+#[derive(Debug)]
+pub struct DataStoreError {
+    pub code: DataStoreErrorCode,
+    pub detail: String,
+}
+
+impl DataStoreError {
+    pub fn new(code: DataStoreErrorCode, detail: impl fmt::Display) -> Self {
+        Self {
+            code,
+            detail: detail.to_string(),
+        }
+    }
+}
+
+impl fmt::Display for DataStoreError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{:?}: {}", self.code, self.detail)
+    }
+}
+
+impl std::error::Error for DataStoreError {}
+
+fn corrupt(detail: impl fmt::Display) -> DataStoreError {
+    DataStoreError::new(DataStoreErrorCode::DataStoreCorrupt, detail)
+}
+
+/// Every SQLite 3 database file starts with these 16 bytes.
+const SQLITE_HEADER: &[u8; 16] = b"SQLite format 3\0";
+
+/// Accept an empty file (a new database) or one starting with the SQLite header.
+fn check_header(path: &Path) -> Result<(), DataStoreError> {
+    let mut file = std::fs::File::open(path).map_err(corrupt)?;
+    let mut header = [0u8; 16];
+    let mut read = 0;
+    while read < header.len() {
+        match file.read(&mut header[read..]).map_err(corrupt)? {
+            0 => break,
+            n => read += n,
+        }
+    }
+    match read {
+        0 => Ok(()),
+        16 if &header == SQLITE_HEADER => Ok(()),
+        _ => Err(corrupt("file does not have a SQLite header")),
+    }
+}
+
+/// Close a connection so SQLite checkpoints the WAL into the main file and removes it.
+pub fn close(conn: Connection) {
+    if let Err((_, err)) = conn.close() {
+        log::error!("closing data store failed: {err}");
+    }
+}
+
+/// Open the data store at `path` using the embedded migrations.
+pub fn open_verified(path: &Path) -> Result<OpenedStore, DataStoreError> {
+    open_verified_with(path, Vec::new())
+}
+
+/// Like [`open_verified`], with `extra` migrations appended after the embedded ones.
+/// Used by tests to simulate future upgrades.
+pub fn open_verified_with(
+    path: &Path,
+    extra: Vec<M<'static>>,
+) -> Result<OpenedStore, DataStoreError> {
+    let target_version = supported_schema_version() + extra.len() as u32;
+
+    // 0. Header check without SQLite — read-only. A non-empty file that is not a SQLite
+    //    file is damaged; SQLite itself would treat a short file as empty and could
+    //    rebuild it from a leftover `-wal`, writing to the WAL/SHM files.
+    if path.exists() {
+        check_header(path)?;
+    }
+
+    // 1. Open (create only if missing).
+    let mut conn = if path.exists() {
+        Connection::open_with_flags(
+            path,
+            OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        )
+        .map_err(corrupt)?
+    } else {
+        Connection::open(path)
+            .map_err(|e| DataStoreError::new(DataStoreErrorCode::DataDirUnwritable, e))?
+    };
+
+    // 2. Version check — read-only.
+    let version: i64 = conn
+        .pragma_query_value(None, "user_version", |r| r.get(0))
+        .map_err(corrupt)?;
+    if version < 0 {
+        return Err(corrupt(format!("negative user_version {version}")));
+    }
+    if version > i64::from(target_version) {
+        return Err(DataStoreError::new(
+            DataStoreErrorCode::DataStoreTooNew,
+            format!("schema version {version} > supported {target_version}"),
+        ));
+    }
+
+    // 3. Integrity check — read-only.
+    let check: String = conn
+        .query_row("PRAGMA quick_check", [], |r| r.get(0))
+        .map_err(corrupt)?;
+    if check != "ok" {
+        return Err(corrupt(format!("quick_check: {check}")));
+    }
+
+    // 4. Verified: now it is safe to write.
+    let _mode: String = conn
+        .query_row("PRAGMA journal_mode = WAL", [], |r| r.get(0))
+        .map_err(corrupt)?;
+    conn.pragma_update(None, "foreign_keys", true)
+        .map_err(corrupt)?;
+
+    run_migrations(&mut conn, extra)?;
+
+    let version: i64 = conn
+        .pragma_query_value(None, "user_version", |r| r.get(0))
+        .map_err(corrupt)?;
+    Ok(OpenedStore {
+        conn,
+        schema_version: version as u32,
+    })
+}
+
+/// Apply all pending embedded migrations plus `extra`. A failing migration is rolled
+/// back, leaving the previous schema version and data intact (FR-015).
+pub fn run_migrations(conn: &mut Connection, extra: Vec<M<'static>>) -> Result<(), DataStoreError> {
+    let mut all: Vec<M<'static>> = BASE_MIGRATIONS.iter().map(|sql| M::up(sql)).collect();
+    all.extend(extra);
+    Migrations::new(all)
+        .to_latest(conn)
+        .map_err(|e| DataStoreError::new(DataStoreErrorCode::MigrationFailed, e))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn embedded_migrations_are_valid() {
+        let all: Vec<M<'static>> = BASE_MIGRATIONS.iter().map(|sql| M::up(sql)).collect();
+        assert!(Migrations::new(all).validate().is_ok());
+    }
+}

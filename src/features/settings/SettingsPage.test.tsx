@@ -1,0 +1,167 @@
+// T031 — Settings screen (spec US2, FR-018..FR-022; contracts/ui-routes.md)
+import { screen, waitFor, within } from "@testing-library/react";
+import { mockIPC } from "@tauri-apps/api/mocks";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { AppError, Settings, SettingsPatch } from "../../lib/tauri";
+import { initialAppStatusState, useAppStatusStore } from "../../stores/appStatusStore";
+import { initialSettingsState, useSettingsStore } from "../../stores/settingsStore";
+import { renderRoute } from "../../test/renderRoute";
+
+const DEFAULTS: Settings = {
+  scanOnStartup: true,
+  cacheTtlHours: 24,
+  maxConcurrentChecks: 8,
+  networkTimeoutSecs: 10,
+  keepPlaybackHistory: true,
+};
+
+type Handler = (cmd: string, args: Record<string, unknown>) => unknown;
+
+function mockBackend(overrides: Partial<Record<string, Handler>> = {}) {
+  let current = { ...DEFAULTS };
+  const calls: { cmd: string; args: Record<string, unknown> }[] = [];
+  mockIPC((cmd, args) => {
+    const a = (args ?? {}) as Record<string, unknown>;
+    calls.push({ cmd, args: a });
+    const override = overrides[cmd];
+    if (override) return override(cmd, a);
+    switch (cmd) {
+      case "get_settings":
+        return current;
+      case "update_settings":
+        current = { ...current, ...(a.patch as SettingsPatch) };
+        return current;
+      case "reset_settings":
+        current = { ...DEFAULTS };
+        return current;
+      default:
+        return null;
+    }
+  });
+  return calls;
+}
+
+type Call = { cmd: string; args: Record<string, unknown> };
+const called = (calls: Call[], cmd: string) => calls.filter((c) => c.cmd === cmd);
+
+describe("SettingsPage", () => {
+  beforeEach(() => {
+    useSettingsStore.setState(initialSettingsState);
+    useAppStatusStore.setState(initialAppStatusState);
+  });
+
+  it("shows every setting with its default value", async () => {
+    mockBackend();
+    renderRoute("/settings");
+    expect(await screen.findByRole("switch", { name: "Scan on startup" })).toBeChecked();
+    expect(screen.getByRole("spinbutton", { name: "Check freshness" })).toHaveValue(24);
+    expect(screen.getByRole("spinbutton", { name: "Maximum concurrent checks" })).toHaveValue(8);
+    expect(screen.getByRole("spinbutton", { name: "Network timeout" })).toHaveValue(10);
+    expect(screen.getByRole("switch", { name: "Keep playback history" })).toBeChecked();
+  });
+
+  it("auto-saves a toggle and announces Saved", async () => {
+    const calls = mockBackend();
+    const { user } = renderRoute("/settings");
+    await user.click(await screen.findByRole("switch", { name: "Scan on startup" }));
+    await waitFor(() =>
+      expect(called(calls, "update_settings")[0]?.args).toEqual({
+        patch: { scanOnStartup: false },
+      }),
+    );
+    expect(await screen.findByRole("status")).toHaveTextContent("Saved");
+    expect(screen.getByRole("switch", { name: "Scan on startup" })).not.toBeChecked();
+  });
+
+  it("saves a number on blur", async () => {
+    const calls = mockBackend();
+    const { user } = renderRoute("/settings");
+    const input = await screen.findByRole("spinbutton", { name: "Network timeout" });
+    await user.clear(input);
+    await user.type(input, "30");
+    await user.tab();
+    await waitFor(() =>
+      expect(called(calls, "update_settings")[0]?.args).toEqual({
+        patch: { networkTimeoutSecs: 30 },
+      }),
+    );
+  });
+
+  it("rejects out-of-range input inline without saving", async () => {
+    const calls = mockBackend();
+    const { user } = renderRoute("/settings");
+    const input = await screen.findByRole("spinbutton", { name: "Network timeout" });
+    await user.clear(input);
+    await user.type(input, "0{Enter}");
+    expect(input).toHaveAccessibleDescription(
+      expect.stringContaining("Network timeout must be between 2 and 60 seconds."),
+    );
+    expect(input).toHaveAttribute("aria-invalid", "true");
+    expect(called(calls, "update_settings")).toHaveLength(0);
+  });
+
+  it("shows a backend validation error inline", async () => {
+    const backendError: AppError = {
+      code: "validation",
+      field: "cacheTtlHours",
+      message: "Check freshness must be between 1 and 168 hours.",
+    };
+    mockBackend({
+      update_settings: () => {
+        throw backendError;
+      },
+    });
+    const { user } = renderRoute("/settings");
+    const input = await screen.findByRole("spinbutton", { name: "Check freshness" });
+    await user.clear(input);
+    await user.type(input, "48");
+    await user.tab();
+    await waitFor(() =>
+      expect(input).toHaveAccessibleDescription(expect.stringContaining(backendError.message)),
+    );
+  });
+
+  it("restores defaults only after confirmation", async () => {
+    const calls = mockBackend();
+    const { user } = renderRoute("/settings");
+    await user.click(await screen.findByRole("switch", { name: "Keep playback history" }));
+    await waitFor(() => expect(called(calls, "update_settings")).toHaveLength(1));
+
+    await user.click(screen.getByRole("button", { name: "Restore defaults" }));
+    const dialog = await screen.findByRole("alertdialog");
+    expect(called(calls, "reset_settings")).toHaveLength(0);
+
+    await user.click(within(dialog).getByRole("button", { name: "Restore" }));
+    await waitFor(() => expect(called(calls, "reset_settings")).toHaveLength(1));
+    expect(await screen.findByRole("switch", { name: "Keep playback history" })).toBeChecked();
+  });
+
+  it("cancelling the restore dialog changes nothing", async () => {
+    const calls = mockBackend();
+    const { user } = renderRoute("/settings");
+    await user.click(await screen.findByRole("button", { name: "Restore defaults" }));
+    await user.click(
+      within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Cancel" }),
+    );
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    expect(called(calls, "reset_settings")).toHaveLength(0);
+  });
+
+  it("labels every setting as taking effect in a future update", async () => {
+    mockBackend();
+    renderRoute("/settings");
+    await screen.findByRole("switch", { name: "Scan on startup" });
+    expect(screen.getAllByText("Takes effect in a future update")).toHaveLength(5);
+  });
+
+  it("shows an error if settings cannot be loaded", async () => {
+    const spy = vi.fn(() => {
+      throw { code: "data_store_unavailable", message: "Your local data could not be opened." };
+    });
+    mockBackend({ get_settings: spy });
+    renderRoute("/settings");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Your local data could not be opened.",
+    );
+  });
+});

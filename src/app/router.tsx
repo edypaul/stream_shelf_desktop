@@ -1,0 +1,31 @@
+import { createHashRouter, Navigate, type RouteObject } from "react-router";
+import { AppShell } from "../components/AppShell";
+import { CountriesPage } from "../features/countries/CountriesPage";
+import { DiscoverPage } from "../features/discover/DiscoverPage";
+import { GenresPage } from "../features/genres/GenresPage";
+import { HomePage } from "../features/home/HomePage";
+import { LanguagesPage } from "../features/languages/LanguagesPage";
+import { PlaylistsPage } from "../features/playlists/PlaylistsPage";
+import { RecentPage } from "../features/recent/RecentPage";
+import { SettingsPage } from "../features/settings/SettingsPage";
+
+// contracts/ui-routes.md
+export const routes: RouteObject[] = [
+  {
+    element: <AppShell />,
+    children: [
+      { index: true, element: <HomePage /> },
+      { path: "discover", element: <DiscoverPage /> },
+      { path: "countries", element: <CountriesPage /> },
+      { path: "languages", element: <LanguagesPage /> },
+      { path: "genres", element: <GenresPage /> },
+      { path: "playlists", element: <PlaylistsPage /> },
+      { path: "recent", element: <RecentPage /> },
+      { path: "settings", element: <SettingsPage /> },
+      { path: "*", element: <Navigate to="/" replace /> },
+    ],
+  },
+];
+
+/** Hash routing keeps deep links working in the packaged app (research.md R11). */
+export const createAppRouter = () => createHashRouter(routes);

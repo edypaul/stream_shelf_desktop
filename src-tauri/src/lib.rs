@@ -1,0 +1,73 @@
+//! StreamShelf backend.
+//!
+//! Domain and persistence (`models`, `db`, `state`) contain no Tauri types; `commands`
+//! is the thin Tauri boundary (constitution Principle V).
+
+pub mod commands;
+pub mod db;
+pub mod errors;
+pub mod models;
+pub mod state;
+
+use tauri::Manager;
+
+use crate::models::app_status::DataStoreErrorCode;
+use crate::state::AppState;
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    let log_level = if cfg!(debug_assertions) {
+        log::LevelFilter::Debug
+    } else {
+        log::LevelFilter::Info
+    };
+
+    tauri::Builder::default()
+        // Must be registered first (FR-011): a second launch focuses the existing window.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.unminimize();
+                let _ = window.show();
+                let _ = window.set_focus();
+            }
+        }))
+        .plugin(
+            tauri_plugin_log::Builder::new()
+                .level(log_level)
+                // Its debug output dumps full migration SQL.
+                .level_for("rusqlite_migration", log::LevelFilter::Info)
+                .build(),
+        )
+        .setup(|app| {
+            let version = app.package_info().version.to_string();
+            let state = match app.path().app_data_dir() {
+                Ok(dir) => AppState::initialize(&dir, version),
+                Err(err) => {
+                    log::error!("cannot resolve app data folder: {err}");
+                    AppState::failed(
+                        DataStoreErrorCode::DataDirUnwritable,
+                        String::from("(unknown)"),
+                        version,
+                    )
+                }
+            };
+            app.manage(state);
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            commands::app::get_app_status,
+            commands::settings::get_settings,
+            commands::settings::update_settings,
+            commands::settings::reset_settings,
+        ])
+        .build(tauri::generate_context!())
+        .expect("error while building StreamShelf")
+        .run(|app, event| {
+            // Close the data store cleanly so its WAL is merged into the main file.
+            if let tauri::RunEvent::Exit = event
+                && let Some(state) = app.try_state::<AppState>()
+            {
+                state.close();
+            }
+        });
+}

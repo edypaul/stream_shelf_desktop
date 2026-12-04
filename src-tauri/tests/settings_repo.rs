@@ -1,0 +1,142 @@
+//! T030 — settings repository (spec FR-018..FR-023, SC-003).
+
+use rusqlite::Connection;
+use streamshelf_lib::db::{self, DB_FILE_NAME, settings as repo};
+use streamshelf_lib::errors::ErrorCode;
+use streamshelf_lib::models::settings::{SettingKey, Settings, SettingsPatch};
+
+fn open(dir: &tempfile::TempDir) -> Connection {
+    db::open_verified(&dir.path().join(DB_FILE_NAME))
+        .unwrap()
+        .conn
+}
+
+fn stored(conn: &Connection, key: &str) -> Option<String> {
+    conn.query_row("SELECT value FROM settings WHERE key = ?1", [key], |r| {
+        r.get(0)
+    })
+    .ok()
+}
+
+#[test]
+fn empty_store_returns_defaults() {
+    let dir = tempfile::tempdir().unwrap();
+    let conn = open(&dir);
+    assert_eq!(repo::load(&conn).unwrap(), Settings::default());
+}
+
+#[test]
+fn update_round_trips_across_reopen() {
+    let dir = tempfile::tempdir().unwrap();
+    let expected = Settings {
+        scan_on_startup: false,
+        cache_ttl_hours: 72,
+        max_concurrent_checks: 4,
+        network_timeout_secs: 30,
+        keep_playback_history: false,
+    };
+    {
+        let mut conn = open(&dir);
+        let patch = SettingsPatch {
+            scan_on_startup: Some(false),
+            cache_ttl_hours: Some(72),
+            max_concurrent_checks: Some(4),
+            network_timeout_secs: Some(30),
+            keep_playback_history: Some(false),
+        };
+        assert_eq!(repo::update(&mut conn, &patch).unwrap(), expected);
+    }
+    let conn = open(&dir);
+    assert_eq!(repo::load(&conn).unwrap(), expected, "SC-003");
+}
+
+#[test]
+fn missing_or_invalid_values_fall_back_per_key() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut conn = open(&dir);
+    repo::update(
+        &mut conn,
+        &SettingsPatch {
+            cache_ttl_hours: Some(100),
+            max_concurrent_checks: Some(16),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    // Hand-edit: one out-of-range value, one wrong type, one non-JSON value.
+    conn.execute_batch(
+        "UPDATE settings SET value = '999' WHERE key = 'max_concurrent_checks';
+         INSERT INTO settings (key, value, updated_at) VALUES ('scan_on_startup', '\"yes\"', 't');
+         INSERT INTO settings (key, value, updated_at) VALUES ('network_timeout_secs', 'abc', 't');
+         INSERT INTO settings (key, value, updated_at) VALUES ('obsolete_key', '1', 't');",
+    )
+    .unwrap();
+
+    let loaded = repo::load(&conn).unwrap();
+    let defaults = Settings::default();
+    assert_eq!(loaded.cache_ttl_hours, 100, "valid stored value kept");
+    assert_eq!(loaded.max_concurrent_checks, defaults.max_concurrent_checks);
+    assert_eq!(loaded.scan_on_startup, defaults.scan_on_startup);
+    assert_eq!(loaded.network_timeout_secs, defaults.network_timeout_secs);
+}
+
+#[test]
+fn invalid_update_writes_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut conn = open(&dir);
+    let patch = SettingsPatch {
+        cache_ttl_hours: Some(48),     // valid
+        network_timeout_secs: Some(0), // invalid
+        ..Default::default()
+    };
+    let err = repo::update(&mut conn, &patch).unwrap_err();
+    assert_eq!(err.code, ErrorCode::Validation);
+    assert_eq!(err.field, Some(SettingKey::NetworkTimeoutSecs));
+    assert_eq!(stored(&conn, "cache_ttl_hours"), None, "nothing written");
+    assert_eq!(repo::load(&conn).unwrap(), Settings::default());
+}
+
+#[test]
+fn multi_key_update_is_atomic() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut conn = open(&dir);
+    // Make the second write fail inside the transaction via a trigger.
+    conn.execute_batch(
+        "CREATE TRIGGER fail_timeout BEFORE INSERT ON settings
+         WHEN NEW.key = 'network_timeout_secs'
+         BEGIN SELECT RAISE(ABORT, 'simulated failure'); END;",
+    )
+    .unwrap();
+    let patch = SettingsPatch {
+        cache_ttl_hours: Some(48),
+        network_timeout_secs: Some(30),
+        ..Default::default()
+    };
+    let err = repo::update(&mut conn, &patch).unwrap_err();
+    assert_eq!(err.code, ErrorCode::Internal);
+    assert_eq!(
+        stored(&conn, "cache_ttl_hours"),
+        None,
+        "FR-023: first key rolled back"
+    );
+}
+
+#[test]
+fn reset_writes_all_defaults() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut conn = open(&dir);
+    repo::update(
+        &mut conn,
+        &SettingsPatch {
+            network_timeout_secs: Some(45),
+            scan_on_startup: Some(false),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(repo::reset(&mut conn).unwrap(), Settings::default());
+    assert_eq!(repo::load(&conn).unwrap(), Settings::default());
+    for key in SettingKey::ALL {
+        assert!(stored(&conn, key.db_key()).is_some(), "{key:?} persisted");
+    }
+}

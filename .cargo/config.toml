@@ -1,0 +1,5 @@
+[env]
+# ts-rs writes generated TypeScript bindings here during `cargo test` (research.md R5).
+# Lives at the repo root so it applies whether cargo runs from the root
+# (`--manifest-path src-tauri/Cargo.toml`) or from `src-tauri/`.
+TS_RS_EXPORT_DIR = { value = "src/lib/bindings", relative = true }

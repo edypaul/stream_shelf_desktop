@@ -1,0 +1,67 @@
+@import "tailwindcss";
+
+/*
+ * StreamShelf theme tokens — dark, cinematic, warm accent used sparingly (spec FR-002).
+ * Contrast ratios (WCAG 2.x relative luminance, FR-008 needs >= 4.5:1 for normal text)
+ * were computed for every text token against bg / surface / surface-2 (T047).
+ */
+@theme {
+  --color-bg: #0b0b0d; /* near-black app background */
+  --color-surface: #16161a; /* panels, sidebar */
+  --color-surface-2: #212128; /* raised controls, hover */
+  --color-border: #2e2e36; /* decorative only */
+  --color-text: #f2f2f3; /* 17.58 / 16.13 / 14.30 */
+  --color-muted: #a8a8b3; /* 8.35 / 7.66 / 6.79 */
+  --color-accent: #e5483a; /* 4.98 / 4.57 / 4.05 — indicators, icons, large text only */
+  --color-accent-button: #c93a2d; /* filled buttons: white text 5.09:1 */
+  --color-accent-button-hover: #a82f23; /* white text 6.78:1 */
+  --color-on-accent: #ffffff; /* text on accent-button only (white on accent is 3.95 — fails) */
+  --color-danger: #ff8a80; /* 8.61 / 7.90 / 7.01 */
+  --color-success: #7ee2a8; /* 12.48 / 11.45 / 10.15 */
+  --color-focus: #ffffff; /* focus ring 19.66 / 18.04 / 16.00 */
+
+  --font-sans: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font-display: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+}
+
+@layer base {
+  :root {
+    color-scheme: dark;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    margin: 0;
+    background-color: var(--color-bg);
+    color: var(--color-text);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Visible focus on every interactive element (FR-007). */
+  :focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+
+  main:focus {
+    outline: none;
+  }
+}
+
+/* Respect the OS reduced-motion preference (FR-010). */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
