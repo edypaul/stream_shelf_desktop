@@ -10,6 +10,7 @@ pub mod db;
 pub mod discovery;
 pub mod errors;
 pub mod ingest;
+pub mod logos;
 pub mod models;
 pub mod net;
 pub mod scan;

@@ -7,6 +7,7 @@
 //! 4. only then: WAL mode, foreign keys, pending migrations (each in a transaction)
 
 pub mod channels;
+pub mod discover;
 pub mod health;
 pub mod scans;
 pub mod settings;

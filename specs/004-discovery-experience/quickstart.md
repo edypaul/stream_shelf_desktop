@@ -37,11 +37,13 @@ only (S11, S12): jsdom has no layout or frame timing, so an automated test could
 
 ## Manual test material
 
-- `docs/samples/discover_samples.m3u` (created during implementation, committed): about 40
-  entries with known countries (including none), several languages and genres, accented and
-  non-Latin names ("Telefé", "Россия 24", "الجزيرة"), quality labels, and three entries whose
-  stream also appears in `health_samples.m3u` (duplicate across sources). Stream addresses use
-  `.invalid` hosts except the Apple example, so checks never contact real broadcasters.
+- `docs/samples/discover_samples.m3u` (committed; `tests/discover.rs::discover_samples_import_cleanly`
+  keeps it valid): 40 entries with known countries (six without), several languages and genres,
+  accented and non-Latin names ("Telefé", "Россия 24", "الجزيرة"), quality labels, and three
+  entries whose stream also appears in `health_samples.m3u` (duplicate across sources). Ten
+  entries, including Telefé, use Apple's public HLS example with a distinct query string, so they
+  check as Working without contacting real broadcasters; the rest use `.invalid` hosts (Not
+  working).
 - `docs/samples/scan_load_10k.m3u` (not committed) for the large-library scenarios: 200
   `http://10.0.x.y/live.m3u8` entries followed by 9,800 `https://chNNNN.invalid/live.m3u8` entries
   (see specs/003-stream-validation-scan/validation.md S6). For S11, also give some entries

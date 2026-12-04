@@ -4,6 +4,7 @@
 pub mod identity;
 pub mod m3u;
 pub mod normalize;
+pub mod primary;
 pub mod stream_url;
 
 use std::collections::HashMap;

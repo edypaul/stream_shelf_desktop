@@ -2,6 +2,7 @@
 
 pub mod country;
 pub mod data;
+pub mod fold;
 pub mod genre;
 pub mod language;
 pub mod name;

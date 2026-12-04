@@ -1,0 +1,81 @@
+#EXTM3U
+#EXTINF:-1 tvg-country="AR" tvg-language="Spanish" group-title="Entertainment",Telefé
+https://devstreaming-cdn.apple.com/videos/streaming/examples/bipbop_4x3/bipbop_4x3_variant.m3u8?ch=telefe
+#EXTINF:-1 tvg-country="RU" tvg-language="Russian" group-title="News",Россия 24
+https://devstreaming-cdn.apple.com/videos/streaming/examples/bipbop_4x3/bipbop_4x3_variant.m3u8?ch=rossiya24
+#EXTINF:-1 tvg-country="QA" tvg-language="Arabic" group-title="News",الجزيرة
+https://devstreaming-cdn.apple.com/videos/streaming/examples/bipbop_4x3/bipbop_4x3_variant.m3u8?ch=aljazeera
+#EXTINF:-1 tvg-country="FR" tvg-language="English;French" group-title="News",Euronews HD
+https://devstreaming-cdn.apple.com/videos/streaming/examples/bipbop_4x3/bipbop_4x3_variant.m3u8?ch=euronews
+#EXTINF:-1 tvg-country="FR" tvg-language="French" group-title="News",France 24
+https://devstreaming-cdn.apple.com/videos/streaming/examples/bipbop_4x3/bipbop_4x3_variant.m3u8?ch=france24
+#EXTINF:-1 tvg-country="ES" tvg-language="Spanish" group-title="General",ES: TVE Internacional (1080p)
+https://devstreaming-cdn.apple.com/videos/streaming/examples/bipbop_4x3/bipbop_4x3_variant.m3u8?ch=tve
+#EXTINF:-1 tvg-country="ES" tvg-language="Spanish" group-title="News",Canal 24 Horas
+https://devstreaming-cdn.apple.com/videos/streaming/examples/bipbop_4x3/bipbop_4x3_variant.m3u8?ch=24h
+#EXTINF:-1 tvg-country="MX" tvg-language="Spanish" group-title="News",Milenio Televisión
+https://devstreaming-cdn.apple.com/videos/streaming/examples/bipbop_4x3/bipbop_4x3_variant.m3u8?ch=milenio
+#EXTINF:-1 tvg-country="DE" tvg-language="German;English" group-title="News;Documentary",Deutsche Welle
+https://devstreaming-cdn.apple.com/videos/streaming/examples/bipbop_4x3/bipbop_4x3_variant.m3u8?ch=dw
+#EXTINF:-1 tvg-language="English" group-title="Kids",Kids Zone
+https://devstreaming-cdn.apple.com/videos/streaming/examples/bipbop_4x3/bipbop_4x3_variant.m3u8?ch=kidszone
+#EXTINF:-1 group-title="Samples",Apple Sample Stream
+https://devstreaming-cdn.apple.com/videos/streaming/examples/bipbop_4x3/bipbop_4x3_variant.m3u8
+#EXTINF:-1 group-title="Samples",Missing Sample
+https://example.com/missing/stream.m3u8
+#EXTINF:-1 group-title="Samples",Unknown Server Sample
+https://stream.invalid/live.m3u8
+#EXTINF:-1 tvg-country="ES" tvg-language="Spanish" group-title="Sports",Teledeporte HD
+https://teledeporte.invalid/live.m3u8
+#EXTINF:-1 tvg-country="ES" tvg-language="Spanish" group-title="Movies",Cine Clásico
+https://cineclasico.invalid/live.m3u8
+#EXTINF:-1 tvg-country="ES" tvg-language="Catalan;Spanish" group-title="General",TV3 Catalunya
+https://tv3.invalid/live.m3u8
+#EXTINF:-1 tvg-country="ES" tvg-language="Spanish" group-title="Music",Sol Música
+https://solmusica.invalid/live.m3u8
+#EXTINF:-1 tvg-country="MX" tvg-language="Spanish" group-title="Sports",Deportes México
+https://deportesmx.invalid/live.m3u8
+#EXTINF:-1 tvg-country="MX" tvg-language="Spanish" group-title="Kids",Canal Once Niños
+https://onceninos.invalid/live.m3u8
+#EXTINF:-1 tvg-country="MX" tvg-language="Spanish" group-title="Entertainment",Azteca Uno
+https://aztecauno.invalid/live.m3u8
+#EXTINF:-1 tvg-country="AR" tvg-language="Spanish" group-title="News",Canal 26
+https://canal26.invalid/live.m3u8
+#EXTINF:-1 tvg-country="AR" tvg-language="Spanish" group-title="Sports",TyC Sports
+https://tycsports.invalid/live.m3u8
+#EXTINF:-1 tvg-country="FR" tvg-language="French" group-title="Documentary",Science & Vie TV
+https://sciencevie.invalid/live.m3u8
+#EXTINF:-1 tvg-country="FR" tvg-language="French" group-title="Music",Mezzo Live 720p
+https://mezzo.invalid/live.m3u8
+#EXTINF:-1 tvg-country="DE" tvg-language="German" group-title="Movies",Kino Klassiker
+https://kinoklassiker.invalid/live.m3u8
+#EXTINF:-1 tvg-country="DE" tvg-language="German" group-title="Sports",Sport Österreich
+https://sportat.invalid/live.m3u8
+#EXTINF:-1 tvg-country="IT" tvg-language="Italian" group-title="News",Rai News 24
+https://rainews.invalid/live.m3u8
+#EXTINF:-1 tvg-country="IT" tvg-language="Italian" group-title="Entertainment",Canale Città
+https://canalecitta.invalid/live.m3u8
+#EXTINF:-1 tvg-country="BR" tvg-language="Portuguese" group-title="News",São Paulo Notícias
+https://spnoticias.invalid/live.m3u8
+#EXTINF:-1 tvg-country="BR" tvg-language="Portuguese" group-title="Music",Música Brasil
+https://musicabrasil.invalid/live.m3u8
+#EXTINF:-1 tvg-country="JP" tvg-language="Japanese" group-title="News",NHK World Japan
+https://nhkworld.invalid/live.m3u8
+#EXTINF:-1 tvg-country="JP" tvg-language="Japanese" group-title="Kids",アニメ チャンネル
+https://anime.invalid/live.m3u8
+#EXTINF:-1 tvg-country="RU" tvg-language="Russian" group-title="Documentary",Моя Планета
+https://moyaplaneta.invalid/live.m3u8
+#EXTINF:-1 tvg-country="QA" tvg-language="Arabic" group-title="Sports",الكأس الرياضية
+https://alkass.invalid/live.m3u8
+#EXTINF:-1 tvg-country="GB" tvg-language="English" group-title="News",UK News Live [Geo-blocked]
+https://uknews.invalid/live.m3u8
+#EXTINF:-1 tvg-country="GB" tvg-language="English" group-title="Movies",Film Four Classics
+https://filmfour.invalid/live.m3u8
+#EXTINF:-1 tvg-country="US" tvg-language="English" group-title="Weather",Weather Nation
+https://weathernation.invalid/live.m3u8
+#EXTINF:-1 tvg-country="US" tvg-language="English;Spanish" group-title="General",Community TV
+https://communitytv.invalid/live.m3u8
+#EXTINF:-1 group-title="Music",Lo-Fi Radio TV
+https://lofi.invalid/live.m3u8
+#EXTINF:-1,Untagged Channel
+https://untagged.invalid/live.m3u8

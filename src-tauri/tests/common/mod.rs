@@ -1,5 +1,6 @@
-//! Shared helpers for the 003 integration tests (tasks T003). Everything runs against
-//! local `wiremock` servers through `NetPolicy::for_tests`; nothing contacts the internet.
+//! Shared helpers for the integration tests (003 tasks T003; 004 fixture library T003).
+//! Everything runs against local `wiremock` servers through `NetPolicy::for_tests`; nothing
+//! contacts the internet.
 
 #![allow(dead_code)]
 
@@ -9,7 +10,10 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
+use streamshelf_lib::db::health::{CheckResult, record_results};
 use streamshelf_lib::ingest::{ImportTarget, import_from_path};
+use streamshelf_lib::models::channel::HealthStatus;
+use streamshelf_lib::models::health::{CheckStage, FailureKind, HealthReason};
 use streamshelf_lib::models::import::ImportReport;
 use streamshelf_lib::models::scan::{ChannelHealthUpdate, ScanStatus};
 use streamshelf_lib::models::source::{ImportOutcome, SourceSummary};
@@ -17,6 +21,7 @@ use streamshelf_lib::net::host_gate::HostGates;
 use streamshelf_lib::net::{Net, NetPolicy};
 use streamshelf_lib::scan::{ScanReporter, ScanTuning};
 use streamshelf_lib::state::AppState;
+use streamshelf_lib::validation::CheckOutcome;
 use tokio::time::Instant;
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
@@ -334,5 +339,240 @@ impl Env {
             )
             .unwrap()
         });
+    }
+}
+
+// ---------- fixture library (004 T003) ----------
+
+/// One playlist entry with the metadata Discover searches and filters on.
+#[derive(Debug, Clone)]
+pub struct Entry {
+    pub name: String,
+    pub url: String,
+    pub country: Option<String>,
+    pub language: Option<String>,
+    pub group: Option<String>,
+    pub logo: Option<String>,
+}
+
+/// An entry with no metadata. Chain `.country()`, `.lang()`, `.group()`, `.logo()`.
+pub fn entry(name: &str, url: &str) -> Entry {
+    Entry {
+        name: name.into(),
+        url: url.into(),
+        country: None,
+        language: None,
+        group: None,
+        logo: None,
+    }
+}
+
+impl Entry {
+    /// `tvg-country`, e.g. "ES".
+    pub fn country(mut self, code: &str) -> Self {
+        self.country = Some(code.into());
+        self
+    }
+    /// `tvg-language`, e.g. "Spanish" or "Spanish;English".
+    pub fn lang(mut self, value: &str) -> Self {
+        self.language = Some(value.into());
+        self
+    }
+    /// `group-title`, which sets the genres, e.g. "News" or "News;Sports".
+    pub fn group(mut self, value: &str) -> Self {
+        self.group = Some(value.into());
+        self
+    }
+    /// `tvg-logo` address.
+    pub fn logo(mut self, url: &str) -> Self {
+        self.logo = Some(url.into());
+        self
+    }
+}
+
+/// `#EXTM3U` text with `tvg-*` and `group-title` attributes.
+pub fn library_m3u(entries: &[Entry]) -> String {
+    let mut text = String::from("#EXTM3U\n");
+    for e in entries {
+        text.push_str("#EXTINF:-1");
+        for (attr, value) in [
+            ("tvg-country", &e.country),
+            ("tvg-language", &e.language),
+            ("tvg-logo", &e.logo),
+            ("group-title", &e.group),
+        ] {
+            if let Some(v) = value {
+                text.push_str(&format!(" {attr}=\"{v}\""));
+            }
+        }
+        text.push_str(&format!(",{}\n{}\n", e.name, e.url));
+    }
+    text
+}
+
+/// One stored check, oldest first in [`Env::record_history`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Check {
+    /// Working.
+    Ok,
+    /// Unstable (counts as a success).
+    Slow,
+    /// Not working, confirmed.
+    Fail,
+}
+
+impl Check {
+    pub fn outcome(self) -> CheckOutcome {
+        let (status, stage, reason, failure_kind) = match self {
+            Check::Ok => (HealthStatus::Healthy, None, None, None),
+            Check::Slow => (HealthStatus::Degraded, None, Some(HealthReason::Slow), None),
+            Check::Fail => (
+                HealthStatus::Unavailable,
+                Some(CheckStage::Response),
+                Some(HealthReason::NotFound),
+                Some(FailureKind::Confirmed),
+            ),
+        };
+        CheckOutcome {
+            status,
+            stage,
+            reason,
+            failure_kind,
+            duration_ms: 100,
+            time_to_media_ms: None,
+        }
+    }
+}
+
+/// `n` minutes before now, as stored.
+pub fn minutes_ago(n: i64) -> String {
+    (chrono::Utc::now() - chrono::Duration::minutes(n))
+        .to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
+}
+
+impl Env {
+    /// Import `entries` as a new file source whose `created_at` is strictly later than every
+    /// earlier source's, so source order (and so the primary channel) is predictable.
+    pub fn add_library(&self, file: &str, entries: &[Entry]) -> SourceSummary {
+        let newest: Option<String> = self.sql(|c| {
+            c.query_row("SELECT max(created_at) FROM sources", [], |r| r.get(0))
+                .unwrap()
+        });
+        while newest.as_deref() >= Some(streamshelf_lib::db::now().as_str()) {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        self.add_m3u(file, &library_m3u(entries))
+    }
+
+    /// Store `checks` for the channel, oldest first, one minute apart and ending one minute
+    /// ago, through the same code path as a scan (history rule, counters, pruning).
+    pub fn record_history(&self, channel_id: &str, checks: &[Check]) {
+        let n = checks.len() as i64;
+        // One batch per check, so each sees the history the previous one wrote.
+        for (i, check) in checks.iter().enumerate() {
+            let result = CheckResult {
+                channel_ids: vec![channel_id.to_owned()],
+                outcome: check.outcome(),
+                checked_at: minutes_ago(n - i as i64),
+            };
+            self.sql(|c| record_results(c, &[result]).unwrap());
+        }
+    }
+
+    /// Store one check for the channel named `name` (first match).
+    pub fn mark(&self, name: &str, check: Check) {
+        let id = self.id_of(name);
+        self.record_history(&id, &[check]);
+    }
+
+    /// Ids of a source's channels, by name.
+    pub fn ids_by_name(&self, source_id: &str) -> HashMap<String, String> {
+        self.sql(|c| {
+            c.prepare("SELECT name, id FROM channels WHERE source_id = ?1")
+                .unwrap()
+                .query_map([source_id], |r| Ok((r.get(0)?, r.get(1)?)))
+                .unwrap()
+                .map(Result::unwrap)
+                .collect()
+        })
+    }
+
+    /// A large library for timing tests: one file source with `n` channels (1 ≤ n) named
+    /// "Channel 00000 News" and so on, with countries, languages and genres cycling
+    /// through fixed lists (some missing). Every third channel is Working with one stored
+    /// check, every seventh of the rest Not working, the others Not checked yet.
+    ///
+    /// The first channel goes through the real import path (which creates the source); the
+    /// rest are generated inside SQLite in one transaction without a disk flush, because the
+    /// import path takes about 20 s for 50,000 entries in a debug build.
+    pub fn bulk_library(&self, n: usize) -> SourceSummary {
+        let source = self.add_library(
+            "bulk.m3u",
+            &[
+                entry("Channel 00000 News", "https://ch00000.invalid/live.m3u8")
+                    .country("ES")
+                    .lang("Spanish")
+                    .group("News"),
+            ],
+        );
+        self.mark("Channel 00000 News", Check::Ok);
+        let checked_at = minutes_ago(1);
+        let now = streamshelf_lib::db::now();
+        self.sql(|c| {
+            // A temporary test database: skip the disk flush, which takes seconds here.
+            c.pragma_update(None, "synchronous", "OFF").unwrap();
+            let tx = c.transaction().unwrap();
+            tx.execute(
+                "WITH RECURSIVE seq(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM seq WHERE i < ?1 - 1),
+                 rows AS (
+                     SELECT i, printf('bulk-%05d', i) AS id,
+                            printf('Channel %05d ', i)
+                                || CASE i % 4 WHEN 0 THEN 'News' WHEN 1 THEN 'Live'
+                                              WHEN 2 THEN 'TV' ELSE 'Sport' END AS name,
+                            printf('https://ch%05d.invalid/live.m3u8', i) AS url,
+                            CASE i % 8 WHEN 0 THEN 'ES' WHEN 1 THEN 'MX' WHEN 2 THEN 'FR'
+                                       WHEN 3 THEN 'DE' WHEN 4 THEN 'US' WHEN 5 THEN 'GB'
+                                       WHEN 6 THEN 'AR' END AS code,
+                            CASE WHEN i % 3 = 0 THEN 'healthy'
+                                 WHEN i % 7 = 0 THEN 'unavailable' ELSE 'unknown' END AS status
+                     FROM seq)
+                 INSERT INTO channels (id, name, original_name, stream_url, stream_key,
+                     country_code, country_name, source_id, health_status, last_checked_at,
+                     failure_kind, created_at, updated_at)
+                 SELECT id, name, name, url, url, code,
+                        CASE code WHEN 'ES' THEN 'Spain' WHEN 'MX' THEN 'Mexico'
+                                  WHEN 'FR' THEN 'France' WHEN 'DE' THEN 'Germany'
+                                  WHEN 'US' THEN 'United States' WHEN 'GB' THEN 'United Kingdom'
+                                  WHEN 'AR' THEN 'Argentina' END,
+                        ?2, status, CASE WHEN status <> 'unknown' THEN ?3 END,
+                        CASE WHEN status = 'unavailable' THEN 'confirmed' END, ?4, ?4
+                 FROM rows",
+                rusqlite::params![n as i64, source.id, checked_at, now],
+            )
+            .unwrap();
+            tx.execute_batch(
+                "INSERT INTO channel_languages (channel_id, language)
+                     SELECT id, CASE CAST(substr(id, 6) AS INTEGER) % 5
+                                    WHEN 0 THEN 'es' WHEN 1 THEN 'fr' WHEN 2 THEN 'de'
+                                    WHEN 3 THEN 'en' END AS l
+                     FROM channels WHERE id LIKE 'bulk-%' AND l IS NOT NULL;
+                 INSERT INTO channel_genres (channel_id, genre)
+                     SELECT id, CASE CAST(substr(id, 6) AS INTEGER) % 6
+                                    WHEN 0 THEN 'news' WHEN 1 THEN 'sports' WHEN 2 THEN 'movies'
+                                    WHEN 3 THEN 'kids' WHEN 4 THEN 'music' END AS g
+                     FROM channels WHERE id LIKE 'bulk-%' AND g IS NOT NULL;",
+            )
+            .unwrap();
+            tx.execute(
+                "INSERT INTO health_checks (channel_id, checked_at, status, failure_kind)
+                 SELECT id, last_checked_at, health_status, failure_kind
+                 FROM channels WHERE id LIKE 'bulk-%' AND health_status <> 'unknown'",
+                [],
+            )
+            .unwrap();
+            tx.commit().unwrap();
+            c.pragma_update(None, "synchronous", "FULL").unwrap();
+        });
+        source
     }
 }

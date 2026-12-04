@@ -25,16 +25,16 @@
 
 **Purpose**: Dependency, build setting, module skeletons, fixtures.
 
-- [ ] T001 Update `src-tauri/Cargo.toml`: add `imagesize` (research.md "Dependencies added") and `[profile.dev.package.libsqlite3-sys] opt-level = 3` (research.md R4). Run `cargo build`; confirm capabilities are unchanged.
-- [ ] T002 Create empty module skeletons with doc comments stating they are Tauri-free, and declare them:
+- [X] T001 Update `src-tauri/Cargo.toml`: add `imagesize` (research.md "Dependencies added") and `[profile.dev.package.libsqlite3-sys] opt-level = 3` (research.md R4). Run `cargo build`; confirm capabilities are unchanged.
+- [X] T002 Create empty module skeletons with doc comments stating they are Tauri-free, and declare them:
   - `src-tauri/src/discovery/normalize/fold.rs` (in `normalize/mod.rs`)
   - `src-tauri/src/discovery/primary.rs` (in `discovery/mod.rs`)
   - `src-tauri/src/db/discover.rs` (in `db/mod.rs`)
   - `src-tauri/src/models/discover.rs` (in `models/mod.rs`)
   - `src-tauri/src/logos/mod.rs` with `fetch.rs` and `cache.rs` (in `lib.rs`)
   - `src-tauri/src/commands/discover.rs` (in `commands/mod.rs`)
-- [ ] T003 [P] Extend `src-tauri/tests/common/mod.rs` with a fixture-library builder: sources with known `created_at` order, channels with given names, countries (including none), language codes, genres, health and check history, plus a fast bulk-insert helper for 50,000 channels.
-- [ ] T004 [P] Create `docs/samples/discover_samples.m3u` as described in quickstart.md "Manual test material" (about 40 entries; accented and non-Latin names; one entry without country; three streams shared with `health_samples.m3u`; `.invalid` hosts except the Apple example).
+- [X] T003 [P] Extend `src-tauri/tests/common/mod.rs` with a fixture-library builder: sources with known `created_at` order, channels with given names, countries (including none), language codes, genres, health and check history, plus a fast bulk-insert helper for 50,000 channels.
+- [X] T004 [P] Create `docs/samples/discover_samples.m3u` as described in quickstart.md "Manual test material" (about 40 entries; accented and non-Latin names; one entry without country; three streams shared with `health_samples.m3u`; `.invalid` hosts except the Apple example).
 
 ---
 
@@ -56,7 +56,7 @@
 - [ ] T009 Write `src-tauri/src/db/migrations/0004_discovery.sql` per data-model.md: `Channel.isPrimary`, `Channel.searchText`, `Channel.sortName`, `Channel.recentOk`, `Channel.recentTotal`, the four `idx_channels_primary_*` indexes, and the `logo_cache` table (`LogoCache.urlHash`, `LogoCache.format`, `LogoCache.bytes`, `LogoCache.fetchedAt`, `LogoCache.lastUsedAt`, `LogoCache.failedUntil`) with `idx_logo_cache_used`. Counters are back-filled in SQL from `health_checks`.
 - [ ] T010 Implement `fold()` and `search_text()` in `src-tauri/src/discovery/normalize/fold.rs` (research.md R2). Make T006 pass.
 - [ ] T011 Implement `recompute(tx, stream_keys)` and `recompute_all(tx)` in `src-tauri/src/discovery/primary.rs` (research.md R1). Make T007 pass.
-- [ ] T012 Register 0004 in `src-tauri/src/db/mod.rs` with `M::up_with_hook`; the hook fills `search_text`/`sort_name` for every channel and calls `recompute_all` (research.md R9). Make T005 pass.
+- [ ] T012 Register 0004 in `src-tauri/src/db/mod.rs` with `M::up_with_hook`; the hook fills `search_text`/`sort_name` for every channel and calls `recompute_all` (research.md R9). Expose that refresh as a public function and call it, with the `recent_ok`/`recent_total` back-fill, at the end of `Env::bulk_library` in `src-tauri/tests/common/mod.rs`, which inserts rows directly. Make T005 pass.
 - [ ] T013 Keep the derived columns current on every write:
   - `src-tauri/src/db/channels.rs` `apply_import_from`: write `search_text` and `sort_name` for inserted and updated channels, then `primary::recompute` for every touched stream key, in the same transaction
   - `src-tauri/src/db/sources.rs`: `set_source_enabled` and `remove_source` recompute primaries for the source's stream keys in the same transaction

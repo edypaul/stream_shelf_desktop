@@ -2,6 +2,7 @@
 
 pub mod app;
 pub mod channels;
+pub mod discover;
 pub mod scan;
 pub mod settings;
 pub mod sources;
