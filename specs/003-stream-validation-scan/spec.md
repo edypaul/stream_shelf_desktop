@@ -59,7 +59,7 @@ A user wonders why a channel isn't listed. They show Not working channels, open 
 **Acceptance Scenarios**:
 
 1. **Given** a Not working channel, **When** the user opens its details, **Then** they see the health, last-checked time, reason, whether the failure is temporary or confirmed, and the next scheduled check.
-2. **Given** a channel, **When** the user chooses Check again, **Then** only that channel is checked and its result appears within the Network timeout plus a few seconds.
+2. **Given** a channel, **When** the user chooses Check again, **Then** only that channel is checked and its result appears within twice the Network timeout.
 3. **Given** the user changes Maximum concurrent checks or Network timeout, **When** the next scan runs, **Then** it uses the new values.
 4. **Given** a completed scan, **When** the user looks at the scan status, **Then** it shows when the last scan finished and how many channels are Working, Unstable, Not working, and Not checked yet.
 
@@ -78,7 +78,7 @@ A user knows the web address of a public M3U catalog they are allowed to use. In
 1. **Given** a valid catalog address, **When** the user adds it, **Then** the catalog is downloaded and imported with the same report as a file import, and the source shows its address (without any query string) and last refresh time.
 2. **Given** an address that is not http/https, contains credentials, points to a local network address, is unreachable, is too large, or is not a playlist, **When** the user adds it, **Then** it is rejected with a clear message and no source is created.
 3. **Given** a web catalog whose last refresh is older than Check freshness, **When** a scan starts, **Then** the catalog is refreshed first, applied like **Update from file…**, and the new and changed channels are checked in the same scan.
-4. **Given** a web catalog that has not changed on the server, **When** it is refreshed, **Then** the report shows 0 added, 0 updated, 0 removed, and no channel changes.
+4. **Given** a web catalog that has not changed on the server, **When** it is refreshed, **Then** the source shows "No changes" with the refresh time, and no channel changes.
 5. **Given** a refresh fails, **When** the scan continues, **Then** the source's channels are unchanged, the source shows the failure reason and last successful refresh, and the other sources are still scanned.
 6. **Given** a web catalog, **When** the user chooses **Refresh now** on it, **Then** it is refreshed immediately without starting a full scan.
 
@@ -148,7 +148,7 @@ A user knows the web address of a public M3U catalog they are allowed to use. In
 - **FR-015**: Only one scan MAY run at a time. Stopping MUST end all checks within 5 seconds, keep finished results, and return channels still in Checking to their previous health. A channel's health MUST also be restored if the app closes mid-check.
 - **FR-016**: Scans MUST respect the **Maximum concurrent checks** setting overall, at most 2 simultaneous checks per host, and at least 0.5 seconds between requests to the same host.
 - **FR-017**: If every check in the first 20 of a scan fails with a connection or name-lookup error, the scan MUST stop with the message "No internet connection — health was not changed" and MUST NOT record those failures.
-- **FR-018**: The scan MUST report progress (checked, total due, Working/Unstable/Not working counts so far) at least once per second while running, and health changes MUST appear in open channel lists without reloading the page.
+- **FR-018**: The scan MUST report progress (checked, total due, Working/Unstable/Not working counts so far) about once per second while running, and health changes MUST appear in open channel lists without reloading the page.
 - **FR-019**: The app MUST remain responsive during a scan: navigation, scrolling, and settings changes respond within half a second.
 - **FR-020**: Channels whose source is turned off or removed during a scan MUST NOT be checked or updated after that moment.
 - **FR-021**: The same normalized stream appearing in several sources MUST be checked once per scan, with the result applied to each of those channels.
@@ -158,8 +158,8 @@ A user knows the web address of a public M3U catalog they are allowed to use. In
 - **FR-022**: The per-source channel list MUST by default show only Working and Unstable channels, and MUST show how many channels are hidden. A filter MUST let the user show **All**, **Working & unstable** (default), **Not working**, or **Not checked yet**.
 - **FR-023**: Channels MUST NEVER be deleted because a check failed.
 - **FR-024**: Health MUST be shown with a label and icon, never by color alone, together with the last-checked time ("Checked 12 minutes ago"). Unstable channels MUST say why ("Slow to respond", "Recently unreachable").
-- **FR-025**: Channel details MUST show health, last-checked time, reason, temporary or confirmed, next scheduled check, and the last 5 check results. They MUST offer **Check again**, which checks only that channel immediately, even during a scan.
-- **FR-026**: Adding a source (a playlist file or a web catalog) means its channels may be checked automatically. The startup scan MUST cover every enabled source, and **Scan on startup** is the single switch that turns automatic checking off. The first time a scan is about to start, the app MUST show a one-time notice explaining that StreamShelf contacts each channel's stream server to check it, with options to continue or turn off Scan on startup.
+- **FR-025**: Channel details MUST show health, last-checked time, reason, temporary or confirmed, next scheduled check, and the last 5 check results. They MUST offer **Check again**, which checks only that channel immediately, even during a scan. A single check never takes longer than twice the Network timeout.
+- **FR-026**: Adding a source (a playlist file or a web catalog) means its channels may be checked automatically. The startup scan MUST cover every enabled source, and **Scan on startup** is the single switch that turns automatic checking off. The first time a scan is about to start, the app MUST show a one-time notice explaining that StreamShelf contacts each channel's stream server to check it, with options to continue or turn off Scan on startup. Check again on a single channel is an explicit user action and does not show the notice.
 
 #### Scan status and settings
 
@@ -183,7 +183,7 @@ A user knows the web address of a public M3U catalog they are allowed to use. In
 
 ### Key Entities
 
-- **Channel health** (existing fields, now used): current health, last-checked time, last failure reason, and whether the failure is temporary or confirmed; plus the consecutive-failure count and next due time used for scheduling.
+- **Channel health** (existing fields, now used): current health, last-checked time, last failure reason, and whether the failure is temporary or confirmed; plus the consecutive-failure count used for scheduling, and the next due time (computed, not stored).
 - **Health check**: one check of one channel: time, result, the stage that failed, reason, whether it was temporary, and duration. Kept as a short per-channel history.
 - **Source** (existing, extended): a source is now either a playlist file or a web catalog. A web catalog also has its address, last successful refresh time, last refresh failure (time and reason), and the server's change marker used to skip unchanged downloads.
 - **Scan**: one run of the scanner: when it started and ended, how it was started (startup or manual), how it ended (finished, stopped, offline, failed), and its counts. The last scan's summary is shown in the status indicator.
