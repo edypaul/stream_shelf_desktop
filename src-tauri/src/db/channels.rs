@@ -6,7 +6,8 @@ use std::collections::{HashMap, HashSet};
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
 
 use crate::discovery::identity::{channel_id, meta_hash};
-use crate::discovery::normalize::language;
+use crate::discovery::normalize::{fold, language};
+use crate::discovery::primary;
 use crate::discovery::{NewChannel, ParsedCatalog, stream_url};
 use crate::errors::AppError;
 use crate::models::channel::{
@@ -73,6 +74,98 @@ fn write_lists(tx: &Transaction<'_>, id: &str, ch: &NewChannel) -> rusqlite::Res
     Ok(())
 }
 
+/// data-model.md `Channel.searchText` and `Channel.sortName` from a channel's stored
+/// fields; `languages` are stored codes.
+pub fn discovery_text(
+    name: &str,
+    original_name: &str,
+    country_name: Option<&str>,
+    languages: &[String],
+    genres: &[Genre],
+) -> (String, String) {
+    let mut language_names: Vec<&str> = languages
+        .iter()
+        .map(|code| language::name_of(code).unwrap_or(code))
+        .collect();
+    language_names.sort_unstable();
+    let genre_labels: Vec<&str> = Genre::ALL
+        .into_iter()
+        .filter(|g| genres.contains(g))
+        .map(Genre::label)
+        .collect();
+    (
+        fold::search_text(
+            name,
+            original_name,
+            country_name,
+            &language_names,
+            &genre_labels,
+        ),
+        fold::fold(name),
+    )
+}
+
+/// Fill `search_text` and `sort_name` for every channel and recompute every primary
+/// (migration 0004 back-fill, research.md R9). Also used by tests that insert rows directly.
+pub fn refresh_discovery_columns(conn: &Connection) -> rusqlite::Result<()> {
+    type Stored = (
+        String,
+        String,
+        String,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+    );
+    let rows: Vec<Stored> = conn
+        .prepare(
+            "SELECT c.id, c.name, c.original_name, c.country_name,
+                    (SELECT group_concat(language, ' ') FROM channel_languages
+                     WHERE channel_id = c.id),
+                    (SELECT group_concat(genre, ' ') FROM channel_genres WHERE channel_id = c.id)
+             FROM channels c",
+        )?
+        .query_map([], |r| {
+            Ok((
+                r.get(0)?,
+                r.get(1)?,
+                r.get(2)?,
+                r.get(3)?,
+                r.get(4)?,
+                r.get(5)?,
+            ))
+        })?
+        .collect::<rusqlite::Result<_>>()?;
+    let mut update =
+        conn.prepare("UPDATE channels SET search_text = ?2, sort_name = ?3 WHERE id = ?1")?;
+    for (id, name, original, country, langs, genres) in rows {
+        let langs: Vec<String> = langs
+            .as_deref()
+            .unwrap_or("")
+            .split_whitespace()
+            .map(str::to_owned)
+            .collect();
+        let genres: Vec<Genre> = genres
+            .as_deref()
+            .unwrap_or("")
+            .split_whitespace()
+            .filter_map(Genre::parse)
+            .collect();
+        let (search, sort) = discovery_text(&name, &original, country.as_deref(), &langs, &genres);
+        update.execute(params![id, search, sort])?;
+    }
+    primary::recompute_all(conn)
+}
+
+fn new_channel_text(ch: &NewChannel) -> (String, String) {
+    discovery_text(
+        &ch.name,
+        &ch.original_name,
+        ch.country_name.as_deref(),
+        &ch.languages,
+        &ch.genres,
+    )
+}
+
 fn notes_json(ch: &NewChannel) -> String {
     serde_json::to_string(&ch.notes).unwrap_or_else(|_| "[]".to_owned())
 }
@@ -103,7 +196,8 @@ pub fn apply_import_from(
 
     // Source row (data-model.md Source.id, Source.fileName, Source.format,
     // Source.attribution, Source.termsUrl, Source.createdAt, Source.updatedAt).
-    let (source_id, mut existing): (String, HashMap<String, String>) = match target {
+    // `existing`: channel id -> (meta hash, stream key).
+    let (source_id, mut existing): (String, HashMap<String, (String, String)>) = match target {
         Target::New { display_name } => {
             let id = format!("src_{}", uuid::Uuid::new_v4().simple());
             tx.execute(
@@ -131,10 +225,11 @@ pub fn apply_import_from(
             {
                 return Err(AppError::not_found("source"));
             }
-            let mut stmt = tx.prepare("SELECT id, meta_hash FROM channels WHERE source_id = ?1")?;
+            let mut stmt =
+                tx.prepare("SELECT id, meta_hash, stream_key FROM channels WHERE source_id = ?1")?;
             let map = stmt
-                .query_map([source_id], |r| Ok((r.get(0)?, r.get(1)?)))?
-                .collect::<rusqlite::Result<HashMap<String, String>>>()?;
+                .query_map([source_id], |r| Ok((r.get(0)?, (r.get(1)?, r.get(2)?))))?
+                .collect::<rusqlite::Result<HashMap<String, (String, String)>>>()?;
             drop(stmt);
             (source_id.to_owned(), map)
         }
@@ -146,22 +241,25 @@ pub fn apply_import_from(
         let mut insert = tx.prepare_cached(
             "INSERT INTO channels (id, name, original_name, stream_url, stream_key, logo_url,
                  country_code, country_name, group_title, source_id, source_url, epg_id,
-                 quality, notes, meta_hash, health_status, created_at, updated_at)
+                 quality, notes, meta_hash, health_status, created_at, updated_at,
+                 search_text, sort_name)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15,
-                     'unknown', ?16, ?16)",
+                     'unknown', ?16, ?16, ?17, ?18)",
         )?;
         let mut update = tx.prepare_cached(
             "UPDATE channels SET name = ?2, original_name = ?3, stream_url = ?4, logo_url = ?5,
                  country_code = ?6, country_name = ?7, group_title = ?8, source_url = ?9,
-                 epg_id = ?10, quality = ?11, notes = ?12, meta_hash = ?13, updated_at = ?14
+                 epg_id = ?10, quality = ?11, notes = ?12, meta_hash = ?13, updated_at = ?14,
+                 search_text = ?15, sort_name = ?16
              WHERE id = ?1",
         )?;
         for ch in &parsed.channels {
             let id = channel_id(&source_id, &ch.stream_key);
             let hash = meta_hash(ch);
             match existing.remove(&id) {
-                Some(old) if old == hash => unchanged += 1,
+                Some((old, _)) if old == hash => unchanged += 1,
                 Some(_) => {
+                    let (search, sort) = new_channel_text(ch);
                     update.execute(params![
                         id,
                         ch.name,
@@ -176,7 +274,9 @@ pub fn apply_import_from(
                         ch.quality,
                         notes_json(ch),
                         hash,
-                        now
+                        now,
+                        search,
+                        sort
                     ])?;
                     tx.execute("DELETE FROM channel_languages WHERE channel_id = ?1", [&id])?;
                     tx.execute("DELETE FROM channel_genres WHERE channel_id = ?1", [&id])?;
@@ -185,6 +285,7 @@ pub fn apply_import_from(
                 }
                 None => {
                     // Channel.sourceId = this source; Channel.sourceUrl = the file name.
+                    let (search, sort) = new_channel_text(ch);
                     insert.execute(params![
                         id,
                         ch.name,
@@ -201,7 +302,9 @@ pub fn apply_import_from(
                         ch.quality,
                         notes_json(ch),
                         hash,
-                        now
+                        now,
+                        search,
+                        sort
                     ])?;
                     write_lists(&tx, &id, ch)?;
                     added += 1;
@@ -220,6 +323,9 @@ pub fn apply_import_from(
             delete.execute([id])?;
         }
     }
+    // data-model.md `Channel.isPrimary`: the source's streams, and those it no longer holds.
+    primary::recompute_source(&tx, &source_id)?;
+    primary::recompute(&tx, existing.values().map(|(_, key)| key.as_str()))?;
 
     let report = ImportReport {
         imported_at: now.clone(),
@@ -380,7 +486,7 @@ pub fn detail(conn: &Connection, channel_id: &str) -> Result<ChannelDetail, AppE
             &format!(
                 "SELECT {SUMMARY_COLUMNS}, c.original_name, c.group_title, c.epg_id, c.stream_url,
                         c.source_id, s.display_name, c.stream_key, c.created_at, c.updated_at,
-                        s.enabled, c.consecutive_failures
+                        s.enabled, c.consecutive_failures, c.logo_url IS NOT NULL
                  FROM channels c JOIN sources s ON s.id = c.source_id
                  WHERE c.id = ?1"
             ),
@@ -405,6 +511,9 @@ pub fn detail(conn: &Connection, channel_id: &str) -> Result<ChannelDetail, AppE
                         updated_at: row.get(n + 8)?,
                         next_check_at: None,
                         recent_checks: Vec::new(),
+                        // Filled by T034 (004 US3).
+                        sources: Vec::new(),
+                        has_logo: row.get(n + 11)?,
                     },
                     stream_key,
                     enabled,

@@ -100,3 +100,73 @@ fn discover_samples_import_cleanly() {
         3
     );
 }
+
+/// 004 T013: import, update, turning a source off and removing it keep primaries and search
+/// text current (data-model.md `Channel.isPrimary`, `Channel.searchText`).
+#[test]
+fn source_changes_keep_primaries_and_search_text() {
+    use streamshelf_lib::db::sources;
+    use streamshelf_lib::discovery::primary;
+
+    let env = env();
+    let shared = "https://shared.invalid/live.m3u8";
+    let a = env.add_library(
+        "a.m3u",
+        &[entry("Shared A", shared)
+            .country("ES")
+            .lang("Spanish")
+            .group("News")],
+    );
+    let b = env.add_library(
+        "b.m3u",
+        &[
+            entry("Shared B", shared),
+            entry("Only B", "https://b.invalid/x"),
+        ],
+    );
+    let primary_name = || -> Vec<String> {
+        env.sql(|c| {
+            c.prepare("SELECT name FROM channels WHERE is_primary = 1 ORDER BY name")
+                .unwrap()
+                .query_map([], |r| r.get(0))
+                .unwrap()
+                .map(Result::unwrap)
+                .collect()
+        })
+    };
+    let violations = || env.sql(|c| primary::violations(c).unwrap());
+    assert_eq!(primary_name(), ["Only B", "Shared A"]);
+    assert!(violations().is_empty());
+    let search: String = env.sql(|c| {
+        c.query_row(
+            "SELECT search_text FROM channels WHERE name = 'Shared A'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap()
+    });
+    assert_eq!(search, "shared a spain spanish news");
+
+    // Update from file: the older source drops the shared stream, so B's copy takes over.
+    env.update_playlist(&a.id, "a.m3u", &[("Renamed Á", "https://a.invalid/y")]);
+    assert_eq!(primary_name(), ["Only B", "Renamed Á", "Shared B"]);
+    let sort: String = env.sql(|c| {
+        c.query_row(
+            "SELECT sort_name FROM channels WHERE name = 'Renamed Á'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap()
+    });
+    assert_eq!(sort, "renamed a");
+    assert!(violations().is_empty());
+
+    env.sql(|c| sources::set_enabled(c, &b.id, false).unwrap());
+    assert_eq!(primary_name(), ["Renamed Á"]);
+    assert!(violations().is_empty());
+
+    env.sql(|c| sources::set_enabled(c, &b.id, true).unwrap());
+    env.sql(|c| sources::remove(c, &a.id).unwrap());
+    assert_eq!(primary_name(), ["Only B", "Shared B"]);
+    assert!(violations().is_empty());
+}

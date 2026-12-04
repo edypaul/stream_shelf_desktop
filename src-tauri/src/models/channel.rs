@@ -36,6 +36,21 @@ impl Genre {
         Self::Other,
     ];
 
+    /// English display label, as the webview shows it; part of the search text.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::News => "News",
+            Self::Sports => "Sports",
+            Self::Movies => "Movies",
+            Self::Entertainment => "Entertainment",
+            Self::Kids => "Kids",
+            Self::Music => "Music",
+            Self::Documentary => "Documentary",
+            Self::General => "General",
+            Self::Other => "Other",
+        }
+    }
+
     pub fn as_str(self) -> &'static str {
         match self {
             Self::News => "news",
@@ -135,6 +150,23 @@ pub struct ChannelDetail {
     pub next_check_at: Option<String>,
     /// Newest first, at most 5 (data-model.md `HealthCheck`).
     pub recent_checks: Vec<HealthCheckEntry>,
+    /// 004: every turned-on source holding the stream, the primary's source first, then by
+    /// source name (contracts/commands.md `get_channel`).
+    pub sources: Vec<ChannelSourceRef>,
+    /// 004: a logo address is stored (the address itself is never sent).
+    pub has_logo: bool,
+}
+
+/// One source that holds a channel's stream (004 contracts/commands.md `ChannelSourceRef`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct ChannelSourceRef {
+    pub source_id: String,
+    pub source_name: String,
+    /// e.g. "User-provided", "Imported from news.m3u".
+    pub attribution: String,
+    pub user_provided: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
@@ -188,8 +220,17 @@ mod tests {
             updated_at: "t".into(),
             next_check_at: None,
             recent_checks: vec![],
+            sources: vec![ChannelSourceRef {
+                source_id: "src_1".into(),
+                source_name: "news".into(),
+                attribution: "User-provided".into(),
+                user_provided: true,
+            }],
+            has_logo: true,
         };
         let json = serde_json::to_value(&detail).unwrap();
+        assert_eq!(json["hasLogo"], true);
+        assert_eq!(json["sources"][0]["userProvided"], true);
         assert_eq!(json["name"], "CNN");
         assert_eq!(json["healthStatus"], "unknown");
         assert!(json.get("lastCheckedAt").is_some());

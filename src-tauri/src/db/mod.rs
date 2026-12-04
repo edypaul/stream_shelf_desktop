@@ -29,7 +29,31 @@ const BASE_MIGRATIONS: &[&str] = &[
     include_str!("migrations/0001_initial.sql"),
     include_str!("migrations/0002_catalog_ingestion.sql"),
     include_str!("migrations/0003_scan_lifecycle.sql"),
+    include_str!("migrations/0004_discovery.sql"),
 ];
+
+/// Schema version whose migration needs the Rust back-fill hook (research.md R9).
+const DISCOVERY_VERSION: usize = 4;
+
+/// The embedded migrations as `rusqlite_migration` steps. 0004 runs
+/// [`channels::refresh_discovery_columns`] in its own transaction, so a failure rolls the
+/// whole upgrade back to v3.
+fn base_migrations() -> Vec<M<'static>> {
+    BASE_MIGRATIONS
+        .iter()
+        .enumerate()
+        .map(|(i, sql)| {
+            if i + 1 == DISCOVERY_VERSION {
+                M::up_with_hook(sql, |tx: &rusqlite::Transaction<'_>| {
+                    channels::refresh_discovery_columns(tx)?;
+                    Ok(())
+                })
+            } else {
+                M::up(sql)
+            }
+        })
+        .collect()
+}
 
 /// Current time as ISO-8601 UTC with milliseconds.
 pub fn now() -> String {
@@ -179,7 +203,7 @@ pub fn open_verified_with(
 /// Apply all pending embedded migrations plus `extra`. A failing migration is rolled
 /// back, leaving the previous schema version and data intact (FR-015).
 pub fn run_migrations(conn: &mut Connection, extra: Vec<M<'static>>) -> Result<(), DataStoreError> {
-    let mut all: Vec<M<'static>> = BASE_MIGRATIONS.iter().map(|sql| M::up(sql)).collect();
+    let mut all = base_migrations();
     all.extend(extra);
     Migrations::new(all)
         .to_latest(conn)
@@ -192,7 +216,6 @@ mod tests {
 
     #[test]
     fn embedded_migrations_are_valid() {
-        let all: Vec<M<'static>> = BASE_MIGRATIONS.iter().map(|sql| M::up(sql)).collect();
-        assert!(Migrations::new(all).validate().is_ok());
+        assert!(Migrations::new(base_migrations()).validate().is_ok());
     }
 }

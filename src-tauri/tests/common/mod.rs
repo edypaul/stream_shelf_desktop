@@ -504,7 +504,8 @@ impl Env {
     ///
     /// The first channel goes through the real import path (which creates the source); the
     /// rest are generated inside SQLite in one transaction without a disk flush, because the
-    /// import path takes about 20 s for 50,000 entries in a debug build.
+    /// import path takes about 20 s for 50,000 entries in a debug build. The derived Discover
+    /// columns are then filled by the same function the v4 migration uses (about 5 s in all).
     pub fn bulk_library(&self, n: usize) -> SourceSummary {
         let source = self.add_library(
             "bulk.m3u",
@@ -567,6 +568,15 @@ impl Env {
                 "INSERT INTO health_checks (channel_id, checked_at, status, failure_kind)
                  SELECT id, last_checked_at, health_status, failure_kind
                  FROM channels WHERE id LIKE 'bulk-%' AND health_status <> 'unknown'",
+                [],
+            )
+            .unwrap();
+            // The derived Discover columns the import path would have written (004 T012).
+            streamshelf_lib::db::channels::refresh_discovery_columns(&tx).unwrap();
+            tx.execute(
+                "UPDATE channels SET recent_ok = (health_status = 'healthy'),
+                     recent_total = (health_status <> 'unknown')
+                 WHERE id LIKE 'bulk-%'",
                 [],
             )
             .unwrap();

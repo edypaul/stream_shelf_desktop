@@ -205,6 +205,15 @@ pub fn record_results(
         let mut prune_age = tx.prepare_cached(
             "DELETE FROM health_checks WHERE channel_id = ?1 AND checked_at < ?2",
         )?;
+        // 004 data-model.md `Channel.recentOk` and `Channel.recentTotal`: the kept history,
+        // counted after pruning.
+        let mut count = tx.prepare_cached(
+            "UPDATE channels SET
+                 recent_ok = (SELECT count(*) FROM health_checks
+                              WHERE channel_id = ?1 AND status IN ('healthy', 'degraded')),
+                 recent_total = (SELECT count(*) FROM health_checks WHERE channel_id = ?1)
+             WHERE id = ?1",
+        )?;
         let cutoff = (Utc::now() - Duration::days(KEEP_DAYS))
             .to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
 
@@ -237,6 +246,7 @@ pub fn record_results(
                 ])?;
                 prune_count.execute(params![id, KEEP_CHECKS])?;
                 prune_age.execute(params![id, cutoff])?;
+                count.execute([id])?;
                 updates.push(ChannelHealthUpdate {
                     channel_id: id.clone(),
                     health: outcome.status,

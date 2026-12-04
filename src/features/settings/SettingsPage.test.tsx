@@ -14,6 +14,7 @@ const DEFAULTS: Settings = {
   networkTimeoutSecs: 10,
   keepPlaybackHistory: true,
   scanNoticeAcknowledged: true,
+  showChannelLogos: false,
 };
 
 type Handler = (cmd: string, args: Record<string, unknown>) => unknown;

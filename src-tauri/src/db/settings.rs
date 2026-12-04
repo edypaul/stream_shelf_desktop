@@ -84,6 +84,7 @@ fn patch_has(patch: &SettingsPatch, key: SettingKey) -> bool {
         SettingKey::NetworkTimeoutSecs => patch.network_timeout_secs.is_some(),
         SettingKey::KeepPlaybackHistory => patch.keep_playback_history.is_some(),
         SettingKey::ScanNoticeAcknowledged => patch.scan_notice_acknowledged.is_some(),
+        SettingKey::ShowChannelLogos => patch.show_channel_logos.is_some(),
     }
 }
 

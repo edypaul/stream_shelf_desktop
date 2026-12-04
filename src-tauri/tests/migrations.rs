@@ -41,9 +41,9 @@ fn fresh_file_creates_all_tables_indexes_and_current_version() {
     let opened = db::open_verified(&db_path(&dir)).unwrap();
     let conn = &opened.conn;
 
-    assert_eq!(opened.schema_version, 3);
-    assert_eq!(db::supported_schema_version(), 3);
-    assert_eq!(user_version(conn), 3);
+    assert_eq!(opened.schema_version, 4);
+    assert_eq!(db::supported_schema_version(), 4);
+    assert_eq!(user_version(conn), 4);
 
     let names: Vec<String> = conn
         .prepare("SELECT name FROM sqlite_master WHERE type IN ('table','index') AND name NOT LIKE 'sqlite_%'")
@@ -71,6 +71,12 @@ fn fresh_file_creates_all_tables_indexes_and_current_version() {
         "scans",
         "idx_channels_source_health",
         "idx_sources_web_location",
+        "idx_channels_primary_sort",
+        "idx_channels_primary_health",
+        "idx_channels_primary_created",
+        "idx_channels_primary_country",
+        "logo_cache",
+        "idx_logo_cache_used",
     ] {
         assert!(names.iter().any(|n| n == expected), "missing {expected}");
     }
@@ -90,7 +96,7 @@ fn reopening_current_version_is_a_noop_that_preserves_data() {
         insert_setting(&opened.conn);
     }
     let opened = db::open_verified(&path).unwrap();
-    assert_eq!(opened.schema_version, 3);
+    assert_eq!(opened.schema_version, 4);
     assert_eq!(setting_count(&opened.conn), 1);
 }
 
@@ -104,7 +110,7 @@ fn upgrade_with_extra_migration_preserves_existing_rows() {
     }
     let extra = vec![M::up("CREATE TABLE test_extra (x INTEGER) STRICT;")];
     let opened = db::open_verified_with(&path, extra).unwrap();
-    assert_eq!(opened.schema_version, 4);
+    assert_eq!(opened.schema_version, 5);
     assert_eq!(
         setting_count(&opened.conn),
         1,
@@ -125,7 +131,7 @@ fn failed_migration_leaves_previous_state() {
     assert_eq!(err.code, DataStoreErrorCode::MigrationFailed);
 
     let conn = Connection::open(&path).unwrap();
-    assert_eq!(user_version(&conn), 3, "FR-015: version unchanged");
+    assert_eq!(user_version(&conn), 4, "FR-015: version unchanged");
     assert_eq!(setting_count(&conn), 1, "FR-015: data unchanged");
 }
 
@@ -170,7 +176,7 @@ fn phase1_database_upgrades_to_v2_keeping_settings() {
         insert_setting(&conn);
     }
     let opened = db::open_verified(&path).unwrap();
-    assert_eq!(opened.schema_version, 3);
+    assert_eq!(opened.schema_version, 4);
     assert_eq!(setting_count(&opened.conn), 1);
     let value: String = opened
         .conn
@@ -265,7 +271,7 @@ fn empty_file_is_treated_as_a_new_database() {
     let path = db_path(&dir);
     fs::write(&path, b"").unwrap();
     let opened = db::open_verified(&path).unwrap();
-    assert_eq!(opened.schema_version, 3);
+    assert_eq!(opened.schema_version, 4);
 }
 
 #[test]
@@ -414,7 +420,7 @@ fn phase2_database_upgrades_to_v3() {
     };
 
     let opened = db::open_verified(&path).unwrap();
-    assert_eq!(opened.schema_version, 3);
+    assert_eq!(opened.schema_version, 4);
     let conn = &opened.conn;
     assert_eq!(dump(conn), before, "every row and value is kept");
 
@@ -478,4 +484,139 @@ fn web_location_is_unique_but_file_names_are_not() {
         [],
     );
     assert!(bad_kind.is_err(), "failure_kind CHECK is enforced");
+}
+
+/// 004 T005: a Phase 3 (v3) database upgrades to v4 with every row kept and the derived
+/// Discover columns back-filled (data-model.md `Channel.isPrimary`, `Channel.searchText`,
+/// `Channel.sortName`, `Channel.recentOk`, `Channel.recentTotal`; the `logo_cache` table).
+#[test]
+fn phase3_database_upgrades_to_v4() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = db_path(&dir);
+    let dump = |conn: &Connection| -> Vec<String> {
+        let mut out = Vec::new();
+        for (table, cols) in [
+            ("settings", "key, value"),
+            ("sources", "id, display_name, enabled, created_at"),
+            (
+                "channels",
+                "id, name, original_name, stream_key, source_id, country_name, health_status, last_checked_at, failure_kind",
+            ),
+            ("channel_languages", "channel_id, language"),
+            ("channel_genres", "channel_id, genre"),
+            ("health_checks", "channel_id, checked_at, status"),
+        ] {
+            let mut stmt = conn
+                .prepare(&format!("SELECT {cols} FROM {table} ORDER BY 1, 2"))
+                .unwrap();
+            let n = stmt.column_count();
+            let rows = stmt
+                .query_map([], |r| {
+                    let vals: Vec<String> = (0..n)
+                        .map(|i| format!("{:?}", r.get_ref(i).unwrap()))
+                        .collect();
+                    Ok(format!("{table}: {}", vals.join(" | ")))
+                })
+                .unwrap()
+                .map(Result::unwrap);
+            out.extend(rows);
+        }
+        out
+    };
+    let before = {
+        let mut conn = Connection::open(&path).unwrap();
+        rusqlite_migration::Migrations::new(vec![
+            M::up(include_str!("../src/db/migrations/0001_initial.sql")),
+            M::up(include_str!(
+                "../src/db/migrations/0002_catalog_ingestion.sql"
+            )),
+            M::up(include_str!("../src/db/migrations/0003_scan_lifecycle.sql")),
+        ])
+        .to_latest(&mut conn)
+        .unwrap();
+        assert_eq!(user_version(&conn), 3);
+        conn.execute_batch(
+            "INSERT INTO settings (key, value, updated_at) VALUES ('cache_ttl_hours', '48', 't');
+             INSERT INTO sources (id, display_name, location, format, enabled, created_at, updated_at)
+                 VALUES ('s_new', 'Newer', 'new.m3u', 'user_m3u', 1, '2026-11-02T00:00:00.000Z', 't'),
+                        ('s_old', 'Older', 'old.m3u', 'user_m3u', 1, '2026-11-01T00:00:00.000Z', 't'),
+                        ('s_off', 'Off', 'off.m3u', 'user_m3u', 0, '2026-10-01T00:00:00.000Z', 't');
+             INSERT INTO channels (id, name, original_name, stream_url, stream_key, source_id,
+                                   country_code, country_name, health_status, created_at, updated_at)
+                 VALUES ('new1', 'Telefé', 'AR: Telefé HD', 'https://a.test/1', 'https://a.test/1',
+                         's_new', 'AR', 'Argentina', 'degraded', 't', 't'),
+                        ('old1', 'Telefé', 'Telefé', 'https://a.test/1', 'https://a.test/1',
+                         's_old', 'AR', 'Argentina', 'degraded', 't', 't'),
+                        ('off1', 'Telefé', 'Telefé', 'https://a.test/1', 'https://a.test/1',
+                         's_off', NULL, NULL, 'unknown', 't', 't'),
+                        ('new2', 'Россия 24', 'Россия 24', 'https://b.test/2', 'https://b.test/2',
+                         's_new', 'RU', 'Russia', 'unknown', 't', 't'),
+                        ('off2', 'Only Off', 'Only Off', 'https://c.test/3', 'https://c.test/3',
+                         's_off', NULL, NULL, 'unknown', 't', 't');
+             INSERT INTO channel_languages (channel_id, language) VALUES ('old1', 'es'), ('new2', 'ru');
+             INSERT INTO channel_genres (channel_id, genre) VALUES ('old1', 'entertainment'),
+                                                                   ('new2', 'news');
+             INSERT INTO health_checks (channel_id, checked_at, status)
+                 VALUES ('old1', '2026-12-01T00:00:00Z', 'healthy'),
+                        ('old1', '2026-12-01T01:00:00Z', 'unavailable'),
+                        ('old1', '2026-12-01T02:00:00Z', 'degraded'),
+                        ('new1', '2026-12-01T02:00:00Z', 'unavailable');",
+        )
+        .unwrap();
+        dump(&conn)
+    };
+
+    let opened = db::open_verified(&path).unwrap();
+    assert_eq!(opened.schema_version, 4);
+    let conn = &opened.conn;
+    assert_eq!(dump(conn), before, "every row and value is kept");
+
+    type Derived = (String, i64, String, String, i64, i64);
+    let derived: Vec<Derived> = conn
+        .prepare(
+            "SELECT id, is_primary, search_text, sort_name, recent_ok, recent_total
+             FROM channels ORDER BY id",
+        )
+        .unwrap()
+        .query_map([], |r| {
+            Ok((
+                r.get(0)?,
+                r.get(1)?,
+                r.get(2)?,
+                r.get(3)?,
+                r.get(4)?,
+                r.get(5)?,
+            ))
+        })
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    let row = |id: &str| derived.iter().find(|d| d.0 == id).unwrap().clone();
+    // The older turned-on source's copy is the primary; turned-off sources never are.
+    assert_eq!(row("old1").1, 1);
+    assert_eq!(row("new1").1, 0);
+    assert_eq!(row("off1").1, 0);
+    assert_eq!(row("new2").1, 1);
+    assert_eq!(
+        row("off2").1,
+        0,
+        "a stream only in turned-off sources has no primary"
+    );
+    assert_eq!(row("old1").2, "telefe argentina spanish entertainment");
+    assert_eq!(row("new1").2, "telefe ar: telefe hd argentina");
+    assert_eq!(row("new2").2, "россия 24 russia russian news");
+    assert_eq!(row("old1").3, "telefe");
+    assert_eq!(row("new2").3, "россия 24");
+    assert_eq!(
+        (row("old1").4, row("old1").5),
+        (2, 3),
+        "healthy and degraded count as ok"
+    );
+    assert_eq!((row("new1").4, row("new1").5), (0, 1));
+    assert_eq!((row("new2").4, row("new2").5), (0, 0));
+
+    let logo_rows: i64 = conn
+        .query_row("SELECT count(*) FROM logo_cache", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(logo_rows, 0);
 }

@@ -90,6 +90,15 @@ export function makeDetail(channel: ChannelSummary, source: SourceSummary): Chan
     updatedAt: NOW,
     nextCheckAt: NOW,
     recentChecks: [],
+    sources: [
+      {
+        sourceId: source.id,
+        sourceName: source.displayName,
+        attribution: "User-provided",
+        userProvided: true,
+      },
+    ],
+    hasLogo: false,
   };
 }
 
@@ -101,6 +110,7 @@ export const SETTINGS: Settings = {
   keepPlaybackHistory: true,
   // Acknowledged, so the first-scan notice does not cover pages under test.
   scanNoticeAcknowledged: true,
+  showChannelLogos: false,
 };
 
 export type Call = { cmd: string; args: Record<string, unknown> };

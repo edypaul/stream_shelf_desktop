@@ -19,16 +19,19 @@ pub enum SettingKey {
     /// Hidden: the first-scan notice was answered (data-model.md
     /// `Settings.scanNoticeAcknowledged`, research.md R9).
     ScanNoticeAcknowledged,
+    /// 004 data-model.md `Settings.showChannelLogos` (FR-020).
+    ShowChannelLogos,
 }
 
 impl SettingKey {
-    pub const ALL: [SettingKey; 6] = [
+    pub const ALL: [SettingKey; 7] = [
         SettingKey::ScanOnStartup,
         SettingKey::CacheTtlHours,
         SettingKey::MaxConcurrentChecks,
         SettingKey::NetworkTimeoutSecs,
         SettingKey::KeepPlaybackHistory,
         SettingKey::ScanNoticeAcknowledged,
+        SettingKey::ShowChannelLogos,
     ];
 
     /// Key stored in the `settings` table (data-model.md `settings.key`).
@@ -40,6 +43,7 @@ impl SettingKey {
             Self::NetworkTimeoutSecs => "network_timeout_secs",
             Self::KeepPlaybackHistory => "keep_playback_history",
             Self::ScanNoticeAcknowledged => "scan_notice_acknowledged",
+            Self::ShowChannelLogos => "show_channel_logos",
         }
     }
 
@@ -59,7 +63,10 @@ impl SettingKey {
             Self::NetworkTimeoutSecs => {
                 Some((2, 60, "Network timeout must be between 2 and 60 seconds."))
             }
-            Self::ScanOnStartup | Self::KeepPlaybackHistory | Self::ScanNoticeAcknowledged => None,
+            Self::ScanOnStartup
+            | Self::KeepPlaybackHistory
+            | Self::ScanNoticeAcknowledged
+            | Self::ShowChannelLogos => None,
         }
     }
 
@@ -87,6 +94,8 @@ pub struct Settings {
     pub network_timeout_secs: i32,
     pub keep_playback_history: bool,
     pub scan_notice_acknowledged: bool,
+    /// Off by default: no logo is downloaded until the user turns this on (FR-020).
+    pub show_channel_logos: bool,
 }
 
 impl Default for Settings {
@@ -98,6 +107,7 @@ impl Default for Settings {
             network_timeout_secs: 10,
             keep_playback_history: true,
             scan_notice_acknowledged: false,
+            show_channel_logos: false,
         }
     }
 }
@@ -125,6 +135,9 @@ pub struct SettingsPatch {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub scan_notice_acknowledged: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub show_channel_logos: Option<bool>,
 }
 
 /// A single setting value, used for per-key persistence.
@@ -152,6 +165,7 @@ impl Settings {
             SettingKey::NetworkTimeoutSecs => SettingValue::Int(self.network_timeout_secs),
             SettingKey::KeepPlaybackHistory => SettingValue::Bool(self.keep_playback_history),
             SettingKey::ScanNoticeAcknowledged => SettingValue::Bool(self.scan_notice_acknowledged),
+            SettingKey::ShowChannelLogos => SettingValue::Bool(self.show_channel_logos),
         }
     }
 
@@ -166,6 +180,7 @@ impl Settings {
             (SettingKey::ScanNoticeAcknowledged, SettingValue::Bool(b)) => {
                 self.scan_notice_acknowledged = b
             }
+            (SettingKey::ShowChannelLogos, SettingValue::Bool(b)) => self.show_channel_logos = b,
             (k, SettingValue::Int(i)) if !k.is_bool() && k.validate_int(i).is_ok() => match k {
                 SettingKey::CacheTtlHours => self.cache_ttl_hours = i,
                 SettingKey::MaxConcurrentChecks => self.max_concurrent_checks = i,
@@ -194,6 +209,7 @@ impl Settings {
             scan_notice_acknowledged: patch
                 .scan_notice_acknowledged
                 .unwrap_or(self.scan_notice_acknowledged),
+            show_channel_logos: patch.show_channel_logos.unwrap_or(self.show_channel_logos),
         }
     }
 
@@ -231,6 +247,7 @@ mod tests {
         assert_eq!(d.network_timeout_secs, 10);
         assert!(d.keep_playback_history);
         assert!(!d.scan_notice_acknowledged);
+        assert!(!d.show_channel_logos);
         assert!(d.validate().is_ok());
     }
 

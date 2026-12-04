@@ -982,3 +982,40 @@ async fn settings_changes_apply_to_next_scan() {
     assert_ne!(reason.as_deref(), Some(HealthReason::Timeout.as_db()));
     // Concurrency changes are covered by `concurrency_respects_setting`.
 }
+
+/// 004 T008: data-model.md `Channel.recentOk` and `Channel.recentTotal` follow the kept
+/// history: Working and Unstable count as ok, and pruning to 20 checks lowers the total.
+#[test]
+fn recording_results_keeps_success_counters() {
+    use common::Check;
+    let env = common::env();
+    env.add_playlist(
+        "c.m3u",
+        &[
+            ("Counter", "https://counter.invalid/live.m3u8"),
+            ("Pruned", "https://pruned.invalid/live.m3u8"),
+        ],
+    );
+    let counters = |name: &str| -> (i64, i64) {
+        env.sql(|c| {
+            c.query_row(
+                "SELECT recent_ok, recent_total FROM channels WHERE name = ?1",
+                [name],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap()
+        })
+    };
+    assert_eq!(counters("Counter"), (0, 0));
+    env.record_history(
+        &env.id_of("Counter"),
+        &[Check::Ok, Check::Slow, Check::Fail],
+    );
+    assert_eq!(counters("Counter"), (2, 3), "Unstable counts as ok");
+
+    // 21 checks, oldest first: the Ok is pruned, the Slow and 19 Fails are kept.
+    let mut checks = vec![Check::Ok, Check::Slow];
+    checks.extend([Check::Fail; 19]);
+    env.record_history(&env.id_of("Pruned"), &checks);
+    assert_eq!(counters("Pruned"), (1, 20), "history is pruned to 20");
+}

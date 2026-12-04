@@ -35,6 +35,7 @@ fn update_round_trips_across_reopen() {
         network_timeout_secs: 30,
         keep_playback_history: false,
         scan_notice_acknowledged: true,
+        show_channel_logos: true,
     };
     {
         let mut conn = open(&dir);
@@ -45,6 +46,7 @@ fn update_round_trips_across_reopen() {
             network_timeout_secs: Some(30),
             keep_playback_history: Some(false),
             scan_notice_acknowledged: Some(true),
+            show_channel_logos: Some(true),
         };
         assert_eq!(repo::update(&mut conn, &patch).unwrap(), expected);
     }
@@ -165,4 +167,27 @@ fn reset_writes_all_defaults() {
     for key in SettingKey::ALL {
         assert!(stored(&conn, key.db_key()).is_some(), "{key:?} persisted");
     }
+}
+
+/// 004 T015: data-model.md `Settings.showChannelLogos` is off by default, round-trips, and
+/// Restore defaults turns it off again.
+#[test]
+fn show_channel_logos_defaults_off_round_trips_and_resets() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut conn = open(&dir);
+    assert!(!repo::load(&conn).unwrap().show_channel_logos);
+    let on = repo::update(
+        &mut conn,
+        &SettingsPatch {
+            show_channel_logos: Some(true),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert!(on.show_channel_logos);
+    assert_eq!(stored(&conn, "show_channel_logos").as_deref(), Some("true"));
+    assert!(repo::load(&conn).unwrap().show_channel_logos);
+    assert!(!repo::reset(&mut conn).unwrap().show_channel_logos);
+    assert!(!repo::load(&conn).unwrap().show_channel_logos);
+    assert!(SettingKey::ShowChannelLogos.is_bool());
 }

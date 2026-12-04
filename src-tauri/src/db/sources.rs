@@ -3,6 +3,7 @@
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use crate::catalog_fetch;
+use crate::discovery::primary;
 use crate::errors::AppError;
 use crate::models::health::HealthTotals;
 use crate::models::import::ImportReport;
@@ -188,9 +189,17 @@ pub fn rename(conn: &Connection, id: &str, display_name: &str) -> Result<SourceS
     get(conn, id)
 }
 
-/// Switch a source on or off without touching its channels (FR-024).
-pub fn set_enabled(conn: &Connection, id: &str, enabled: bool) -> Result<SourceSummary, AppError> {
-    touch(conn, id, "enabled", &i64::from(enabled))?;
+/// Switch a source on or off without touching its channels (FR-024). Primaries for its
+/// streams move in the same transaction (004 research.md R1).
+pub fn set_enabled(
+    conn: &mut Connection,
+    id: &str,
+    enabled: bool,
+) -> Result<SourceSummary, AppError> {
+    let tx = conn.transaction()?;
+    touch(&tx, id, "enabled", &i64::from(enabled))?;
+    primary::recompute_source(&tx, id)?;
+    tx.commit()?;
     get(conn, id)
 }
 
@@ -205,8 +214,10 @@ pub fn remove(conn: &mut Connection, id: &str) -> Result<(), AppError> {
     {
         return Err(AppError::not_found("source"));
     }
+    let keys = primary::keys_of_source(&tx, id)?;
     tx.execute("DELETE FROM channels WHERE source_id = ?1", [id])?;
     tx.execute("DELETE FROM sources WHERE id = ?1", [id])?;
+    primary::recompute(&tx, keys.iter().map(String::as_str))?;
     tx.commit()?;
     Ok(())
 }

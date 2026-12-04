@@ -63,13 +63,13 @@ fn rename_validates_and_trims() {
 fn set_enabled_keeps_channels_and_hides_them_from_pages() {
     let (_dir, mut conn) = open();
     let id = add(&mut conn, "News");
-    let off = sources::set_enabled(&conn, &id, false).unwrap();
+    let off = sources::set_enabled(&mut conn, &id, false).unwrap();
     assert!(!off.enabled);
     assert_eq!(off.channel_count, 2, "channels are kept");
     let page = channels::page(&conn, &id, 0, 50, HealthFilter::All).unwrap();
     assert_eq!((page.total, page.items.len()), (0, 0));
 
-    let on = sources::set_enabled(&conn, &id, true).unwrap();
+    let on = sources::set_enabled(&mut conn, &id, true).unwrap();
     assert!(on.enabled);
     assert_eq!(
         channels::page(&conn, &id, 0, 50, HealthFilter::All)
@@ -110,7 +110,9 @@ fn unknown_ids_are_not_found() {
         ErrorCode::NotFound
     );
     assert_eq!(
-        sources::set_enabled(&conn, "src_x", true).unwrap_err().code,
+        sources::set_enabled(&mut conn, "src_x", true)
+            .unwrap_err()
+            .code,
         ErrorCode::NotFound
     );
     assert_eq!(
