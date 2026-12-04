@@ -167,15 +167,19 @@ function FilterGroup({
   );
 }
 
-function DetailPanel({
+/** Exported for Discover until the shared `ChannelDetailPanel` (004 tasks.md T035). */
+export function DetailPanel({
   channelId,
   onClose,
   onReturnFocus,
+  onMissing,
 }: {
   channelId: string | null;
   onClose: () => void;
   /** The panel has no Trigger, so the page puts focus back on the row. */
   onReturnFocus: () => void;
+  /** The channel is no longer in the sources (`not_found`). */
+  onMissing?: (channelId: string) => void;
 }) {
   const [loaded, setLoaded] = useState<ChannelDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -195,12 +199,18 @@ function DetailPanel({
     setAnnouncement("");
     getChannel(channelId).then(
       (d) => alive && setLoaded(d),
-      (e: unknown) => alive && setError(errorMessage(e)),
+      (e: unknown) => {
+        if (!alive) return;
+        if (isAppError(e) && e.code === "not_found") {
+          setError("This channel is no longer in your sources.");
+          onMissing?.(channelId);
+        } else setError(errorMessage(e));
+      },
     );
     return () => {
       alive = false;
     };
-  }, [channelId]);
+  }, [channelId, onMissing]);
 
   async function checkAgain() {
     if (!channelId) return;

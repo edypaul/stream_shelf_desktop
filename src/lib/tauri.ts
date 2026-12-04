@@ -15,6 +15,8 @@ import type { Settings } from "./bindings/Settings";
 import type { SettingsPatch } from "./bindings/SettingsPatch";
 import type { ChannelDetail } from "./bindings/ChannelDetail";
 import type { ChannelPage } from "./bindings/ChannelPage";
+import type { DiscoverPage } from "./bindings/DiscoverPage";
+import type { DiscoverQuery } from "./bindings/DiscoverQuery";
 import type { ImportOutcome } from "./bindings/ImportOutcome";
 import type { SourceSummary } from "./bindings/SourceSummary";
 
@@ -132,3 +134,22 @@ export const onChannelHealthUpdated = (
   handler: (updates: ChannelHealthUpdate[]) => void,
 ): Promise<UnlistenFn> =>
   listen<ChannelHealthUpdatedEvent>("channel-health-updated", (e) => handler(e.payload.updates));
+
+// ---- Phase 4: Discover (specs/004-discovery-experience/contracts/commands.md) ----
+
+export type { BrowseEntry } from "./bindings/BrowseEntry";
+export type { BrowseKind } from "./bindings/BrowseKind";
+export type { ChannelCard } from "./bindings/ChannelCard";
+export type { ChannelSourceRef } from "./bindings/ChannelSourceRef";
+export type { DiscoverFacets } from "./bindings/DiscoverFacets";
+export type { DiscoverPage } from "./bindings/DiscoverPage";
+export type { DiscoverQuery } from "./bindings/DiscoverQuery";
+export type { DiscoverSort } from "./bindings/DiscoverSort";
+export type { FacetValue } from "./bindings/FacetValue";
+
+/** One page of primary channels for the query (limit 1–200). */
+export const discoverChannels = (
+  query: DiscoverQuery,
+  offset: number,
+  limit: number,
+): Promise<DiscoverPage> => call<DiscoverPage>("discover_channels", { query, offset, limit });

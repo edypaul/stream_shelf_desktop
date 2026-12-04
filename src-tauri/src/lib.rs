@@ -80,6 +80,7 @@ pub fn run() {
             commands::sources::refresh_source,
             commands::channels::list_source_channels,
             commands::channels::get_channel,
+            commands::discover::discover_channels,
             commands::scan::start_scan,
             commands::scan::cancel_scan,
             commands::scan::get_scan_status,

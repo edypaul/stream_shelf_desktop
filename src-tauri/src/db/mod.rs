@@ -55,6 +55,9 @@ fn base_migrations() -> Vec<M<'static>> {
         .collect()
 }
 
+/// SQLite page cache per connection, in KiB (64 MB).
+const CACHE_KIB: i64 = 64 * 1024;
+
 /// Current time as ISO-8601 UTC with milliseconds.
 pub fn now() -> String {
     chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
@@ -187,6 +190,11 @@ pub fn open_verified_with(
         .query_row("PRAGMA journal_mode = WAL", [], |r| r.get(0))
         .map_err(corrupt)?;
     conn.pragma_update(None, "foreign_keys", true)
+        .map_err(corrupt)?;
+    // 004 research.md R4: a search reads every primary channel's row (about 17 MB at 50,000
+    // channels). SQLite's 2 MB default would reread them from disk on every keystroke; this
+    // is an upper bound, used only as pages are read.
+    conn.pragma_update(None, "cache_size", -CACHE_KIB)
         .map_err(corrupt)?;
 
     run_migrations(&mut conn, extra)?;

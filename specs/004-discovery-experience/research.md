@@ -32,12 +32,13 @@ its reason, and the alternatives considered.
   (Unicode NFKD, combining marks removed, lower-cased, runs of whitespace collapsed). The query
   text is folded the same way, split on whitespace into at most 8 words (each up to 64
   characters; input over 200 characters is cut, FR-005), and each word becomes
-  `search_text LIKE '%' || ?n || '%' ESCAPE '\'` with `%`, `_` and `\` escaped. All words must
-  match (AND).
+  `instr(search_text, ?n) > 0`. Both sides are already folded, so a plain substring test is
+  enough: no case-insensitive `LIKE`, and no character of the word (`%`, `_`, `\`) has a special
+  meaning, so nothing needs escaping. All words must match (AND).
 - **Folding** lives in `discovery/normalize/fold.rs` (Tauri-free, unit-tested), used both when
   writing `search_text` and when reading the query, so they always agree. It reuses the
   `unicode-normalization` crate already in the tree.
-- **Rationale**: LIKE over one short column scans 50,000 rows in a few milliseconds and supports
+- **Rationale**: a substring test over one short column scans 50,000 rows in a few milliseconds and supports
   matching inside words exactly as clarified ("news" finds "Euronews"). Words are bound
   parameters, so any input is plain text.
 - **Alternatives**: SQLite FTS5 with the `trigram` tokenizer (substring search, but words under 3
@@ -88,6 +89,9 @@ its reason, and the alternatives considered.
   300 ms (SC-002). SQLite is
   compiled with optimisation in test builds (`[profile.dev.package.libsqlite3-sys] opt-level = 3`)
   so the debug-build measurement is meaningful; the Rust code stays in debug mode.
+- **Page cache**: connections set `PRAGMA cache_size = -65536` (64 MB). With SQLite's default
+  (about 2 MB) a 50,000-channel search re-read its pages from disk on every query (about 210 ms);
+  with the larger cache the same queries take 7–55 ms.
 
 ## R5 — Filters on languages and genres
 

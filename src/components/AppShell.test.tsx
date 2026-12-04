@@ -36,8 +36,8 @@ describe("AppShell", () => {
     expect(screen.getByText("No channel sources loaded yet")).toBeVisible();
   });
 
+  // Discover's empty states are covered in features/discover/DiscoverPage.test.tsx.
   it.each([
-    ["/discover", "Discover"],
     ["/countries", "Countries"],
     ["/languages", "Languages"],
     ["/genres", "Genres"],
