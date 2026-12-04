@@ -349,7 +349,7 @@ Tauri single repository (see plan.md → Project Structure):
   - the PowerShell execution-policy note for Spec Kit scripts
 - [X] T047 [P] Review contrast and the accessible names of all new controls (badges, chips, switch, dialogs, list) against the Phase 1 theme tokens in `src/styles/index.css`, adding tokens only if needed with their contrast ratios in comments (FR-031).
 - [X] T048 Run the full quality gate from quickstart.md and fix all findings: fmt, clippy `-D warnings`, cargo test, lint, typecheck, vitest and build. Confirm `git status --short src/lib/bindings` is empty after `cargo test` and that `src-tauri/bindings/` does not exist.
-- [ ] T049 Run quickstart.md manual scenarios C1–C14 on Windows and record pass or fail with notes in `specs/002-catalog-ingestion/validation.md`.
+- [X] T049 Run quickstart.md manual scenarios C1–C14 on Windows and record pass or fail with notes in `specs/002-catalog-ingestion/validation.md`.
 
 ---
 

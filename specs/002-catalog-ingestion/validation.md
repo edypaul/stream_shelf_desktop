@@ -41,22 +41,21 @@ No new theme tokens were needed. All new text uses existing tokens on `bg` / `su
 
 ## Manual scenarios (T049) — quickstart.md C1–C14
 
-Fill in on Windows after trying the running app (`npm run tauri dev`). Automated coverage is
-noted where it exists.
+Run on Windows on 2026-12-04 with `npm run tauri dev`. All 14 scenarios PASS.
 
 | # | Scenario | Result | Notes |
 |---|---|---|---|
-| C1 | Empty state | | Covered by `SourcesSection.test.tsx` |
-| C2 | Import reference file | | Covered by `catalog_import.rs` (`reference_fixture_matches_expected`) |
-| C3 | Cancel picker | | Covered by `SourcesSection.test.tsx`; native picker needs a human |
-| C4 | Rejected files | | Covered by `catalog_import.rs` rejection tests |
-| C5 | Clean names and details | | Covered by `name_cases.tsv`, `SourceChannelsPage.test.tsx` |
-| C6 | Update from identical file | | Covered by `catalog_import.rs` |
-| C7 | Update from v2 | | Covered by `catalog_import.rs` |
-| C8 | Switch off and on | | Covered by `SourceRow.test.tsx`, `sources_repo.rs` |
-| C9 | Remove | | Covered by `SourceRow.test.tsx`, `sources_repo.rs` |
-| C10 | Performance | | Release build timing needs a human |
-| C11 | Logs | | Covered by `logs_contain_no_urls_or_paths` |
-| C12 | Upgrade from Phase 1 | | Covered by `phase1_database_upgrades_to_v2_keeping_settings` |
-| C13 | Keyboard and screen reader | | Narrator needs a human |
-| C14 | Rename | | Covered by `SourceRow.test.tsx` |
+| C1 | Empty state | PASS | Empty-state text and only Add shown. Also covered by `SourcesSection.test.tsx` |
+| C2 | Import reference file | PASS | Report matched the expected file: 11 added, 1 combined, 10 skipped (2/4/1/1/2), 1 character replaced |
+| C3 | Cancel picker | PASS | Closing the native picker left the dialog open with no message |
+| C4 | Rejected files | PASS | `.bin` renamed to `.m3u` and an empty `.m3u` both rejected as not a playlist (intended: no `#EXTM3U` header or entries); 50,001 entries rejected as too many |
+| C5 | Clean names and details | PASS | Names, badges, notes, country, languages and genres as expected; "Not checked yet" and no Play control. Plain "CNN" (line 45) showed host `https://other.example.com` with the path removed |
+| C6 | Update from identical file | PASS | 0 added, 0 updated, 11 unchanged, 0 removed |
+| C7 | Update from v2 | PASS | 2 added, 1 updated, 9 unchanged, 1 removed; 12 channels |
+| C8 | Switch off and on | PASS | Off showed "Off: channels kept" with View channels disabled; on restored the count without re-importing |
+| C9 | Remove | PASS | Focus started on Cancel; Cancel changed nothing; Remove took the row out |
+| C10 | Performance | PASS | 10,000 entries imported while navigating; 50,000-channel list opened and scrolled smoothly |
+| C11 | Logs | PASS | Import lines hold only extension, counts and reasons; no URLs, query strings or paths. The SQL schema dump at DEBUG level is from the first Phase 1 launch and contains no user data |
+| C12 | Upgrade from Phase 1 | PASS | Phase 1 data folder opened normally; About shows "2 (supports up to 2)". Also covered by `phase1_database_upgrades_to_v2_keeping_settings` |
+| C13 | Keyboard and screen reader | PASS | All controls reachable and labelled with Narrator; import result announced |
+| C14 | Rename | PASS | Empty and 81-character names showed the inline error and were not saved; "My news" saved |
