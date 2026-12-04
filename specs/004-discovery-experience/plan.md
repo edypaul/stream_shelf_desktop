@@ -21,7 +21,8 @@ Logos are optional and private by default.
 - **Sorting and reliability**: stored `sort_name` and recent success counters make every sort an
   indexed `ORDER BY` (R3).
 - **Paging and facets**: `discover_channels` returns a page with totals; `discover_facets` returns
-  per-filter counts that respect the other filters. Both stay under 300 ms at 50,000 channels (R4,
+  per-filter counts that respect the other filters. With a 150 ms typing wait, the page (≤ 150 ms)
+  keeps cards within 300 ms at 50,000 channels; facets follow within a further 300 ms (R4,
   R5).
 - **Logos (opt-in)**: a `logo` URI scheme serves logos by channel ID. Downloads reuse the Phase 3
   safe network client and host gates, accept only PNG/JPEG/GIF/WebP/ICO by signature (≤ 1 MB,
@@ -65,7 +66,8 @@ Logo files in the app cache directory, outside the database.
 
 **Performance Goals**:
 - First cards within 1 s of opening Discover with 50,000 channels (SC-002).
-- Page + counts + facets under 300 ms after typing stops or a filter changes (SC-002).
+- Cards within 300 ms after typing stops or a filter changes: 150 ms wait + page and counts
+  ≤ 150 ms; facets ≤ 300 ms after that (SC-002).
 - No main-thread stall over 100 ms while scrolling a 50,000-card grid (SC-003).
 
 **Constraints**:

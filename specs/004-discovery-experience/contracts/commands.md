@@ -67,7 +67,8 @@ type ChannelSourceRef = {
   for `all`).
 - Search: every folded word must occur somewhere in the channel's search text (research R2).
 - **Errors**: `validation` (too many filter values), `data_store_unavailable`.
-- **Performance**: first page + `total` + `hiddenByHealth` under 300 ms at 50,000 channels
+- **Performance**: first page + `total` + `hiddenByHealth` under 150 ms at 50,000 channels; the
+  webview's 150 ms typing wait plus this keeps cards within 300 ms
   (research R4, SC-002).
 
 ### `discover_facets(query: DiscoverQuery) -> DiscoverFacets`

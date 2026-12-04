@@ -73,8 +73,9 @@ its reason, and the alternatives considered.
     `hiddenByHealth` (matches that the health choice hides).
   - `discover_facets(query)` returns, for Country, Language, Genre and Source, each value with
     its count **given the search and every other active filter** (FR-009), plus the health counts.
-  The webview asks for facets after the page, so the first cards show first, and both requests are
-  debounced together (250 ms after typing stops).
+  The webview waits 150 ms after typing stops, asks for the page, and asks for facets once the page
+  has arrived, so the cards come first. Budget (SC-002): 150 ms wait + ≤ 150 ms for the page and its
+  counts = cards within 300 ms; facets within a further 300 ms.
 - **Query building** is one Rust function, `db::discover::where_clause(query, skip)`, which
   returns SQL text with numbered parameters. `skip` names the filter left out when counting that
   filter's values. Only fixed SQL fragments are ever concatenated; every user value is a bound
@@ -83,7 +84,8 @@ its reason, and the alternatives considered.
   webview requests pages near the visible range only); keyset paging was considered and deferred
   because random jumps with the scrollbar need offsets anyway.
 - **Performance check**: an integration test inserts 50,000 channels across 3 sources and asserts
-  that the first page, the counts and the facets together take under 300 ms (SC-002). SQLite is
+  that the first page with `total` and `hiddenByHealth` takes under 150 ms and the facets under
+  300 ms (SC-002). SQLite is
   compiled with optimisation in test builds (`[profile.dev.package.libsqlite3-sys] opt-level = 3`)
   so the debug-build measurement is meaningful; the Rust code stays in debug mode.
 

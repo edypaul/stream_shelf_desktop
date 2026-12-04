@@ -23,7 +23,7 @@ theme tokens; health is always shown with `HealthChip` (label + icon + checked t
 ```
 
 - **Search box**: `type="search"`, label "Search channels", placeholder "Search channels,
-  countries, languages…", `maxLength` 200. Results update 250 ms after typing stops. Escape clears
+  countries, languages…", `maxLength` 200. Results are requested 150 ms after typing stops; filter counts follow the cards. Escape clears
   it. Ctrl+F focuses it while Discover is shown.
 - **Filter buttons**: each opens a popover listbox (`role="listbox"`, `aria-multiselectable`) of
   values with counts ("Spain 120"), a filter box when there are more than 12 values, and checkboxes
@@ -53,7 +53,8 @@ theme tokens; health is always shown with `HealthChip` (label + icon + checked t
   "‹name›, ‹country or Unknown country›, ‹health label›, checked ‹time›" (plus "HD" when known).
 - **Logo area** (square, 112 px): `ChannelLogo` — the logo when Show channel logos is on and the
   channel has one, else initials on a neutral tile (decorative, `aria-hidden`).
-- Name: two lines, then ellipsis; full name in `title`.
+- Name: two lines, then ellipsis; full name in `title`; `dir="auto"` so right-to-left names display
+  correctly (also on the detail panel title).
 - Country line with quality badge; `HealthChip` (compact) under it.
 - Focus ring: the existing 2 px white outline; hover/focus lift is `motion-safe:` only.
 

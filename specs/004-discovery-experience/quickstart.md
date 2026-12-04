@@ -18,7 +18,7 @@ Automated tests use local fixtures and local `wiremock` servers only; none conta
 
 | Requirement | Covered by |
 |---|---|
-| SC-002 (first page, counts and facets < 300 ms at 50,000) | `tests/discover.rs::fifty_thousand_channels_answer_quickly` |
+| SC-002 (page + counts < 150 ms and facets < 300 ms at 50,000; with the 150 ms typing wait, cards within 300 ms) | `tests/discover.rs::fifty_thousand_channels_answer_quickly` |
 | SC-004 (exact results, counts, order) | `tests/discover.rs` table-driven cases: search, each filter, combinations, Unknown, facets, every sort |
 | SC-006 (once per stream; turned-off sources hidden) | `discover.rs::shared_stream_listed_once`, `turned_off_source_hidden`, primary-recompute tests |
 | SC-007 (default health) | `discover.rs::default_health_hides_not_working_and_not_checked` |
@@ -31,6 +31,9 @@ Automated tests use local fixtures and local `wiremock` servers only; none conta
 | FR-021 update notice, FR-013 session restore, FR-024 keyboard | Vitest: `DiscoverPage.test.tsx`, `ChannelGrid.test.tsx` |
 | FR-016 focus return, FR-017 missing channel | Vitest: `ChannelDetailPanel.test.tsx` |
 | Browse pages (FR-018, FR-019) | Vitest: `BrowsePage.test.tsx` |
+
+SC-001 (usability timing) and SC-003 (no freeze while scrolling 50,000 cards) are checked manually
+only (S11, S12): jsdom has no layout or frame timing, so an automated test could not measure them.
 
 ## Manual test material
 
@@ -62,6 +65,6 @@ Run with `npm run tauri dev` on Windows. Record results in `validation.md`.
 | S8 | Update notice | Leave Discover open; Check all anyway | Chips change in place during the scan; at the end "Channel health changed — Update results" appears; grid does not reshuffle until chosen | FR-021 |
 | S9 | Browse pages | Countries → Spain; Languages; Genres | Counts of working channels; choosing opens Discover with only that filter | FR-018, FR-019 |
 | S10 | Logos | With the setting off, browse (check the log: no `logo` lines); turn it on and browse a catalog with logos; turn it off | Off: placeholders, no requests. On: logos appear for visible cards; log shows `logo fetched host=…` only. Off again: placeholders at once; cache folder emptied | FR-020–FR-020d, SC-008 |
-| S11 | Large library | Turn on scan_load_10k (plus samples); search, filter, scroll from top to bottom quickly | First cards within 1 s; results within 300 ms of typing stopping; no freeze while scrolling | SC-002, SC-003 |
+| S11 | Large library | Turn on scan_load_10k (plus samples); search, filter, scroll from top to bottom quickly | First cards within 1 s; cards within 300 ms of typing stopping, filter counts shortly after; no freeze while scrolling | SC-002, SC-003 |
 | S12 | Usability timing | Ask someone to find "Telefé" (Working) in the 10k library | Found in under 30 s | SC-001 |
 | S13 | Keyboard and Narrator | Ctrl+F, type, Tab to grid, arrows/Home/End/Page keys, Enter, Escape; filters and chips; browse pages | Every control reachable, named and announced; counts announced once per result, not per key | FR-024, FR-025, SC-005 |

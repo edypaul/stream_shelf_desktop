@@ -122,7 +122,7 @@ The **Countries**, **Languages**, and **Genres** pages in the navigation list ea
 **Filters and sorting**
 
 - **FR-008**: Discover MUST offer filters for Country, Language, Genre, Health, and Source. Country, Language, Genre, and Source MUST allow several values; a channel matches a filter when it has any chosen value, and MUST match every active filter.
-- **FR-009**: Each filter MUST list only values present in the user's channels, plus "Unknown" when some channels lack that value, each with the number of matching channels given the search and the other active filters.
+- **FR-009**: Each filter MUST list only values present in the user's channels, plus "Unknown" when some channels lack that value, each with the number of matching channels given the search and the other active filters. A chosen value stays listed, with its count (possibly 0), until it is removed.
 - **FR-010**: The Health filter MUST offer All, Working & unstable (default), Not working, and Not checked yet, with the same meaning as the per-source list (Phase 3 FR-022).
 - **FR-011**: Active filters MUST be shown as removable chips, and **Clear all** MUST reset the search and all filters to their defaults.
 - **FR-012**: Discover MUST sort by Name (default, A–Z, ignoring case and accents), Country (then name), Recently added (newest first), or Reliability (Working, Unstable, Not checked yet, Not working; then share of successful recent checks; then name).
@@ -168,7 +168,7 @@ The **Countries**, **Languages**, and **Genres** pages in the navigation list ea
 ### Measurable Outcomes
 
 - **SC-001**: In a usability check, a user finds a named, Working channel in a 10,000-channel library using search, filters, or both, in under 30 seconds.
-- **SC-002**: With 50,000 channels stored, Discover shows its first cards within 1 second of opening, and results update within 300 milliseconds after the user stops typing or changes a filter.
+- **SC-002**: With 50,000 channels stored, Discover shows its first cards within 1 second of opening, and the cards update within 300 milliseconds after the user stops typing or changes a filter; the counts beside filter values follow within a further 300 milliseconds.
 - **SC-003**: Scrolling a 50,000-channel result grid from top to bottom never freezes the window for more than 100 milliseconds at a time.
 - **SC-004**: For a fixture catalog with known metadata, 100% of search and filter combinations in the test set return exactly the expected channels and counts, and every sort returns the expected order.
 - **SC-005**: Every control in Discover, the detail view, and the browse pages can be reached and used with the keyboard alone and is announced with a meaningful name by a screen reader.
