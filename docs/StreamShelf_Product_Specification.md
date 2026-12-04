@@ -624,6 +624,8 @@ Do not make unsupported promises about scan completion time; it depends on sourc
 
 **Acceptance:** Users can find a validated channel using search and filters.
 
+*(Phase 4 decisions, specs/004-discovery-experience: Countries, Languages and Genres become index pages into Discover; Home stays a placeholder until Phases 5–6. Channel logos are opt-in ("Show channel logos", off by default) with safe downloads and a 100 MB cache, bringing a limited form of Phase 7 "Logo caching" forward.)*
+
 ### Phase 5 — Playback
 - Embedded player for supported formats.
 - Playback error reporting.
