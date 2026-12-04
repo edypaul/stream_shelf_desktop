@@ -1,22 +1,3 @@
-<!--
-Sync Impact Report
-- Version change: (template, unversioned) → 1.0.0
-- Modified principles: n/a (initial ratification; all placeholders replaced)
-- Added principles:
-  I. Lawful Sources & Content Boundaries
-  II. Untrusted Input & Least Privilege
-  III. Honest Health: Validate Before "Playable"
-  IV. Tests Alongside Every Unit (NON-NEGOTIABLE)
-  V. Layered Architecture & Typed Contracts
-  VI. Local-First Data & Migrations
-  VII. Responsive, Incremental Delivery
-- Added sections: Technology & Platform Constraints; Development Workflow & Quality Gates; Governance
-- Removed sections: none
-- Templates reviewed: plan-template.md (Constitution Check gate reads this file at runtime — no edit
-  needed), spec-template.md, tasks-template.md (test-first task ordering compatible) — ✅ no changes
-- Deferred TODOs: none
-- Source: docs/StreamShelf_Product_Specification.md §§3, 6.4, 8, 10, 11, 12, 16
--->
 # StreamShelf Constitution
 
 ## Core Principles
@@ -24,10 +5,13 @@ Sync Impact Report
 ### I. Lawful Sources & Content Boundaries
 
 - The app MUST NOT bypass DRM, authentication, subscriptions, paywalls, or geographic restrictions.
-- Discovery MUST use only explicitly configured catalog providers and user-imported files. A
-  general-purpose crawler that follows arbitrary links MUST NOT be built.
-- New providers MUST be added as reviewed adapters with a stable ID, attribution, and a terms or
-  license URL recorded in the source definition.
+- Discovery MUST use only explicitly configured catalog providers and sources the user adds
+  themselves (playlist files and catalog web addresses the user enters). A general-purpose crawler
+  that follows arbitrary links MUST NOT be built; a catalog is read only from the address given.
+- Providers that ship with the app (bundled or enabled by default) MUST be added as reviewed
+  adapters with a stable ID, attribution, and a terms or license URL recorded in the source
+  definition. Sources the user adds are the user's responsibility and MUST be labelled as
+  user-provided.
 - The app stores and opens stream URLs; it MUST NOT redistribute or re-host stream content.
 - Every channel record MUST keep its source attribution (`source_id`, `source_url`).
 
@@ -43,8 +27,10 @@ Rationale: the product is viable only if it stays within the usage terms of the 
 - Every request MUST have a timeout and a response-size limit.
 - Tauri capabilities MUST be the minimum required. Broad filesystem or shell access MUST NOT be
   enabled. File import/export MUST go through native dialogs.
-- Scripts or binaries from catalogs or imported files MUST NEVER be executed. Imported URLs MUST
-  NOT be fetched or played automatically.
+- Scripts or binaries from catalogs or imported files MUST NEVER be executed. URLs in imported
+  playlists MUST NOT be fetched or played automatically. Channels of a source the user added MAY
+  be checked automatically, but only while automatic scanning is switched on and after the user
+  has been told that checks contact each stream's server.
 - Logs MUST NOT contain secrets, tokens, or full URLs that may carry them; redact query strings
   and credentials.
 
@@ -160,4 +146,4 @@ Rationale: a responsive app and a reviewable, phase-by-phase history beat a big-
 - Runtime development guidance for agents lives in `CLAUDE.md` (when created) and MUST NOT
   contradict this constitution.
 
-**Version**: 1.0.0 | **Ratified**: 2026-12-03 | **Last Amended**: 2026-12-03
+**Version**: 1.1.0 | **Ratified**: 2026-12-03 | **Last Amended**: 2026-12-04
