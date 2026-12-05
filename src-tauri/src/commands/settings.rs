@@ -15,10 +15,10 @@ pub fn update_settings(
     state: tauri::State<'_, AppState>,
     patch: SettingsPatch,
 ) -> Result<Settings, AppError> {
-    state.with_db(|conn| repo::update(conn, &patch))
+    state.update_settings(&patch)
 }
 
 #[tauri::command]
 pub fn reset_settings(state: tauri::State<'_, AppState>) -> Result<Settings, AppError> {
-    state.with_db(repo::reset)
+    state.reset_settings()
 }

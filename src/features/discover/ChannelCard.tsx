@@ -42,7 +42,7 @@ export function ChannelCard({ card, index, missing, tabbable, onOpen, onFocus }:
         missing ? "opacity-60" : ""
       }`}
     >
-      <ChannelLogo name={card.name} />
+      <ChannelLogo name={card.name} channelId={card.id} hasLogo={card.hasLogo} />
       <span
         dir="auto"
         title={card.name}

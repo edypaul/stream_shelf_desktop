@@ -1,7 +1,7 @@
 //! Process-wide application state. Contains no Tauri types so it can be tested directly.
 
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -9,7 +9,9 @@ use rusqlite::Connection;
 
 use crate::db::{self, DB_FILE_NAME};
 use crate::errors::AppError;
+use crate::logos::{self, LogoService};
 use crate::models::app_status::{AppStatus, DataStoreErrorCode, DataStoreState};
+use crate::models::settings::{Settings, SettingsPatch};
 use crate::net::Net;
 use crate::scan::{ScanManager, ScanTuning};
 
@@ -85,6 +87,7 @@ pub struct AppState {
     imports: ImportLock,
     net: Option<Arc<Net>>,
     scans: ScanManager,
+    logos: Arc<LogoService>,
 }
 
 fn build_net() -> Option<Arc<Net>> {
@@ -134,7 +137,13 @@ impl AppState {
                 let db = Db::new(Some(opened.conn));
                 let imports = ImportLock::default();
                 let scans = ScanManager::new(db.clone(), net.clone(), imports.clone(), tuning);
+                let logos = Arc::new(LogoService::new(
+                    db.clone(),
+                    net.clone(),
+                    data_dir.join(logos::CACHE_FOLDER),
+                ));
                 Self {
+                    logos,
                     db,
                     imports,
                     net,
@@ -161,6 +170,11 @@ impl AppState {
         let imports = ImportLock::default();
         Self {
             scans: ScanManager::new(db.clone(), None, imports.clone(), ScanTuning::default()),
+            logos: Arc::new(LogoService::new(
+                db.clone(),
+                None,
+                PathBuf::from(&data_dir).join(logos::CACHE_FOLDER),
+            )),
             db,
             imports,
             net: None,
@@ -174,10 +188,40 @@ impl AppState {
         }
     }
 
+    /// Keep downloaded logos in `dir` (the app cache directory) instead of the data folder.
+    pub fn with_logo_dir(mut self, dir: PathBuf) -> Self {
+        self.logos = Arc::new(LogoService::new(self.db.clone(), self.net.clone(), dir));
+        self
+    }
+
+    pub fn logos(&self) -> &Arc<LogoService> {
+        &self.logos
+    }
+
+    /// Save a settings change. Turning Show channel logos off cancels logo downloads and
+    /// deletes the logo cache before returning (FR-020c).
+    pub fn update_settings(&self, patch: &SettingsPatch) -> Result<Settings, AppError> {
+        let settings = self.with_db(|conn| db::settings::update(conn, patch))?;
+        if patch.show_channel_logos == Some(false) {
+            self.logos.clear()?;
+        }
+        Ok(settings)
+    }
+
+    /// Restore defaults, which turns logos off and deletes the cache (contracts/ui.md).
+    pub fn reset_settings(&self) -> Result<Settings, AppError> {
+        let settings = self.with_db(db::settings::reset)?;
+        if !settings.show_channel_logos {
+            self.logos.clear()?;
+        }
+        Ok(settings)
+    }
+
     /// Close the data store on app exit so the WAL is checkpointed into the main file.
     /// Later database access fails with `data_store_unavailable`.
     pub fn close(&self) {
         self.scans.cancel_quietly();
+        self.logos.cancel_downloads();
         self.db.close();
     }
 

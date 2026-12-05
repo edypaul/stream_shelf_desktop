@@ -25,7 +25,7 @@ function backend(status: ScanStatus = makeScanStatus()) {
 }
 
 async function section() {
-  return screen.findByRole("region", { name: "Scanning & playback" });
+  return screen.findByRole("region", { name: "Scanning, playback & privacy" });
 }
 
 describe("Scan controls in Settings", () => {

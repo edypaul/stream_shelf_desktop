@@ -1,4 +1,4 @@
-// Settings → Scanning & playback: Check now / Stop and the last scan summary
+// Settings → Scanning, playback & privacy: Check now / Stop and the last scan summary
 // (specs/003-stream-validation-scan/contracts/ui.md). Shares the indicator's store; the
 // indicator owns the scan announcements, so this has no live region of its own.
 import { useEffect } from "react";

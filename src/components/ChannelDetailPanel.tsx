@@ -158,7 +158,14 @@ export function ChannelDetailPanel({
           className="fixed inset-y-0 right-0 w-[26rem] max-w-[90vw] overflow-y-auto border-l border-border bg-surface p-6 shadow-2xl"
         >
           <div className="flex items-start gap-4">
-            {detail && !missing && <ChannelLogo name={detail.name} className="h-16 w-16 text-xl" />}
+            {detail && !missing && (
+              <ChannelLogo
+                name={detail.name}
+                channelId={detail.id}
+                hasLogo={detail.hasLogo}
+                className="h-16 w-16 text-xl"
+              />
+            )}
             <div className="min-w-0 flex-1">
               <Dialog.Title dir="auto" className="break-words text-lg font-semibold">
                 {missing ? "Channel not found" : (detail?.name ?? "Channel details")}

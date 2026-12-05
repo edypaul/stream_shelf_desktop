@@ -18,7 +18,11 @@ type SettingsState = {
   fieldStatus: Partial<Record<SettingKey, FieldStatus>>;
   /** Text for the polite live region ("Saved" or an error message). */
   announcement: string;
+  /** A load was started by `ensureLoaded`, so it is not started again. */
+  requested: boolean;
   load: () => Promise<void>;
+  /** Load the settings once, for pages that only read them (such as channel logos). */
+  ensureLoaded: () => void;
   update: (key: SettingKey, value: boolean | number) => Promise<void>;
   reset: () => Promise<void>;
 };
@@ -28,12 +32,13 @@ export const initialSettingsState = {
   loadError: null,
   fieldStatus: {},
   announcement: "",
+  requested: false,
 } as const;
 
 const messageOf = (error: unknown) =>
   isAppError(error) ? error.message : "Something went wrong. Please try again.";
 
-export const useSettingsStore = create<SettingsState>()((set) => ({
+export const useSettingsStore = create<SettingsState>()((set, get) => ({
   ...initialSettingsState,
 
   load: async () => {
@@ -42,6 +47,12 @@ export const useSettingsStore = create<SettingsState>()((set) => ({
     } catch (error: unknown) {
       set({ loadError: messageOf(error) });
     }
+  },
+
+  ensureLoaded: () => {
+    if (get().settings || get().requested) return;
+    set({ requested: true });
+    void get().load();
   },
 
   update: async (key, value) => {

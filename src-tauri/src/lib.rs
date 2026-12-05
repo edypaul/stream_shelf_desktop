@@ -49,10 +49,43 @@ pub fn run() {
         // Native file picker, used only from Rust commands; no dialog permission is
         // granted to the webview (research.md R2).
         .plugin(tauri_plugin_dialog::init())
+        // Opt-in channel logos (004 research.md R6): `http://logo.localhost/<channel_id>`.
+        // Answered by the Tauri-free `LogoService`; 404 at once while logos are off.
+        .register_asynchronous_uri_scheme_protocol("logo", |ctx, request, responder| {
+            let app = ctx.app_handle().clone();
+            tauri::async_runtime::spawn(async move {
+                let reply = match app.try_state::<AppState>() {
+                    Some(state) => {
+                        let logos = std::sync::Arc::clone(state.logos());
+                        logos
+                            .respond(request.method().as_str(), request.uri().path())
+                            .await
+                    }
+                    None => logos::LogoResponse::not_found(),
+                };
+                let mut response = tauri::http::Response::builder().status(reply.status);
+                for (name, value) in &reply.headers {
+                    response = response.header(*name, value);
+                }
+                match response.body(reply.body) {
+                    Ok(response) => responder.respond(response),
+                    Err(err) => log::error!("logo response not built: {err}"),
+                }
+            });
+        })
         .setup(|app| {
             let version = app.package_info().version.to_string();
             let state = match app.path().app_data_dir() {
-                Ok(dir) => AppState::initialize(&dir, version),
+                Ok(dir) => {
+                    let state = AppState::initialize(&dir, version);
+                    match app.path().app_cache_dir() {
+                        Ok(cache) => state.with_logo_dir(cache.join(logos::CACHE_FOLDER)),
+                        Err(err) => {
+                            log::warn!("cannot resolve app cache folder: {err}");
+                            state
+                        }
+                    }
+                }
                 Err(err) => {
                     log::error!("cannot resolve app data folder: {err}");
                     AppState::failed(

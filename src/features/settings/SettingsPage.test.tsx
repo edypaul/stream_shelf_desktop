@@ -166,6 +166,41 @@ describe("SettingsPage", () => {
     );
   });
 
+  it("offers Show channel logos, off by default, in the privacy section (004 T043)", async () => {
+    mockBackend();
+    renderRoute("/settings");
+    const toggle = await screen.findByRole("switch", { name: "Show channel logos" });
+    expect(toggle).not.toBeChecked();
+    expect(toggle).toHaveAccessibleDescription(
+      "Logos are downloaded from the servers listed in your catalogs. Those servers can see your IP address. Turning this off deletes downloaded logos.",
+    );
+    expect(
+      screen.getByRole("heading", { level: 2, name: "Scanning, playback & privacy" }),
+    ).toBeInTheDocument();
+  });
+
+  it("turns Show channel logos on, and Restore defaults turns it off (004 T043)", async () => {
+    const calls = mockBackend();
+    const { user } = renderRoute("/settings");
+    await user.click(await screen.findByRole("switch", { name: "Show channel logos" }));
+    await waitFor(() =>
+      expect(called(calls, "update_settings")[0]?.args).toEqual({
+        patch: { showChannelLogos: true },
+      }),
+    );
+    expect(screen.getByRole("switch", { name: "Show channel logos" })).toBeChecked();
+
+    await user.click(screen.getByRole("button", { name: "Restore defaults" }));
+    await user.click(
+      within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Restore" }),
+    );
+    await waitFor(() => expect(called(calls, "reset_settings")).toHaveLength(1));
+    await waitFor(() =>
+      expect(screen.getByRole("switch", { name: "Show channel logos" })).not.toBeChecked(),
+    );
+    expect(useSettingsStore.getState().settings?.showChannelLogos).toBe(false);
+  });
+
   it("shows an error if settings cannot be loaded", async () => {
     const spy = vi.fn(() => {
       throw { code: "data_store_unavailable", message: "Your local data could not be opened." };

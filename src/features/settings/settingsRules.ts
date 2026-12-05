@@ -68,6 +68,13 @@ export const SETTING_FIELDS: readonly SettingField[] = [
     description: "Remember recently played channels on this device.",
     future: true,
   },
+  {
+    key: "showChannelLogos",
+    kind: "bool",
+    label: "Show channel logos",
+    description:
+      "Logos are downloaded from the servers listed in your catalogs. Those servers can see your IP address. Turning this off deletes downloaded logos.",
+  },
 ];
 
 /** Returns an error message, or null if `raw` is a whole number within range. */

@@ -69,7 +69,7 @@ export function SettingsPage() {
       <section aria-labelledby="settings-scan" className="mt-8">
         <div className="flex items-center justify-between">
           <h2 id="settings-scan" className="text-xl font-semibold">
-            Scanning &amp; playback
+            Scanning, playback &amp; privacy
           </h2>
           {settings && <RestoreDefaults onConfirm={() => void reset()} />}
         </div>
