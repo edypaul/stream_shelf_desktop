@@ -211,17 +211,23 @@ Search should match:
 - Country.
 - Language.
 - Genre.
-- Optional aliases.
+- Optional aliases. *(Phase 4: not stored yet, so not searched.)*
+
+*(Phase 4: search ignores case and accents and treats input as plain text, up to 200 characters. Every typed word must appear somewhere in those fields, in any order, and may be part of a longer word: "24 france" finds "France 24", "news" finds "Euronews". There is no typo tolerance.)*
 
 Filters:
 - Country.
 - Language.
 - Genre.
-- Health status (healthy by default).
+- Health status (healthy by default). *(Phase 4: the default is **Working & unstable**; All, Not working and Not checked yet are the other choices, and Discover shows how many channels the health filter hides.)*
 - Source/provider.
-- Stream format, if known.
+- Stream format, if known. *(Phase 4: not offered; the quality label is shown on cards instead.)*
+
+*(Phase 4: several values may be chosen in Country, Language, Genre and Source; a channel matches a filter when it has any chosen value and must match every active filter. Each value shows its count given the search and the other filters, with "Unknown" for channels lacking it. A stream listed by several turned-on sources appears once.)*
 
 Support sorting by name, country, recently added, and reliability. Search should be fast against the local database and update as results arrive.
+
+*(Phase 4: Name A–Z ignoring accents is the default; Country puts Unknown last; Reliability orders Working, Unstable, Not checked yet, Not working, then by recent success. When a scan changes health while Discover is open, the results stay put and a notice offers **Update results**.)*
 
 ### 6.7 Playlists
 
@@ -334,6 +340,8 @@ Use a Netflix-inspired visual direction, not a direct copy of Netflix branding o
 - Play button.
 - Add to playlist action.
 - Source attribution.
+
+*(Phase 4: channel detail opens as a side panel over Discover (and over the per-source list), leaving the grid, search, filters and scroll position unchanged; Escape or Close returns focus to the card. It shows the logo or initials, the original name when different, health with recent checks and **Check again**, and every turned-on source listing the stream. Play and Add to playlist arrive with Phases 5 and 6.)*
 
 **Playlist detail**
 - Playlist name and description.

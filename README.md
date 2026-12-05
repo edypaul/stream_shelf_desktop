@@ -108,6 +108,47 @@ A working result is not a guarantee: streams change. Every channel shows when it
   Addresses on your own computer or local network are never contacted. No logos or other files
   are downloaded during checks.
 
+## Finding channels
+
+**Discover** shows every channel from your turned-on sources as a grid of cards. A stream listed by
+several sources appears once.
+
+- **Search** (Ctrl+F) looks in the channel name, the original name, the country, the languages and
+  the genres. Case and accents are ignored, and every word you type must appear somewhere, in any
+  order and possibly inside a longer word: "24 france" finds "France 24" and "news" finds
+  "Euronews". There is no typo tolerance.
+- **Filters**: Country, Language, Genre and Source accept several values (a channel matches when it
+  has any of them); different filters must all match. Each value shows how many channels it would
+  give, and "Unknown" covers channels without that information. **Health** shows Working & unstable
+  by default; the count of hidden channels is a button that shows them. Active filters appear as
+  chips; **Clear all** resets the search and filters but keeps the sort.
+- **Sort**: Name (A–Z, ignoring accents), Country (Unknown last), Recently added, or Reliability
+  (Working, Unstable, Not checked yet, Not working, then by recent success).
+- **Details**: choose a card to open a side panel with the channel's details, recent checks,
+  **Check again** and every source that lists it. Escape closes it and returns to the card.
+- **Browse pages**: Countries, Languages and Genres list each value with its number of working
+  channels; choosing one opens Discover with only that filter.
+- **During a check**, cards update their health in place but the list does not reshuffle. When the
+  check ends, "Channel health changed — Update results" offers to reload the results.
+- Your search, filters, sort and scroll position are kept until the app closes.
+- Keyboard: arrow keys, Home, End, Page Up and Page Down move between cards; Enter or Space opens
+  one.
+
+## Channel logos
+
+Logos are **off by default**. Turn on **Settings → Show channel logos** to see them; until then
+cards show the channel's initials and StreamShelf requests no logo at all.
+
+- Logos are downloaded from the servers listed in your catalogs, which can then see your IP
+  address. Only logos for cards on screen are requested.
+- The same safety rules as stream checks apply: no addresses on your computer or local network, at
+  most 2 requests at a time per server, and the logo's address is never logged (only its host).
+- A logo must be a PNG, JPEG, GIF, WebP or ICO image of at most 1 MB and 4,096 pixels per side.
+  Anything else, including SVG, is refused and the initials are shown; a failed logo is not asked
+  for again for 24 hours.
+- Logos are kept for 7 days in a cache of at most 100 MB in the app's local cache folder.
+- Turning the setting off (or **Restore defaults**) stops downloads and deletes the cache at once.
+
 ## Spec Kit scripts
 
 The Spec Kit commands run PowerShell scripts in `.specify/scripts/powershell/`. If Windows blocks
