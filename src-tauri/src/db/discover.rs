@@ -12,8 +12,8 @@ use crate::discovery::normalize::{country, language};
 use crate::errors::AppError;
 use crate::models::channel::{Genre, HealthStatus};
 use crate::models::discover::{
-    ChannelCard, DiscoverFacets, DiscoverPage, DiscoverQuery, DiscoverSort, FacetValue,
-    HealthCounts, MAX_TEXT_CHARS,
+    BrowseEntry, BrowseKind, ChannelCard, DiscoverFacets, DiscoverPage, DiscoverQuery,
+    DiscoverSort, FacetValue, HealthCounts, MAX_TEXT_CHARS,
 };
 use crate::models::health::{FailureKind, HealthFilter, HealthReason};
 
@@ -425,6 +425,60 @@ pub fn facets(conn: &Connection, query: &DiscoverQuery) -> Result<DiscoverFacets
         sources,
         health,
     })
+}
+
+/// Every country, language or genre among primary channels with its number of Working and
+/// Unstable primaries (0 entries included), sorted by label with Unknown last
+/// (contracts/commands.md `list_browse_entries`).
+pub fn browse(conn: &Connection, kind: BrowseKind) -> Result<Vec<BrowseEntry>, AppError> {
+    let playable = format!(
+        "coalesce(sum(CASE WHEN {} THEN 1 ELSE 0 END), 0)",
+        HealthFilter::Playable.sql().unwrap_or("1")
+    );
+    let sql = match kind {
+        BrowseKind::Country => format!(
+            "SELECT coalesce(c.country_code, '{UNKNOWN}'),
+                    coalesce(max(c.country_name), c.country_code, 'Unknown'), {playable}
+             FROM channels c WHERE c.is_primary = 1 GROUP BY c.country_code"
+        ),
+        BrowseKind::Language => format!(
+            "SELECT l.language, l.language, {playable}
+             FROM channels c JOIN channel_languages l ON l.channel_id = c.id
+             WHERE c.is_primary = 1 GROUP BY l.language
+             UNION ALL
+             SELECT '{UNKNOWN}', 'Unknown', {playable}
+             FROM channels c WHERE c.is_primary = 1 AND {NO_LANGUAGE}
+             HAVING count(*) > 0"
+        ),
+        BrowseKind::Genre => format!(
+            "SELECT g.genre, g.genre, {playable}
+             FROM channels c JOIN channel_genres g ON g.channel_id = c.id
+             WHERE c.is_primary = 1 GROUP BY g.genre"
+        ),
+    };
+    let mut entries = conn
+        .prepare_cached(&sql)?
+        .query_map([], |r| {
+            Ok(BrowseEntry {
+                value: r.get(0)?,
+                label: r.get(1)?,
+                count: count_u32(r.get(2)?),
+            })
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    for entry in &mut entries {
+        match kind {
+            BrowseKind::Country => {}
+            BrowseKind::Language => entry.label = language_label(&entry.value),
+            BrowseKind::Genre => {
+                if let Some(genre) = Genre::parse(&entry.value) {
+                    entry.label = genre.label().to_owned();
+                }
+            }
+        }
+    }
+    entries.sort_by_cached_key(|e| (e.value == UNKNOWN, fold(&e.label), e.value.clone()));
+    Ok(entries)
 }
 
 #[cfg(test)]

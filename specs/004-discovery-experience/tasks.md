@@ -144,13 +144,13 @@
 
 ### Tests for User Story 4
 
-- [ ] T036 [P] [US4] Extend `src-tauri/tests/discover.rs` with `list_browse_entries` cases: every value among primaries, counts of Working and Unstable only, entries with 0 still listed, sorted by label with Unknown last for countries and languages.
-- [ ] T037 [P] [US4] Write Vitest tests in `src/features/browse/BrowsePage.test.tsx`: each page's heading and entries ("1 working channel", "No working channels"); choosing an entry sets only that filter (search empty, health default, sort kept) and navigates to `/discover`; empty state links to Settings.
+- [X] T036 [P] [US4] Extend `src-tauri/tests/discover.rs` with `list_browse_entries` cases: every value among primaries, counts of Working and Unstable only, entries with 0 still listed, sorted by label with Unknown last for countries and languages.
+- [X] T037 [P] [US4] Write Vitest tests in `src/features/browse/BrowsePage.test.tsx`: each page's heading and entries ("1 working channel", "No working channels"); choosing an entry sets only that filter (search empty, health default, sort kept) and navigates to `/discover`; empty state links to Settings.
 
 ### Implementation for User Story 4
 
-- [ ] T038 [US4] Implement `browse()` in `src-tauri/src/db/discover.rs` and the `list_browse_entries` command. Make T036 pass.
-- [ ] T039 [US4] Create `src/features/browse/BrowsePage.tsx`, add `listBrowseEntries` and a `showOnly(kind, value)` action to the store, and render it from `src/features/countries/CountriesPage.tsx`, `src/features/languages/LanguagesPage.tsx` and `src/features/genres/GenresPage.tsx`. Make T037 pass. (Depends on US2's filter model, T030.)
+- [X] T038 [US4] Implement `browse()` in `src-tauri/src/db/discover.rs` and the `list_browse_entries` command. Make T036 pass.
+- [X] T039 [US4] Create `src/features/browse/BrowsePage.tsx`, add `listBrowseEntries` and a `showOnly(kind, value)` action to the store, and render it from `src/features/countries/CountriesPage.tsx`, `src/features/languages/LanguagesPage.tsx` and `src/features/genres/GenresPage.tsx`. Make T037 pass. (Depends on US2's filter model, T030.)
 
 **Checkpoint**: All four stories work independently and together.
 

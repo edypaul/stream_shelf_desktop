@@ -956,3 +956,114 @@ fn fifty_thousand_channels_facets_answer_quickly() {
         );
     }
 }
+
+// ---------- 004 T036: browse entries ----------
+
+use streamshelf_lib::models::discover::{BrowseEntry, BrowseKind};
+
+fn browse(env: &common::Env, kind: BrowseKind) -> Vec<(String, String, u32)> {
+    env.sql(|c| discover::browse(c, kind).unwrap())
+        .into_iter()
+        .map(
+            |BrowseEntry {
+                 value,
+                 label,
+                 count,
+             }| (value, label, count),
+        )
+        .collect()
+}
+
+fn entry_row(value: &str, label: &str, count: u32) -> (String, String, u32) {
+    (value.to_owned(), label.to_owned(), count)
+}
+
+#[test]
+fn browse_countries_count_working_channels_with_unknown_last() {
+    let env = library();
+    assert_eq!(
+        browse(&env, BrowseKind::Country),
+        [
+            entry_row("AR", "Argentina", 1),
+            entry_row("FR", "France", 1), // France 24 is Not working
+            entry_row("RU", &country_name(&env, "RU"), 1),
+            entry_row("ES", "Spain", 1),        // Unstable counts
+            entry_row("unknown", "Unknown", 1), // Ñandú Kids; Zulu and Shared not checked
+        ]
+    );
+}
+
+fn country_name(env: &common::Env, code: &str) -> String {
+    env.sql(|c| {
+        c.query_row(
+            "SELECT country_name FROM channels WHERE country_code = ?1 LIMIT 1",
+            [code],
+            |r| r.get(0),
+        )
+        .unwrap()
+    })
+}
+
+#[test]
+fn browse_languages_and_genres_list_zero_entries_too() {
+    let env = library();
+    assert_eq!(
+        browse(&env, BrowseKind::Language),
+        [
+            entry_row("en", "English", 1),
+            entry_row("fr", "French", 1),
+            entry_row("ru", "Russian", 1),
+            entry_row("es", "Spanish", 2),
+            entry_row("unknown", "Unknown", 1),
+        ]
+    );
+    assert_eq!(
+        browse(&env, BrowseKind::Genre),
+        [
+            entry_row("entertainment", "Entertainment", 1),
+            entry_row("kids", "Kids", 1),
+            entry_row("music", "Music", 0), // Zulu Music is not checked yet
+            entry_row("news", "News", 2),
+            entry_row("other", "Other", 1), // TVE (Unstable); Shared not checked
+        ]
+    );
+}
+
+#[test]
+fn browse_ignores_copies_and_turned_off_sources() {
+    use streamshelf_lib::db::sources;
+    let env = env();
+    let a = env.add_library(
+        "a.m3u",
+        &[entry("Shared", "https://s.invalid/x")
+            .country("ES")
+            .lang("Spanish")],
+    );
+    let b = env.add_library(
+        "b.m3u",
+        &[
+            entry("Shared Copy", "https://s.invalid/x").country("MX"),
+            entry("Only B", "https://b.invalid/x").country("MX"),
+        ],
+    );
+    env.mark("Shared", Check::Ok);
+    let codes = |env: &common::Env| -> Vec<String> {
+        browse(env, BrowseKind::Country)
+            .into_iter()
+            .map(|e| e.0)
+            .collect()
+    };
+    assert_eq!(
+        codes(&env),
+        ["MX", "ES"],
+        "the copy in b is not counted under MX"
+    );
+    let mx = &browse(&env, BrowseKind::Country)[0];
+    assert_eq!(mx.2, 0);
+    env.sql(|c| sources::set_enabled(c, &b.id, false).unwrap());
+    assert_eq!(codes(&env), ["ES"]);
+    env.sql(|c| sources::set_enabled(c, &a.id, false).unwrap());
+    assert_eq!(browse(&env, BrowseKind::Country), Vec::new());
+    assert_eq!(browse(&env, BrowseKind::Language), Vec::new());
+    assert_eq!(browse(&env, BrowseKind::Genre), Vec::new());
+}

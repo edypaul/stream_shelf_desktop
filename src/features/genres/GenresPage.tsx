@@ -1,13 +1,7 @@
 import { Clapperboard } from "lucide-react";
-import { PlaceholderPage } from "../../components/EmptyState";
+import { BrowsePage } from "../browse/BrowsePage";
 
+/** `#/genres` (specs/004-discovery-experience contracts/ui.md "Browse pages"). */
 export function GenresPage() {
-  return (
-    <PlaceholderPage
-      heading="Genres"
-      icon={Clapperboard}
-      title="No genres yet"
-      message="News, sports, movies, music, and more will appear here once channel sources are available."
-    />
-  );
+  return <BrowsePage kind="genre" heading="Genres" icon={Clapperboard} />;
 }

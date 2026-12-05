@@ -6,6 +6,7 @@ import {
   discoverChannels,
   discoverFacets,
   errorMessage,
+  type BrowseKind,
   type ChannelCard,
   type DiscoverFacets,
   type DiscoverQuery,
@@ -59,6 +60,8 @@ type DiscoverState = {
   setText: (text: string) => void;
   /** Change any part of the query and reload at once. */
   setQuery: (patch: Partial<DiscoverQuery>) => void;
+  /** Only this filter value: search empty, health default, sort kept (FR-019). */
+  showOnly: (kind: BrowseKind, value: string) => void;
   /** Reload from offset 0 with the current query. */
   reload: () => Promise<void>;
   /** Load page `page`, if it is not loaded or loading. */
@@ -175,6 +178,16 @@ export const useDiscoverStore = create<DiscoverState>()((set, get) => {
     setQuery: (patch) => {
       clearTimeout(typingTimer);
       set((s) => ({ query: { ...s.query, ...patch } }));
+      void get().reload();
+    },
+
+    showOnly: (kind, value) => {
+      const query: DiscoverQuery = { ...DEFAULT_QUERY, sort: get().query.sort };
+      if (kind === "country") query.countries = [value];
+      else if (kind === "language") query.languages = [value];
+      else query.genres = [value as DiscoverQuery["genres"][number]];
+      clearTimeout(typingTimer);
+      set({ query });
       void get().reload();
     },
 

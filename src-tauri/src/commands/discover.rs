@@ -2,7 +2,9 @@
 
 use crate::db::discover;
 use crate::errors::AppError;
-use crate::models::discover::{DiscoverFacets, DiscoverPage, DiscoverQuery};
+use crate::models::discover::{
+    BrowseEntry, BrowseKind, DiscoverFacets, DiscoverPage, DiscoverQuery,
+};
 use crate::state::AppState;
 
 /// One page of primary channels matching the search, filters and health choice.
@@ -25,4 +27,13 @@ pub fn discover_facets(
 ) -> Result<DiscoverFacets, AppError> {
     query.validate()?;
     state.with_db(|conn| discover::facets(conn, &query))
+}
+
+/// Entries of a browse page (Countries, Languages or Genres) with working counts.
+#[tauri::command]
+pub fn list_browse_entries(
+    state: tauri::State<'_, AppState>,
+    kind: BrowseKind,
+) -> Result<Vec<BrowseEntry>, AppError> {
+    state.with_db(|conn| discover::browse(conn, kind))
 }

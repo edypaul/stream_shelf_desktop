@@ -15,6 +15,8 @@ import type { Settings } from "./bindings/Settings";
 import type { SettingsPatch } from "./bindings/SettingsPatch";
 import type { ChannelDetail } from "./bindings/ChannelDetail";
 import type { ChannelPage } from "./bindings/ChannelPage";
+import type { BrowseEntry } from "./bindings/BrowseEntry";
+import type { BrowseKind } from "./bindings/BrowseKind";
 import type { DiscoverFacets } from "./bindings/DiscoverFacets";
 import type { DiscoverPage } from "./bindings/DiscoverPage";
 import type { DiscoverQuery } from "./bindings/DiscoverQuery";
@@ -158,3 +160,7 @@ export const discoverChannels = (
 /** Counts for every filter value and health choice, given the rest of the query. */
 export const discoverFacets = (query: DiscoverQuery): Promise<DiscoverFacets> =>
   call<DiscoverFacets>("discover_facets", { query });
+
+/** Entries of a browse page with their number of Working and Unstable channels. */
+export const listBrowseEntries = (kind: BrowseKind): Promise<BrowseEntry[]> =>
+  call<BrowseEntry[]>("list_browse_entries", { kind });

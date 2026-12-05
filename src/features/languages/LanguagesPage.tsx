@@ -1,13 +1,7 @@
 import { Languages } from "lucide-react";
-import { PlaceholderPage } from "../../components/EmptyState";
+import { BrowsePage } from "../browse/BrowsePage";
 
+/** `#/languages` (specs/004-discovery-experience contracts/ui.md "Browse pages"). */
 export function LanguagesPage() {
-  return (
-    <PlaceholderPage
-      heading="Languages"
-      icon={Languages}
-      title="No languages yet"
-      message="Channels grouped by language will appear here once channel sources are available."
-    />
-  );
+  return <BrowsePage kind="language" heading="Languages" icon={Languages} />;
 }

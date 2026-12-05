@@ -82,6 +82,7 @@ pub fn run() {
             commands::channels::get_channel,
             commands::discover::discover_channels,
             commands::discover::discover_facets,
+            commands::discover::list_browse_entries,
             commands::scan::start_scan,
             commands::scan::cancel_scan,
             commands::scan::get_scan_status,
