@@ -1,6 +1,10 @@
 //! Per-host politeness (FR-016, research.md R6): at most 2 concurrent requests to one host,
-//! and request starts at least 0.5 s apart. Shared by scans, Check again and catalog
-//! downloads.
+//! and request starts at least 0.5 s apart. Shared by scans, Check again, catalog downloads
+//! and logos.
+//!
+//! Stream checks also take a *check slot* (at most 2 checks of one host at a time) before
+//! their clock starts, so time spent queuing behind other checks of a busy server is not
+//! mistaken for a slow stream or counted toward the check's time limit (004 validation M1).
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -27,6 +31,7 @@ pub struct HostGates {
     per_host: usize,
     spacing: Duration,
     gates: Mutex<HashMap<String, Arc<Gate>>>,
+    slots: Mutex<HashMap<String, Arc<Semaphore>>>,
 }
 
 impl Default for HostGates {
@@ -41,7 +46,25 @@ impl HostGates {
             per_host: per_host.max(1),
             spacing,
             gates: Mutex::new(HashMap::new()),
+            slots: Mutex::new(HashMap::new()),
         }
+    }
+
+    /// Wait until fewer than `per_host` stream checks of `host` are running. Held for a
+    /// whole check; requests inside it still go through [`Self::acquire`]. Cancel-safe.
+    pub async fn check_slot(&self, host: &str) -> HostPermit {
+        let slots = {
+            let mut all = self.slots.lock().unwrap_or_else(|e| e.into_inner());
+            Arc::clone(
+                all.entry(host.to_ascii_lowercase())
+                    .or_insert_with(|| Arc::new(Semaphore::new(self.per_host))),
+            )
+        };
+        let permit = slots
+            .acquire_owned()
+            .await
+            .expect("check slot semaphores are never closed");
+        HostPermit { _permit: permit }
     }
 
     fn gate(&self, host: &str) -> Arc<Gate> {
@@ -103,6 +126,25 @@ mod tests {
         let t2 = Instant::now();
         assert_eq!(t1 - t0, Duration::ZERO);
         assert!(t2 - t1 >= Duration::from_millis(500), "{:?}", t2 - t1);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn third_check_of_one_host_waits_for_a_slot() {
+        let gates = Arc::new(HostGates::default());
+        let a = gates.check_slot("a.test").await;
+        let _b = gates.check_slot("A.test").await;
+        let _other = gates.check_slot("b.test").await;
+        let g = Arc::clone(&gates);
+        let mut third = tokio::spawn(async move { g.check_slot("a.test").await });
+        tokio::time::sleep(Duration::from_secs(5)).await;
+        assert!(!third.is_finished(), "two checks of a.test are running");
+        drop(a);
+        let _c = (&mut third).await.unwrap();
+        // Slots do not use request permits or spacing.
+        let t0 = Instant::now();
+        let _r1 = gates.acquire("a.test").await;
+        let _r2 = gates.acquire("a.test").await;
+        assert!(Instant::now() - t0 <= Duration::from_millis(500));
     }
 
     #[tokio::test(start_paused = true)]

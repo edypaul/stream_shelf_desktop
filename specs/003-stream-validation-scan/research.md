@@ -158,6 +158,11 @@ alternatives considered.
     request (including variant and segment requests), a check takes the host permit and waits
     until `next_allowed`, which is then set to now + 0.5 s (FR-016). Gates are shared with
     Check again.
+  - **Check slots** (amended in 004 validation, M1): before its clock starts, a check also waits
+    for one of 2 check slots on its server (`HostGates::check_slot`). Without them, checks of a
+    busy server queued for the host gate inside their own time, so healthy channels sharing a
+    server were marked Unstable (slow), or Not working (timed out) when hundreds share one.
+    The slow rule and the 2 × Network timeout limit now count only the check's own time.
   - **Duplicates**: due channels are grouped by `stream_key`. One check runs per group, and its
     result is written to every channel in the group (FR-021).
   - **Writer**: results go through an `mpsc` channel to one writer task. It batches up to 100

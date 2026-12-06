@@ -11,6 +11,12 @@ export const CARD_WIDTH = 176;
 export const GAP = 16;
 /** Card height plus the gap under it. */
 export const ROW_HEIGHT = 264;
+/**
+ * Space kept inside the scroll area on every side, so the focus outline (2 px, 2 px away) and the
+ * 2 px hover lift of edge cards are not clipped. Offset by a negative margin, so cards stay
+ * aligned with the search box.
+ */
+export const INSET = 6;
 
 /** Cards per row for a container width. */
 export const columnsFor = (width: number) =>
@@ -60,8 +66,9 @@ export function ChannelGrid(props: ChannelGridProps) {
   useLayoutEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
-    setWidth(el.clientWidth);
-    const observer = new ResizeObserver(() => setWidth(el.clientWidth));
+    const measure = () => setWidth(el.clientWidth - 2 * INSET);
+    measure();
+    const observer = new ResizeObserver(measure);
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
@@ -82,6 +89,8 @@ export function ChannelGrid(props: ChannelGridProps) {
     count: rows,
     getScrollElement: () => scrollRef.current,
     estimateSize: () => ROW_HEIGHT,
+    paddingStart: INSET,
+    paddingEnd: INSET,
     overscan: 2,
     initialOffset: props.initialScrollTop,
   });
@@ -168,6 +177,7 @@ export function ChannelGrid(props: ChannelGridProps) {
       onScroll={(e) => {
         scrollTop.current = e.currentTarget.scrollTop;
       }}
+      style={{ margin: `-${INSET}px -${INSET}px 0` }}
       className={`min-h-64 flex-1 overflow-y-auto motion-safe:transition-opacity ${
         props.dimmed ? "opacity-50" : ""
       }`}
@@ -190,8 +200,10 @@ export function ChannelGrid(props: ChannelGridProps) {
             key={item.key}
             role="row"
             aria-rowindex={item.index + 1}
-            className="absolute left-0 top-0 flex w-full"
+            className="absolute top-0 flex"
             style={{
+              left: INSET,
+              right: INSET,
               height: ROW_HEIGHT,
               gap: GAP,
               paddingBottom: GAP,

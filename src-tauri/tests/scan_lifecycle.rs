@@ -155,6 +155,48 @@ async fn host_never_gets_more_than_two_concurrent_or_closer_than_half_a_second()
     }
 }
 
+/// 004 validation M1: channels queued behind other checks of the same busy server are not
+/// marked Unstable (slow) or timed out because of the wait.
+#[tokio::test(flavor = "multi_thread")]
+async fn waiting_for_a_busy_server_is_not_slowness() {
+    let server = MockServer::start().await;
+    // Each answer takes 0.4 s; at most 2 checks of the server run at once, so the last of 12
+    // would start about 2 s after the first.
+    serve_stamped(&server, ts(), Duration::from_millis(400)).await;
+    let env = env();
+    env.set("network_timeout_secs", "2"); // slow above 1 s, time limit 4 s
+    env.set("max_concurrent_checks", "12");
+    let entries: Vec<(String, String)> = (0..12)
+        .map(|i| {
+            (
+                format!("Q{i:02}"),
+                at(&server, "a.test", &format!("/q{i}.ts")),
+            )
+        })
+        .collect();
+    let refs: Vec<(&str, &str)> = entries
+        .iter()
+        .map(|(n, u)| (n.as_str(), u.as_str()))
+        .collect();
+    env.add_playlist("busy.m3u", &refs);
+
+    let status = scan(&env, true).await;
+    let summary = status.last_scan.expect("a summary");
+    assert_eq!(summary.checked, 12);
+    assert_eq!(
+        (summary.healthy, summary.degraded, summary.unavailable),
+        (12, 0, 0),
+        "queuing for the server is not counted"
+    );
+    let slowest: i64 = env.sql(|c| {
+        c.query_row("SELECT max(duration_ms) FROM health_checks", [], |r| {
+            r.get(0)
+        })
+        .unwrap()
+    });
+    assert!(slowest < 1000, "each check's own time only: {slowest} ms");
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn concurrency_respects_setting() {
     let server = MockServer::start().await;

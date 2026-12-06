@@ -47,7 +47,8 @@ pub struct CheckOutcome {
     pub reason: Option<HealthReason>,
     pub failure_kind: Option<FailureKind>,
     pub duration_ms: u32,
-    /// Start of the check to the first byte of media data.
+    /// Start of the check (after waiting for a check slot on the server) to the first byte
+    /// of media data.
     pub time_to_media_ms: Option<u32>,
 }
 
@@ -231,7 +232,18 @@ impl Run<'_, '_> {
 
 /// Check one stream address through all five stages, retrying one temporary failure.
 /// Never takes longer than twice `ctx.timeout`; running out gives `timeout`.
+///
+/// The clock starts once the check has a slot on its server: waiting behind other checks of
+/// the same server is not the stream being slow (004 validation M1).
 pub async fn check_stream(raw: &str, ctx: &CheckContext<'_>) -> Result<CheckOutcome, Cancelled> {
+    let _slot = match stream_url::host_of(raw) {
+        Some(host) => Some(tokio::select! {
+            biased;
+            () = ctx.cancel.cancelled() => return Err(Cancelled),
+            slot = ctx.net.gates().check_slot(&host) => slot,
+        }),
+        None => None,
+    };
     let start = Instant::now();
     let run = Run {
         ctx,

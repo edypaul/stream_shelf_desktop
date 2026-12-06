@@ -126,7 +126,7 @@ A user knows the web address of a public M3U catalog they are allowed to use. In
 
 - **FR-006**: Each check MUST end in one of these results, stored with the check time:
   - **Working** (`healthy`): all stages passed within normal response times.
-  - **Unstable** (`degraded`): all stages passed, but the stream was slow (first media data took more than half the Network timeout) or it failed temporarily in one of its last 3 checks.
+  - **Unstable** (`degraded`): all stages passed, but the stream was slow (first media data took more than half the Network timeout, not counting time spent waiting for a turn on a busy server) or it failed temporarily in one of its last 3 checks.
   - **Not working** (`unavailable`): a stage failed.
 
   While being checked, a channel is **Checking**; before its first check it is **Not checked yet** (`unknown`).

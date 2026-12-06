@@ -97,7 +97,8 @@ A working result is not a guarantee: streams change. Every channel shows when it
   **Check freshness**, failing ones less and less often. **Check now** in the sidebar or in Settings
   starts one by hand; **Stop** ends it within a few seconds and keeps the results so far.
 - **Settings**: **Maximum concurrent checks** and **Network timeout** apply to the next check.
-  Each server gets at most 2 requests at a time, at least half a second apart.
+  Each server gets at most 2 requests at a time, at least half a second apart. Time a check
+  spends waiting for its turn on a busy server does not count as the stream being slow.
 - **Channel list**: shows Working & unstable channels by default; choose **All**, **Not working**
   or **Not checked yet** to see the rest. Open a channel to see why it failed, its recent checks
   and **Check again**.

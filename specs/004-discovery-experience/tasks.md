@@ -184,7 +184,7 @@
 - [X] T049 [P] Review contrast and accessible names of the new controls (search, filter popovers, chips, sort, cards, grid, update notice, browse links, logo setting) against `src/styles/index.css` tokens; confirm hover and focus effects respect reduced motion. Record the results in `specs/004-discovery-experience/validation.md` (FR-024, FR-025).
 - [X] T050 Confirm `docs/StreamShelf_Product_Specification.md` reflects every Phase 4 decision (§6.6 search semantics and the Working & unstable default; §7.2 detail side panel; §13 Phase 4 note) and update it where needed.
 - [X] T051 Run the full quality gate from quickstart.md (fmt, clippy `-D warnings`, cargo test, lint, typecheck, vitest, build, binding drift check, capabilities unchanged) and fix all findings. Record the results in `specs/004-discovery-experience/validation.md`.
-- [ ] T052 Run quickstart.md manual scenarios S1–S13 on Windows and record pass or fail with notes in `specs/004-discovery-experience/validation.md`.
+- [X] T052 Run quickstart.md manual scenarios S1–S13 on Windows and record pass or fail with notes in `specs/004-discovery-experience/validation.md`.
 
 ---
 
