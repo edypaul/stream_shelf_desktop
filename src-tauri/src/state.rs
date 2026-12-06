@@ -20,7 +20,7 @@ use crate::scan::{ScanManager, ScanTuning};
 
 mod playlists;
 
-use playlists::Removals;
+use playlists::{PendingImport, Removals};
 
 /// The shared connection. Cloned into the scan engine; every access is serialized.
 #[derive(Clone, Default)]
@@ -105,6 +105,8 @@ pub struct AppState {
     removals: Mutex<Removals>,
     /// One playlist export or import dialog at a time (specs/006 contracts/commands.md "Busy").
     file_dialogs: ImportLock,
+    /// The one import preview kept between preview and apply (specs/006 research.md R9).
+    pending_import: Mutex<Option<PendingImport>>,
 }
 
 fn build_net() -> Option<Arc<Net>> {
@@ -164,6 +166,7 @@ impl AppState {
                     playback: Arc::new(PlaybackService::new()),
                     removals: Mutex::default(),
                     file_dialogs: ImportLock::default(),
+                    pending_import: Mutex::default(),
                     db,
                     imports,
                     net,
@@ -198,6 +201,7 @@ impl AppState {
             playback: Arc::new(PlaybackService::new()),
             removals: Mutex::default(),
             file_dialogs: ImportLock::default(),
+            pending_import: Mutex::default(),
             db,
             imports,
             net: None,

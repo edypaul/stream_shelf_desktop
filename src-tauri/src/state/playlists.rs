@@ -14,10 +14,11 @@ use crate::errors::AppError;
 use crate::models::channel::HealthStatus;
 use crate::models::playback::{PlaybackStart, PlayerChannel};
 use crate::models::playlist::{
-    AddToPlaylistResult, ExportOutcome, MoveResult, PlaylistEntryPage, PlaylistMembership,
-    PlaylistSummary,
+    AddToPlaylistResult, ExportOutcome, ImportChoice, ImportPreview, ImportResult, MoveResult,
+    PlaylistEntryPage, PlaylistMembership, PlaylistSummary,
 };
 use crate::playback::StartRequest;
+use crate::portability::import::{self, CleanFile};
 use crate::portability::{export, m3u_export, write};
 
 /// How many removals Undo remembers, across all playlists.
@@ -338,6 +339,117 @@ impl AppState {
             entries: out.written,
             left_out: out.left_out,
         })
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Import (specs/006 research.md R9): parse once, preview, then apply what was previewed.
+
+/// How long a preview can be applied.
+pub const PREVIEW_TTL: Duration = Duration::from_secs(30 * 60);
+
+/// The cleaned file behind the current preview.
+#[derive(Debug)]
+pub struct PendingImport {
+    token: String,
+    at: Instant,
+    file: CleanFile,
+}
+
+fn expired() -> AppError {
+    AppError::invalid("This preview has expired. Choose the file again.")
+}
+
+impl AppState {
+    /// Read, check and clean `path`, keep it under a new token (replacing any earlier preview)
+    /// and return the preview. Refused files are logged by reason only.
+    pub fn preview_import_from(&self, path: &Path) -> Result<ImportPreview, AppError> {
+        let doc = import::read_file(path).map_err(|refusal| {
+            log::info!("playlist import refused reason={}", refusal.log_reason());
+            AppError::file_refused(refusal.message())
+        })?;
+        let file = import::clean(&doc);
+        let (playlists, limit_problem) = self.with_db(|conn| import::preview(conn, &file))?;
+        log::info!(
+            "playlist import previewed playlists={} channels={} skipped={}",
+            file.playlists.len(),
+            file.channel_count(),
+            file.skipped_total()
+        );
+        let token = uuid::Uuid::new_v4().simple().to_string();
+        let exported_at = file.exported_at.clone();
+        *self
+            .pending_import
+            .lock()
+            .unwrap_or_else(|e| e.into_inner()) = Some(PendingImport {
+            token: token.clone(),
+            at: Instant::now(),
+            file,
+        });
+        Ok(ImportPreview::Ready {
+            token,
+            file_name: path
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default(),
+            exported_at,
+            playlists,
+            limit_problem,
+        })
+    }
+
+    /// Apply the preview named by `token` in one transaction; the preview is dropped on
+    /// success and kept on failure.
+    pub fn apply_import(
+        &self,
+        token: &str,
+        choices: &[ImportChoice],
+    ) -> Result<ImportResult, AppError> {
+        let mut slot = self
+            .pending_import
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        if slot.as_ref().is_some_and(|p| p.at.elapsed() >= PREVIEW_TTL) {
+            *slot = None;
+        }
+        let Some(pending) = slot.as_ref().filter(|p| p.token == token) else {
+            return Err(expired());
+        };
+        let result =
+            self.with_db(|conn| db::playlists::apply_import(conn, &pending.file, choices))?;
+        *slot = None;
+        let added: u32 = result.created.iter().map(|p| p.entry_count).sum::<u32>()
+            + result.merged.iter().map(|m| m.added).sum::<u32>();
+        log::info!(
+            "playlist import applied created={} merged={} added={added}",
+            result.created.len(),
+            result.merged.len()
+        );
+        Ok(result)
+    }
+
+    /// Drop the preview named by `token`; other tokens are ignored.
+    pub fn cancel_import(&self, token: &str) {
+        let mut slot = self
+            .pending_import
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        if slot.as_ref().is_some_and(|p| p.token == token) {
+            *slot = None;
+        }
+    }
+
+    /// Tests: make the current preview `by` older.
+    #[doc(hidden)]
+    pub fn age_import_preview(&self, by: Duration) {
+        if let Some(p) = self
+            .pending_import
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_mut()
+        {
+            p.at = p.at.checked_sub(by).unwrap_or(p.at);
+        }
     }
 }
 

@@ -27,6 +27,9 @@ import type { PlaybackStart } from "./bindings/PlaybackStart";
 import type { RecentPage } from "./bindings/RecentPage";
 import type { AddToPlaylistResult } from "./bindings/AddToPlaylistResult";
 import type { ExportOutcome } from "./bindings/ExportOutcome";
+import type { ImportChoice } from "./bindings/ImportChoice";
+import type { ImportPreview } from "./bindings/ImportPreview";
+import type { ImportResult } from "./bindings/ImportResult";
 import type { MoveResult } from "./bindings/MoveResult";
 import type { PlaylistEntryPage } from "./bindings/PlaylistEntryPage";
 import type { PlaylistMembership } from "./bindings/PlaylistMembership";
@@ -218,6 +221,11 @@ export const setPlayerFullscreen = async (on: boolean): Promise<void> => {
 
 export type { AddToPlaylistResult } from "./bindings/AddToPlaylistResult";
 export type { ExportOutcome } from "./bindings/ExportOutcome";
+export type { ImportChoice } from "./bindings/ImportChoice";
+export type { ImportPreview } from "./bindings/ImportPreview";
+export type { ImportPreviewPlaylist } from "./bindings/ImportPreviewPlaylist";
+export type { ImportResult } from "./bindings/ImportResult";
+export type { ImportSkipReason } from "./bindings/ImportSkipReason";
 export type { MoveResult } from "./bindings/MoveResult";
 export type { PlaylistEntry } from "./bindings/PlaylistEntry";
 export type { PlaylistEntryPage } from "./bindings/PlaylistEntryPage";
@@ -312,3 +320,20 @@ export const exportPlaylists = (playlistIds: string[] | null): Promise<ExportOut
 /** Export one playlist as M3U through the save dialog opened in Rust. */
 export const exportPlaylistM3u = (playlistId: string): Promise<ExportOutcome> =>
   call<ExportOutcome>("export_playlist_m3u", { playlistId });
+
+/**
+ * Choose a playlist file in the open dialog (opened in Rust) and preview it. Nothing is
+ * written; refused files reject with their message (research.md R9).
+ */
+export const previewPlaylistImport = (): Promise<ImportPreview> =>
+  call<ImportPreview>("preview_playlist_import");
+
+/** Apply a preview in one transaction; missing choices mean merge when matched, else new. */
+export const applyPlaylistImport = (
+  token: string,
+  choices: ImportChoice[],
+): Promise<ImportResult> => call<ImportResult>("apply_playlist_import", { token, choices });
+
+/** Drop a preview. */
+export const cancelPlaylistImport = (token: string): Promise<null> =>
+  call<null>("cancel_playlist_import", { token });

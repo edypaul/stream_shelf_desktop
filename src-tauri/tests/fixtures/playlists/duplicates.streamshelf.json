@@ -1,0 +1,56 @@
+{
+  "format": "streamshelf-playlists",
+  "version": 1,
+  "exportedAt": "2026-12-06T12:00:00.000Z",
+  "app": "StreamShelf 0.1.0",
+  "playlists": [
+    {
+      "name": "Dupes",
+      "description": "",
+      "createdAt": "2026-12-01T08:00:00.000Z",
+      "updatedAt": "2026-12-06T07:30:00.000Z",
+      "channels": [
+        {
+          "name": "First",
+          "streamUrl": "http://alpha.test/live.m3u8",
+          "logoUrl": null,
+          "countryCode": null,
+          "languages": [],
+          "genres": [],
+          "sourceName": null,
+          "channelId": null
+        },
+        {
+          "name": "Second",
+          "streamUrl": "http://ALPHA.test/live.m3u8#frag",
+          "logoUrl": null,
+          "countryCode": null,
+          "languages": [],
+          "genres": [],
+          "sourceName": null,
+          "channelId": null
+        },
+        {
+          "name": "Other",
+          "streamUrl": "http://beta.test/live.m3u8",
+          "logoUrl": null,
+          "countryCode": null,
+          "languages": [],
+          "genres": [],
+          "sourceName": null,
+          "channelId": null
+        },
+        {
+          "name": "Third",
+          "streamUrl": "http://alpha.test/live.m3u8",
+          "logoUrl": null,
+          "countryCode": null,
+          "languages": [],
+          "genres": [],
+          "sourceName": null,
+          "channelId": null
+        }
+      ]
+    }
+  ]
+}

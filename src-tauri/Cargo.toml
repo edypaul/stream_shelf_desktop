@@ -52,6 +52,16 @@ tokio = { version = "1", features = ["sync", "time", "macros", "rt", "net", "rt-
 [profile.dev.package.libsqlite3-sys]
 opt-level = 3
 
+# Parsing and address checks of large playlist files (006 SC-007) stay fast in test builds.
+[profile.dev.package.serde_json]
+opt-level = 3
+
+[profile.dev.package.url]
+opt-level = 3
+
+[profile.dev.package.idna]
+opt-level = 3
+
 [profile.release]
 codegen-units = 1
 lto = true

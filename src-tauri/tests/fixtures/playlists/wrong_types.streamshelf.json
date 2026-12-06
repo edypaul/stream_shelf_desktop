@@ -1,0 +1,12 @@
+{
+  "format": "streamshelf-playlists",
+  "version": 1,
+  "playlists": [
+    {
+      "name": "Typed",
+      "channels": {
+        "name": "not a list"
+      }
+    }
+  ]
+}

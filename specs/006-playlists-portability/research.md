@@ -164,6 +164,27 @@ Decisions for [plan.md](plan.md). Each lists the decision, why, and what else wa
 - **Alternatives considered**: sending the parsed file to the webview and back (exposes addresses,
   allows tampering); applying per playlist (partial imports).
 
+- **Implementation notes (Phase 7)**:
+  - The `channelId` fallback takes over the channel's stream: the entry is saved with that
+    channel's stream key and current details, so it is connected at once. Two entries that end
+    on the same stream this way count as duplicates.
+  - A file that cannot be opened or read is refused with "This file could not be read."
+    (`reason=unreadable`), next to the four refusals of the contract.
+  - The header is checked in a first pass that skips everything else, then the whole file is
+    read into the version 1 types, so a damaged file still reports its line.
+  - `limitProblem` assumes the default choices (merge when matched). Apply checks the limits
+    again with the actual choices and refuses with the same messages.
+  - A failed apply keeps the preview, so the same token can be applied once the cause is gone;
+    a successful apply, Cancel, a new preview or 30 minutes drop it.
+  - The "Creates “Name (2)”" hint shows the first candidate; the name actually used is the first
+    free one.
+  - After an import, the playlist opens when exactly one playlist was created or merged;
+    otherwise My Playlists reloads. A refused file shows the alert "This file can't be
+    imported" with the message and OK.
+  - Test builds compile `serde_json`, `url` and `idna` at opt-level 3 (as `libsqlite3-sys`
+    already was), so the 10 MB preview test (SC-007) measures realistic timings: about 1.2 s in
+    a debug build.
+
 ## R10 — Name uniqueness and "Name (2)"
 
 - **Decision**: `playlists.name_key` holds the trimmed, Unicode-lower-cased name (Rust

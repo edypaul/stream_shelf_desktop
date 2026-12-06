@@ -1,0 +1,30 @@
+{
+  "format": "streamshelf-playlists",
+  "version": 1,
+  "exportedAt": "2026-12-06T12:00:00.000Z",
+  "app": "StreamShelf 0.1.0",
+  "playlists": [
+    {
+      "name": "Missing",
+      "description": "",
+      "createdAt": "2026-12-01T08:00:00.000Z",
+      "updatedAt": "2026-12-06T07:30:00.000Z",
+      "channels": [
+        {
+          "streamUrl": "http://alpha.test/a"
+        },
+        {
+          "name": "No address"
+        },
+        {
+          "name": "   ",
+          "streamUrl": "http://alpha.test/b"
+        },
+        {
+          "name": "Kept",
+          "streamUrl": "http://alpha.test/c"
+        }
+      ]
+    }
+  ]
+}

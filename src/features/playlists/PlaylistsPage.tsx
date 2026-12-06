@@ -2,27 +2,82 @@
 // name A–Z ignoring case, with New playlist and each row's More actions menu.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
+import * as AlertDialog from "@radix-ui/react-alert-dialog";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { Download, ListVideo, MoreHorizontal, Plus, Upload } from "lucide-react";
 import { EmptyState } from "../../components/EmptyState";
+import { showToast } from "../../components/toastStore";
 import { menuContent, menuItem, menuSeparator } from "../../components/menuStyles";
 import {
   createPlaylist,
   deletePlaylist,
   errorMessage,
   listPlaylists,
+  previewPlaylistImport,
   updatePlaylist,
+  type ImportResult,
   type PlaylistSummary,
 } from "../../lib/tauri";
 import { absoluteTime, relativeTime } from "../../lib/time";
 import { buttonPrimary, buttonSecondary } from "../settings/sources/styles";
 import { DeletePlaylistDialog, PlaylistNameDialog } from "./PlaylistDialogs";
+import { ImportPreviewDialog, type ReadyPreview } from "./ImportPreviewDialog";
 import { exportToFile, exportToM3u } from "./exportPlaylists";
 
 /** "1 channel" / "24 channels". */
 export const channelCount = (n: number) => `${n.toLocaleString()} channel${n === 1 ? "" : "s"}`;
 
 type Editing = { kind: "create" } | { kind: "rename"; playlist: PlaylistSummary } | null;
+
+/** The confirmation toasts of an import (contracts/ui.md "Import", "Result"). */
+function announceImport(result: ImportResult) {
+  if (result.created.length > 0) {
+    const channels = result.created.reduce((n, p) => n + p.entryCount, 0);
+    const n = result.created.length;
+    showToast({
+      message: `Imported ${n.toLocaleString()} playlist${n === 1 ? "" : "s"} (${channelCount(channels)}).`,
+    });
+  }
+  for (const m of result.merged) {
+    showToast({
+      message: `Merged ${channelCount(m.added)} into ${m.playlist.name}.`,
+    });
+  }
+}
+
+/** The file could not be used: its message and OK. */
+function RefusedDialog({
+  message,
+  onClose,
+  onReturnFocus,
+}: {
+  message: string | null;
+  onClose: () => void;
+  onReturnFocus: () => void;
+}) {
+  return (
+    <AlertDialog.Root open={message !== null} onOpenChange={(open) => !open && onClose()}>
+      <AlertDialog.Portal>
+        <AlertDialog.Overlay className="fixed inset-0 z-[70] bg-black/70" />
+        <AlertDialog.Content
+          onCloseAutoFocus={(e) => {
+            e.preventDefault();
+            onReturnFocus();
+          }}
+          className="fixed left-1/2 top-1/2 z-[70] w-[28rem] max-w-[90vw] -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border bg-surface p-6 text-text shadow-2xl"
+        >
+          <AlertDialog.Title className="text-lg font-semibold">
+            This file can't be imported
+          </AlertDialog.Title>
+          <AlertDialog.Description className="mt-2 text-text">{message}</AlertDialog.Description>
+          <div className="mt-6 flex justify-end">
+            <AlertDialog.Action className={buttonPrimary}>OK</AlertDialog.Action>
+          </div>
+        </AlertDialog.Content>
+      </AlertDialog.Portal>
+    </AlertDialog.Root>
+  );
+}
 
 function RowMenu({
   playlist,
@@ -77,6 +132,9 @@ export function PlaylistsPage() {
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<Editing>(null);
   const [deleting, setDeleting] = useState<PlaylistSummary | null>(null);
+  const [preview, setPreview] = useState<ReadyPreview | null>(null);
+  const [refused, setRefused] = useState<string | null>(null);
+  const navigate = useNavigate();
   const returnTo = useRef<HTMLElement | null>(null);
   const newButton = useRef<HTMLButtonElement>(null);
 
@@ -128,9 +186,32 @@ export function PlaylistsPage() {
       New playlist
     </button>
   );
-  // Import arrives with User Story 5 (006 T059).
+  async function chooseImport(trigger: HTMLElement) {
+    returnTo.current = trigger;
+    try {
+      const result = await previewPlaylistImport();
+      if (result.status === "ready") setPreview(result);
+    } catch (e: unknown) {
+      setRefused(errorMessage(e));
+    }
+  }
+
+  function imported(result: ImportResult) {
+    announceImport(result);
+    const touched = [...result.created, ...result.merged.map((m) => m.playlist)];
+    if (touched.length === 1) {
+      void navigate(`/playlists/${touched[0].id}`);
+    } else {
+      reload();
+    }
+  }
+
   const importButton = (
-    <button type="button" className={buttonSecondary} disabled>
+    <button
+      type="button"
+      className={buttonSecondary}
+      onClick={(e) => void chooseImport(e.currentTarget)}
+    >
       <Upload aria-hidden="true" className="h-4 w-4" />
       Import playlists…
     </button>
@@ -229,6 +310,17 @@ export function PlaylistsPage() {
           }
           reload();
         }}
+      />
+      <ImportPreviewDialog
+        preview={preview}
+        onClose={() => setPreview(null)}
+        onImported={imported}
+        onReturnFocus={returnFocus}
+      />
+      <RefusedDialog
+        message={refused}
+        onClose={() => setRefused(null)}
+        onReturnFocus={returnFocus}
       />
       <DeletePlaylistDialog
         open={deleting !== null}

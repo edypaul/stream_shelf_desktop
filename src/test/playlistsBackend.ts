@@ -238,6 +238,9 @@ export function mockPlaylistsBackend(
         leftOut: 0,
       };
     },
+    preview_playlist_import: () => ({ status: "cancelled" }),
+    apply_playlist_import: () => ({ created: [], merged: [], skipped: 0 }),
+    cancel_playlist_import: () => null,
     ...Object.fromEntries(Object.entries(extra).filter(([, h]) => h)),
   } as Record<string, Handler>;
 

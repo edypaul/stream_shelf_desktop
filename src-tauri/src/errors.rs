@@ -131,6 +131,12 @@ impl AppError {
         Self::plain(ErrorCode::Busy, "Another file dialog is already open.")
     }
 
+    /// A playlist file refused before the preview (specs/006 contracts/commands.md
+    /// `preview_playlist_import`).
+    pub fn file_refused(message: impl Into<String>) -> Self {
+        Self::plain(ErrorCode::ImportRejected, message)
+    }
+
     /// "The file could not be saved: <reason>." (specs/006 contracts/commands.md).
     pub fn save_failed(reason: &str) -> Self {
         Self::plain(

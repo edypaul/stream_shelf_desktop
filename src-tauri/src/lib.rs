@@ -203,6 +203,9 @@ pub fn run() {
             commands::playlists::play_playlist_entry,
             commands::portability::export_playlists,
             commands::portability::export_playlist_m3u,
+            commands::portability::preview_playlist_import,
+            commands::portability::apply_playlist_import,
+            commands::portability::cancel_playlist_import,
         ])
         .build(tauri::generate_context!())
         .expect("error while building StreamShelf")

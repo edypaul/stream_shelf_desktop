@@ -8,7 +8,7 @@ use tauri::{AppHandle, Manager};
 use tauri_plugin_dialog::DialogExt;
 
 use crate::errors::AppError;
-use crate::models::playlist::ExportOutcome;
+use crate::models::playlist::{ExportOutcome, ImportChoice, ImportPreview, ImportResult};
 use crate::portability::file::EXTENSION;
 use crate::state::AppState;
 
@@ -74,4 +74,45 @@ pub async fn export_playlist_m3u(
         state.write_m3u_export(&export, &path)
     })
     .await
+}
+
+/// Blocks until the user picks a file or closes the dialog.
+fn pick_open(app: &AppHandle) -> Option<PathBuf> {
+    app.dialog()
+        .file()
+        .add_filter("StreamShelf playlists", &[EXTENSION, "json"])
+        .blocking_pick_file()
+        .and_then(|file| file.into_path().ok())
+}
+
+/// Choose a playlist file and preview it; nothing is written (FR-022).
+#[tauri::command]
+pub async fn preview_playlist_import(app: AppHandle) -> Result<ImportPreview, AppError> {
+    with_dialog(app, |app, state| {
+        let Some(path) = pick_open(app) else {
+            return Ok(ImportPreview::Cancelled);
+        };
+        state.preview_import_from(&path)
+    })
+    .await
+}
+
+/// Apply the previewed import in one transaction (FR-030).
+#[tauri::command]
+pub async fn apply_playlist_import(
+    app: AppHandle,
+    token: String,
+    choices: Vec<ImportChoice>,
+) -> Result<ImportResult, AppError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<AppState>().apply_import(&token, &choices)
+    })
+    .await
+    .map_err(AppError::internal)?
+}
+
+/// Drop the preview; unknown tokens are ignored.
+#[tauri::command]
+pub fn cancel_playlist_import(state: tauri::State<'_, AppState>, token: String) {
+    state.cancel_import(&token);
 }

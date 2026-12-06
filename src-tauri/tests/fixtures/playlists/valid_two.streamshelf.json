@@ -1,0 +1,64 @@
+{
+  "format": "streamshelf-playlists",
+  "version": 1,
+  "exportedAt": "2026-12-06T12:00:00.000Z",
+  "app": "StreamShelf 0.1.0",
+  "playlists": [
+    {
+      "name": "Morning News",
+      "description": "Early shows\nevery day",
+      "createdAt": "2026-12-01T08:00:00.000Z",
+      "updatedAt": "2026-12-06T07:30:00.000Z",
+      "channels": [
+        {
+          "name": "Alpha News",
+          "streamUrl": "http://alpha.test/live.m3u8",
+          "logoUrl": "http://alpha.test/logo.png",
+          "countryCode": "GB",
+          "languages": [
+            "en"
+          ],
+          "genres": [
+            "news"
+          ],
+          "sourceName": "News list",
+          "channelId": "ch_0123456789abcdef0123456789abcdef"
+        },
+        {
+          "name": "Beta Sport",
+          "streamUrl": "http://beta.test/live.m3u8",
+          "logoUrl": null,
+          "countryCode": "ES",
+          "languages": [
+            "es"
+          ],
+          "genres": [
+            "sports"
+          ],
+          "sourceName": "More list",
+          "channelId": null
+        }
+      ]
+    },
+    {
+      "name": "Kids",
+      "description": "",
+      "createdAt": "2026-12-01T08:00:00.000Z",
+      "updatedAt": "2026-12-06T07:30:00.000Z",
+      "channels": [
+        {
+          "name": "Gamma Kids",
+          "streamUrl": "http://gamma.test/live.m3u8",
+          "logoUrl": null,
+          "countryCode": null,
+          "languages": [],
+          "genres": [
+            "kids"
+          ],
+          "sourceName": null,
+          "channelId": null
+        }
+      ]
+    }
+  ]
+}

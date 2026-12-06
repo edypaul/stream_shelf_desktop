@@ -11,9 +11,10 @@ use crate::errors::AppError;
 use crate::models::channel::HealthStatus;
 use crate::models::health::HealthReason;
 use crate::models::playlist::{
-    AddToPlaylistResult, MoveResult, PlaylistEntry, PlaylistEntryPage, PlaylistMembership,
-    PlaylistSummary,
+    AddToPlaylistResult, ImportChoice, ImportMode, ImportResult, MergedPlaylist, MoveResult,
+    PlaylistEntry, PlaylistEntryPage, PlaylistMembership, PlaylistSummary,
 };
+use crate::portability::import::{CleanEntry, CleanFile, CleanPlaylist, Plan, limit_problem};
 use crate::portability::{
     CHANNEL_NAME_MAX, DESCRIPTION_MAX, MAX_ENTRIES, MAX_PLAYLISTS, NAME_MAX, SOURCE_NAME_MAX,
     clean_line, clean_text, cut, entry_id, name_key,
@@ -179,7 +180,8 @@ pub fn list(conn: &Connection) -> Result<Vec<PlaylistSummary>, AppError> {
     Ok(rows)
 }
 
-fn count_playlists(conn: &Connection) -> Result<usize, AppError> {
+/// How many playlists there are.
+pub fn count_all(conn: &Connection) -> Result<usize, AppError> {
     let n: i64 = conn.query_row("SELECT count(*) FROM playlists", [], |r| r.get(0))?;
     Ok(usize::try_from(n).unwrap_or(usize::MAX))
 }
@@ -197,7 +199,7 @@ fn insert_playlist(
     let (name, key) = checked_name(name)?;
     let description = checked_description(description)?;
     check_free(conn, &key, None)?;
-    if count_playlists(conn)? >= MAX_PLAYLISTS {
+    if count_all(conn)? >= MAX_PLAYLISTS {
         return Err(AppError::invalid("You can have up to 500 playlists."));
     }
     let id = new_playlist_id();
@@ -804,6 +806,301 @@ pub fn export_rows(
     Ok(out)
 }
 
+// ---------------------------------------------------------------------------------------------
+// Import (research.md R9, R10)
+
+/// Where one cleaned entry goes: its own stream, or the stream of the channel its saved
+/// `channelId` names when its address matches no channel (the fallback).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ImportTarget {
+    /// Index into `CleanPlaylist.entries`.
+    pub index: usize,
+    pub stream_key: String,
+    /// A primary channel has this stream.
+    pub connected: bool,
+    /// Set when the fallback matched: that channel supplies the saved details.
+    pub via_channel: Option<String>,
+}
+
+/// The targets of one playlist, one per stream, with how many more entries the fallback
+/// turned into duplicates.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ImportTargets {
+    pub targets: Vec<ImportTarget>,
+    pub duplicates: u32,
+}
+
+impl ImportTargets {
+    pub fn len(&self) -> usize {
+        self.targets.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.targets.is_empty()
+    }
+
+    pub fn connected(&self) -> u32 {
+        self.targets.iter().filter(|t| t.connected).count() as u32
+    }
+
+    pub fn keys(&self) -> impl Iterator<Item = &str> {
+        self.targets.iter().map(|t| t.stream_key.as_str())
+    }
+}
+
+/// Match each entry of `p` against primary channels: by stream key, then by `channelId`.
+pub fn import_targets(conn: &Connection, p: &CleanPlaylist) -> Result<ImportTargets, AppError> {
+    let mut by_key = conn.prepare_cached(
+        "SELECT EXISTS (SELECT 1 FROM channels WHERE stream_key = ?1 AND is_primary = 1)",
+    )?;
+    let mut by_id = conn.prepare_cached(
+        "SELECT p.id, p.stream_key FROM channels c
+         JOIN channels p ON p.stream_key = c.stream_key AND p.is_primary = 1
+         WHERE c.id = ?1",
+    )?;
+    let mut out = ImportTargets::default();
+    let mut seen = std::collections::HashSet::new();
+    for (index, e) in p.entries.iter().enumerate() {
+        let target = if by_key.query_row([&e.stream_key], |r| r.get::<_, bool>(0))? {
+            ImportTarget {
+                index,
+                stream_key: e.stream_key.clone(),
+                connected: true,
+                via_channel: None,
+            }
+        } else {
+            let fallback: Option<(String, String)> = match &e.channel_id {
+                Some(id) => by_id
+                    .query_row([id], |r| Ok((r.get(0)?, r.get(1)?)))
+                    .optional()?,
+                None => None,
+            };
+            match fallback {
+                Some((channel, key)) => ImportTarget {
+                    index,
+                    stream_key: key,
+                    connected: true,
+                    via_channel: Some(channel),
+                },
+                None => ImportTarget {
+                    index,
+                    stream_key: e.stream_key.clone(),
+                    connected: false,
+                    via_channel: None,
+                },
+            }
+        };
+        if seen.insert(target.stream_key.clone()) {
+            out.targets.push(target);
+        } else {
+            out.duplicates += 1;
+        }
+    }
+    Ok(out)
+}
+
+/// The playlist whose `name_key` is `key`.
+pub fn find_by_name_key(conn: &Connection, key: &str) -> Result<Option<PlaylistSummary>, AppError> {
+    Ok(conn
+        .query_row(
+            &format!("{SUMMARY_SELECT} WHERE p.name_key = ?1"),
+            [key],
+            summary_from,
+        )
+        .optional()?)
+}
+
+/// How many of `keys` the playlist holds.
+pub fn held_count<'a>(
+    conn: &Connection,
+    playlist_id: &str,
+    keys: impl Iterator<Item = &'a str>,
+) -> Result<u32, AppError> {
+    let mut stmt = conn.prepare_cached(
+        "SELECT EXISTS (SELECT 1 FROM playlist_entries WHERE playlist_id = ?1 AND stream_key = ?2)",
+    )?;
+    let mut n = 0;
+    for key in keys {
+        if stmt.query_row(params![playlist_id, key], |r| r.get::<_, bool>(0))? {
+            n += 1;
+        }
+    }
+    Ok(n)
+}
+
+fn name_taken(conn: &Connection, key: &str) -> Result<bool, AppError> {
+    Ok(conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM playlists WHERE name_key = ?1)",
+        [key],
+        |r| r.get(0),
+    )?)
+}
+
+/// `name`, or the first free "Name (2)", "Name (3)", … with the base cut so the result stays
+/// within 100 characters (research.md R10).
+fn free_name(conn: &Connection, name: &str) -> Result<String, AppError> {
+    if !name_taken(conn, &name_key(name))? {
+        return Ok(name.to_owned());
+    }
+    for n in 2.. {
+        let suffix = format!(" ({n})");
+        let (base, _) = cut(name, NAME_MAX - suffix.chars().count());
+        let candidate = format!("{base}{suffix}");
+        if !name_taken(conn, &name_key(&candidate))? {
+            return Ok(candidate);
+        }
+    }
+    unreachable!("some suffix is free")
+}
+
+fn json_list<T: serde::Serialize>(items: &[T]) -> String {
+    serde_json::to_string(items).unwrap_or_else(|_| "[]".to_owned())
+}
+
+/// The row to save for one target.
+fn imported_row(
+    conn: &Connection,
+    playlist_id: &str,
+    position: u32,
+    target: &ImportTarget,
+    e: &CleanEntry,
+    now: &str,
+) -> Result<StoredEntry, AppError> {
+    if let Some(channel) = &target.via_channel {
+        let snap = snapshot_for_channel(conn, channel)?;
+        return Ok(StoredEntry {
+            playlist_id: playlist_id.to_owned(),
+            entry_id: entry_id(&snap.stream_key),
+            stream_key: snap.stream_key,
+            position,
+            name: snap.name,
+            stream_url: snap.stream_url,
+            logo_url: snap.logo_url,
+            country_code: snap.country_code,
+            languages: snap.languages,
+            genres: snap.genres,
+            source_name: snap.source_name,
+            channel_id: Some(snap.channel_id),
+            added_at: now.to_owned(),
+        });
+    }
+    Ok(StoredEntry {
+        playlist_id: playlist_id.to_owned(),
+        entry_id: entry_id(&e.stream_key),
+        stream_key: e.stream_key.clone(),
+        position,
+        name: e.name.clone(),
+        stream_url: e.stream_url.clone(),
+        logo_url: e.logo_url.clone(),
+        country_code: e.country_code.clone(),
+        languages: json_list(&e.languages),
+        genres: json_list(&e.genres),
+        source_name: e.source_name.clone(),
+        channel_id: e.channel_id.clone(),
+        added_at: now.to_owned(),
+    })
+}
+
+/// Apply a previewed import in one transaction (contracts/commands.md `apply_playlist_import`).
+/// A missing choice means merge when the playlist matches one by name, else new. Merge adds
+/// the streams the playlist lacks, at the end in file order; new creates a playlist with a
+/// free name and the file's times. Any error leaves everything unchanged (FR-030).
+pub fn apply_import(
+    conn: &mut Connection,
+    file: &CleanFile,
+    choices: &[ImportChoice],
+) -> Result<ImportResult, AppError> {
+    let tx = conn.transaction()?;
+
+    // Plan against the database as it is now, then check the limits once.
+    let mut work = Vec::with_capacity(file.playlists.len());
+    let mut plans = Vec::with_capacity(file.playlists.len());
+    for (index, p) in file.playlists.iter().enumerate() {
+        let targets = import_targets(&tx, p)?;
+        let matched = find_by_name_key(&tx, &name_key(&p.name))?;
+        let chosen = choices
+            .iter()
+            .find(|c| c.index as usize == index)
+            .map(|c| c.mode);
+        let merge_into = match (matched, chosen) {
+            (Some(m), None | Some(ImportMode::Merge)) => Some(m),
+            _ => None,
+        };
+        let (existing, adds) = match &merge_into {
+            Some(m) => (
+                m.entry_count,
+                targets.len() as u32 - held_count(&tx, &m.id, targets.keys())?,
+            ),
+            None => (0, targets.len() as u32),
+        };
+        plans.push(Plan {
+            name: p.name.clone(),
+            new: merge_into.is_none(),
+            existing,
+            adds,
+        });
+        work.push((p, targets, merge_into));
+    }
+    if let Some(problem) = limit_problem(file.playlists.len(), count_all(&tx)?, &plans) {
+        return Err(AppError::invalid(problem));
+    }
+
+    let now = super::now();
+    let mut result = ImportResult {
+        created: Vec::new(),
+        merged: Vec::new(),
+        skipped: file.skipped_total(),
+    };
+    for (p, targets, merge_into) in work {
+        match merge_into {
+            Some(m) => {
+                let mut position = count_entries(&tx, &m.id)?;
+                let mut added = 0;
+                for t in &targets.targets {
+                    if holds_stream(&tx, &m.id, &t.stream_key)? {
+                        continue;
+                    }
+                    let row = imported_row(&tx, &m.id, position, t, &p.entries[t.index], &now)?;
+                    insert_stored(&tx, &row)?;
+                    position += 1;
+                    added += 1;
+                }
+                if added > 0 {
+                    touch(&tx, &m.id)?;
+                }
+                result.merged.push(MergedPlaylist {
+                    playlist: get(&tx, &m.id)?,
+                    added,
+                });
+            }
+            None => {
+                let name = free_name(&tx, &p.name)?;
+                let created = insert_playlist(&tx, &name, &p.description)?;
+                let created_at = p.created_at.clone().unwrap_or_else(|| now.clone());
+                let updated_at = p.updated_at.clone().unwrap_or_else(|| now.clone());
+                tx.execute(
+                    "UPDATE playlists SET created_at = ?2, updated_at = ?3 WHERE id = ?1",
+                    params![created.id, created_at, updated_at],
+                )?;
+                for (position, t) in targets.targets.iter().enumerate() {
+                    let row = imported_row(
+                        &tx,
+                        &created.id,
+                        position as u32,
+                        t,
+                        &p.entries[t.index],
+                        &now,
+                    )?;
+                    insert_stored(&tx, &row)?;
+                }
+                result.created.push(get(&tx, &created.id)?);
+            }
+        }
+    }
+    tx.commit()?;
+    Ok(result)
+}
+
 /// Migration 0006 hook (data-model.md "Migration `0006_playlists`", step 5): set
 /// `PlaylistEntry.entryId` from `PlaylistEntry.streamKey` for every row.
 pub fn fill_entry_ids(conn: &Connection) -> rusqlite::Result<()> {
@@ -1047,6 +1344,171 @@ mod tests {
         assert_eq!(
             message(export_rows(&mut conn, Some(&gone)).unwrap_err()),
             "This playlist no longer exists."
+        );
+    }
+
+    // ---- 006 T056: apply_import
+
+    fn import_file(playlists: &[(&str, &[(&str, &str)])]) -> CleanFile {
+        use crate::portability::file::{FileChannel, FilePlaylist, PlaylistFile};
+        crate::portability::import::clean(&PlaylistFile::new(
+            "2026-12-06T12:00:00.000Z".to_owned(),
+            "test".to_owned(),
+            playlists
+                .iter()
+                .map(|(name, channels)| FilePlaylist {
+                    name: (*name).to_owned(),
+                    description: "From a file".to_owned(),
+                    created_at: Some("2026-01-02T03:04:05.000Z".to_owned()),
+                    updated_at: Some("2026-02-03T04:05:06.000Z".to_owned()),
+                    channels: channels
+                        .iter()
+                        .map(|(n, key)| FileChannel {
+                            name: Some((*n).to_owned()),
+                            stream_url: Some(format!("http://{key}.test/live.m3u8")),
+                            logo_url: Some("http://l.test/logo.png".to_owned()),
+                            country_code: Some("de".to_owned()),
+                            languages: vec!["de".to_owned()],
+                            genres: vec!["music".to_owned()],
+                            source_name: Some("Old list".to_owned()),
+                            channel_id: None,
+                        })
+                        .collect(),
+                })
+                .collect(),
+        ))
+    }
+
+    fn merge(index: u32) -> ImportChoice {
+        ImportChoice {
+            index,
+            mode: ImportMode::Merge,
+        }
+    }
+
+    fn as_new(index: u32) -> ImportChoice {
+        ImportChoice {
+            index,
+            mode: ImportMode::New,
+        }
+    }
+
+    #[test]
+    fn merge_appends_only_missing_streams_in_file_order() {
+        let mut conn = db();
+        let a = channel(&conn, "on", "http://a.test/live.m3u8", "A", true);
+        let b = channel(&conn, "on", "http://b.test/live.m3u8", "B", true);
+        let mix = create(&conn, "Mix", None).unwrap();
+        add_channel(&mut conn, &mix.id, &b).unwrap();
+        add_channel(&mut conn, &mix.id, &a).unwrap();
+        age(&conn, &mix.id);
+        let file = import_file(&[("mix", &[("Zed", "z"), ("A again", "a"), ("Yo", "y")])]);
+
+        let result = apply_import(&mut conn, &file, &[merge(0)]).unwrap();
+        assert!(result.created.is_empty());
+        assert_eq!(result.merged.len(), 1);
+        assert_eq!(result.merged[0].added, 2);
+        assert_eq!(result.merged[0].playlist.entry_count, 4);
+        assert_eq!(names(&conn, &mix.id), ["B", "A", "Zed", "Yo"]);
+        assert_eq!(positions(&conn, &mix.id), [0, 1, 2, 3]);
+        assert_ne!(
+            get(&conn, &mix.id).unwrap().updated_at,
+            "2000-01-01T00:00:00.000Z"
+        );
+
+        // The default for a match is merge; merging again adds nothing.
+        let again = apply_import(&mut conn, &file, &[]).unwrap();
+        assert_eq!(again.merged[0].added, 0);
+        assert_eq!(count_all(&conn).unwrap(), 1);
+    }
+
+    #[test]
+    fn new_picks_a_free_name_and_keeps_the_file_times() {
+        let mut conn = db();
+        create(&conn, "News", None).unwrap();
+        create(&conn, "news (2)", None).unwrap();
+        let file = import_file(&[("News", &[("Zed", "z")]), ("Fresh", &[("Yo", "y")])]);
+        let result = apply_import(&mut conn, &file, &[as_new(0)]).unwrap();
+        let created: Vec<_> = result.created.iter().map(|p| p.name.as_str()).collect();
+        assert_eq!(created, ["News (3)", "Fresh"]);
+        let fresh = &result.created[1];
+        assert_eq!(fresh.created_at, "2026-01-02T03:04:05.000Z");
+        assert_eq!(fresh.updated_at, "2026-02-03T04:05:06.000Z");
+        assert_eq!(fresh.description, "From a file");
+
+        let long = "L".repeat(100);
+        create(&conn, &long, None).unwrap();
+        let file = import_file(&[(&long, &[])]);
+        let result = apply_import(&mut conn, &file, &[as_new(0)]).unwrap();
+        let name = &result.created[0].name;
+        assert_eq!(name.chars().count(), 100);
+        assert!(name.ends_with("L (2)"));
+    }
+
+    #[test]
+    fn imported_entries_fill_every_saved_field() {
+        let mut conn = db();
+        let file = import_file(&[("Saved", &[("Zed", "z")])]);
+        let result = apply_import(&mut conn, &file, &[]).unwrap();
+        let id = &result.created[0].id;
+        let row: StoredEntry = conn
+            .query_row(
+                &format!("SELECT {STORED_COLUMNS} FROM playlist_entries WHERE playlist_id = ?1"),
+                [id],
+                stored_from,
+            )
+            .unwrap();
+        assert_eq!(row.stream_key, "http://z.test/live.m3u8");
+        assert_eq!(row.entry_id, entry_id("http://z.test/live.m3u8"));
+        assert_eq!(row.position, 0);
+        assert_eq!(row.name, "Zed");
+        assert_eq!(row.stream_url, "http://z.test/live.m3u8");
+        assert_eq!(row.logo_url.as_deref(), Some("http://l.test/logo.png"));
+        assert_eq!(row.country_code.as_deref(), Some("DE"));
+        assert_eq!(row.languages, r#"["de"]"#);
+        assert_eq!(row.genres, r#"["music"]"#);
+        assert_eq!(row.source_name.as_deref(), Some("Old list"));
+        assert_eq!(row.channel_id, None);
+        assert!(!row.added_at.is_empty());
+    }
+
+    #[test]
+    fn a_failure_midway_changes_nothing() {
+        let mut conn = db();
+        let a = channel(&conn, "on", "a", "A", true);
+        let mix = create(&conn, "Mix", None).unwrap();
+        add_channel(&mut conn, &mix.id, &a).unwrap();
+        conn.execute_batch(
+            "CREATE TEMP TRIGGER boom BEFORE INSERT ON playlist_entries
+             WHEN NEW.name = 'Boom' BEGIN SELECT RAISE(ABORT, 'forced'); END;",
+        )
+        .unwrap();
+        let before_lists = list(&conn).unwrap();
+        let file = import_file(&[
+            ("Mix", &[("Fine", "f")]),
+            ("Other", &[("Ok", "o"), ("Boom", "b")]),
+        ]);
+        assert!(apply_import(&mut conn, &file, &[]).is_err());
+        assert_eq!(list(&conn).unwrap(), before_lists);
+        assert_eq!(names(&conn, &mix.id), ["A"]);
+    }
+
+    #[test]
+    fn apply_refuses_what_would_exceed_the_limits() {
+        let mut conn = db();
+        for i in 0..MAX_PLAYLISTS {
+            create(&conn, &format!("P{i}"), None).unwrap();
+        }
+        let file = import_file(&[("P0", &[]), ("Brand new", &[])]);
+        assert!(
+            message(apply_import(&mut conn, &file, &[]).unwrap_err())
+                .starts_with("Importing would make more than 500 playlists.")
+        );
+        // A file whose only playlist matches merges without making a new one.
+        let file = import_file(&[("P0", &[("Zed", "z")])]);
+        assert_eq!(
+            apply_import(&mut conn, &file, &[]).unwrap().merged[0].added,
+            1
         );
     }
 

@@ -1,0 +1,41 @@
+{
+  "format": "streamshelf-playlists",
+  "version": 1,
+  "exportedAt": "2026-12-06T12:00:00.000Z",
+  "app": "StreamShelf 0.1.0",
+  "playlists": [
+    {
+      "name": "Unknowns",
+      "description": "",
+      "createdAt": "2026-12-01T08:00:00.000Z",
+      "updatedAt": "2026-12-06T07:30:00.000Z",
+      "channels": [
+        {
+          "name": "Odd",
+          "streamUrl": "http://alpha.test/odd",
+          "logoUrl": null,
+          "countryCode": "ZZ",
+          "languages": [
+            "en",
+            "xx",
+            "Spanish"
+          ],
+          "genres": [
+            "news",
+            "cooking",
+            "weather",
+            "news"
+          ],
+          "sourceName": null,
+          "channelId": null,
+          "rating": 5,
+          "extra": {
+            "a": 1
+          }
+        }
+      ],
+      "mood": "happy"
+    }
+  ],
+  "producer": "someone"
+}

@@ -1,0 +1,86 @@
+{
+  "format": "streamshelf-playlists",
+  "version": 1,
+  "exportedAt": "2026-12-06T12:00:00.000Z",
+  "app": "StreamShelf 0.1.0",
+  "playlists": [
+    {
+      "name": "Bad addresses",
+      "description": "",
+      "createdAt": "2026-12-01T08:00:00.000Z",
+      "updatedAt": "2026-12-06T07:30:00.000Z",
+      "channels": [
+        {
+          "name": "Ftp",
+          "streamUrl": "ftp://files.test/x",
+          "logoUrl": null,
+          "countryCode": null,
+          "languages": [],
+          "genres": [],
+          "sourceName": null,
+          "channelId": null
+        },
+        {
+          "name": "Rtmp",
+          "streamUrl": "rtmp://live.test/x",
+          "logoUrl": null,
+          "countryCode": null,
+          "languages": [],
+          "genres": [],
+          "sourceName": null,
+          "channelId": null
+        },
+        {
+          "name": "Creds",
+          "streamUrl": "http://user:secret@alpha.test/x",
+          "logoUrl": null,
+          "countryCode": null,
+          "languages": [],
+          "genres": [],
+          "sourceName": null,
+          "channelId": null
+        },
+        {
+          "name": "Too long",
+          "streamUrl": "http://alpha.test/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "logoUrl": null,
+          "countryCode": null,
+          "languages": [],
+          "genres": [],
+          "sourceName": null,
+          "channelId": null
+        },
+        {
+          "name": "Not a url",
+          "streamUrl": "not a web address",
+          "logoUrl": null,
+          "countryCode": null,
+          "languages": [],
+          "genres": [],
+          "sourceName": null,
+          "channelId": null
+        },
+        {
+          "name": "Empty",
+          "streamUrl": "  ",
+          "logoUrl": null,
+          "countryCode": null,
+          "languages": [],
+          "genres": [],
+          "sourceName": null,
+          "channelId": null
+        },
+        {
+          "name": "Good",
+          "streamUrl": "https://alpha.test/good",
+          "logoUrl": "javascript:alert(1)",
+          "countryCode": null,
+          "languages": [],
+          "genres": [],
+          "sourceName": null,
+          "channelId": null
+        }
+      ]
+    }
+  ]
+}
