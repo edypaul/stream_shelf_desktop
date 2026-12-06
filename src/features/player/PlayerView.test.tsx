@@ -2,14 +2,20 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { PlaybackStart, PlayerChannel, Settings } from "../../lib/tauri";
+import type { PlaybackFailure, PlaybackStart, PlayerChannel, Settings } from "../../lib/tauri";
 import { initialScanState, useScanStore } from "../../stores/scanStore";
 import { initialSettingsState, useSettingsStore } from "../../stores/settingsStore";
 import { renderRoute } from "../../test/renderRoute";
 import { NOW, SETTINGS, called, lastCall, mockSourcesBackend } from "../../test/sourcesBackend";
 import type { EngineCallbacks } from "./engine";
-import { CONTROLS_HIDE_MS, PlayerView } from "./PlayerView";
-import { VOLUME_SAVE_DELAY_MS, resetPlayerStore, usePlayerStore } from "./playerStore";
+import { FAILURES } from "./failures";
+import { CONTROLS_HIDE_MS, PlayerView, STALL_MS } from "./PlayerView";
+import {
+  START_LIMIT_MS,
+  VOLUME_SAVE_DELAY_MS,
+  resetPlayerStore,
+  usePlayerStore,
+} from "./playerStore";
 
 const engine = vi.hoisted(() => ({
   attached: [] as { kind: string; src: string; callbacks: EngineCallbacks }[],
@@ -371,5 +377,229 @@ describe("PlayerView", () => {
       }),
     );
     expect(within(dialog).getByText("Not working", { selector: "[data-health]" })).toBeVisible();
+  });
+});
+
+// ---------- 005 T034: errors (US2, contracts/ui.md "Playback errors") ----------
+
+/** contracts/ui.md: message, then exactly these actions. */
+const ERRORS: [PlaybackFailure, string, string[]][] = [
+  ["unsupported", "This stream's format isn't supported.", ["Check again", "Close"]],
+  ["protected", "This stream is protected and can't be played in StreamShelf.", ["Close"]],
+  ["refused", "The stream's server refused to play it.", ["Try again", "Check again", "Close"]],
+  ["not_found", "The stream wasn't found on its server.", ["Try again", "Check again", "Close"]],
+  [
+    "blocked_address",
+    "This stream is on a local network address, so it can't be played.",
+    ["Close"],
+  ],
+  [
+    "no_answer",
+    "The stream's server didn't answer in time.",
+    ["Try again", "Check again", "Close"],
+  ],
+  ["stream_stopped", "The stream stopped.", ["Try again", "Check again", "Close"]],
+  ["offline", "No internet connection.", ["Try again", "Close"]],
+];
+
+type ErrorBackend = {
+  starts?: PlaybackStart[];
+  recorded?: PlaybackFailure | null;
+};
+
+/** `start_playback` answers `starts` in turn (then ready); `playback_failure` gives `recorded`. */
+function errorBackend({ starts = [], recorded = null }: ErrorBackend = {}) {
+  const queue = [...starts];
+  return mockSourcesBackend({
+    start_playback: () => queue.shift() ?? ready({ ...EURONEWS, name: "Channel ch_1" }),
+    playback_failure: () => recorded,
+    check_channel: (a) => ({
+      id: a.channelId,
+      healthStatus: "healthy",
+      lastCheckedAt: new Date().toISOString(),
+      healthReason: null,
+      failureKind: null,
+    }),
+  });
+}
+
+const failed = (failure: PlaybackFailure): PlaybackStart => ({
+  status: "failed",
+  failure,
+  channel: EURONEWS,
+});
+
+/** Open the player through the store, for tests on fake timers. */
+async function openDirect() {
+  render(<PlayerView />);
+  await act(async () => {
+    await usePlayerStore.getState().play({ id: "ch_1", name: "Channel ch_1" }, null);
+  });
+  return screen.getByRole("dialog", { name: "Player: Channel ch_1" });
+}
+
+/** Let pending IPC answers arrive. */
+const settle = () => act(async () => {});
+
+describe("PlayerView errors", () => {
+  beforeEach(() => {
+    engine.attached = [];
+    engine.destroyed = 0;
+    resetPlayerStore();
+    useSettingsStore.setState({ ...initialSettingsState });
+    useScanStore.setState(initialScanState);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it.each(ERRORS)("%s shows its message, advice and actions", async (failure, message, actions) => {
+    errorBackend({ starts: [failed(failure)] });
+    const { user } = renderPlayer();
+    await user.click(screen.getByRole("button", { name: "Play ch_1" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(message);
+    expect(alert).toHaveTextContent(FAILURES[failure].advice);
+    const panel = alert.parentElement as HTMLElement;
+    const buttons = within(panel).getAllByRole("button");
+    expect(buttons.map((b) => b.textContent)).toEqual(actions);
+    expect(buttons[0]).toHaveFocus();
+    expect(engine.attached).toHaveLength(0);
+  });
+
+  it("Try again starts a new session", async () => {
+    const calls = errorBackend({ starts: [failed("refused")] });
+    const { user } = renderPlayer();
+    await user.click(screen.getByRole("button", { name: "Play ch_1" }));
+    await user.click(await screen.findByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(engine.attached).toHaveLength(1));
+    expect(called(calls, "start_playback")).toHaveLength(2);
+    expect(screen.queryByRole("alert")).toBeNull();
+    // Focus still returns to the first opener.
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByRole("button", { name: "Play ch_1" })).toHaveFocus();
+  });
+
+  it("Check again checks the channel and says the result", async () => {
+    const calls = errorBackend({ starts: [failed("not_found")] });
+    const { user } = renderPlayer();
+    await user.click(screen.getByRole("button", { name: "Play ch_1" }));
+    await user.click(await screen.findByRole("button", { name: "Check again" }));
+    const alert = screen.getByRole("alert");
+    const panel = alert.parentElement as HTMLElement;
+    await waitFor(() =>
+      expect(within(panel).getByRole("status")).toHaveTextContent("Checked just now: Working"),
+    );
+    expect(called(calls, "check_channel")[0].args).toEqual({ channelId: "ch_1" });
+    // Playback itself is not touched: the failure stays, no new start.
+    expect(alert).toHaveTextContent("The stream wasn't found on its server.");
+    expect(called(calls, "start_playback")).toHaveLength(1);
+  });
+
+  it("no first frame within 15 s is no_answer", async () => {
+    vi.useFakeTimers();
+    errorBackend();
+    await openDirect();
+    act(() => vi.advanceTimersByTime(START_LIMIT_MS - 100));
+    expect(screen.queryByRole("alert")).toBeNull();
+    act(() => vi.advanceTimersByTime(200));
+    await settle();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "The stream's server didn't answer in time.",
+    );
+  });
+
+  it("a stall reconnects once; a second stall is stream_stopped", async () => {
+    vi.useFakeTimers();
+    const calls = errorBackend();
+    const dialog = await openDirect();
+    await firstFrame();
+    expect(engine.attached).toHaveLength(1);
+    act(() => vi.advanceTimersByTime(STALL_MS + 1000));
+    expect(usePlayerStore.getState().status).toBe("reconnecting");
+    expect(within(dialog).getAllByRole("status")[0]).toHaveTextContent("Reconnecting…");
+    expect(engine.attached).toHaveLength(2);
+    expect(engine.destroyed).toBe(1);
+    await firstFrame();
+    expect(usePlayerStore.getState().status).toBe("playing");
+
+    act(() => vi.advanceTimersByTime(STALL_MS + 1000));
+    await settle();
+    expect(screen.getByRole("alert")).toHaveTextContent("The stream stopped.");
+    expect(engine.attached).toHaveLength(2);
+    expect(called(calls, "playback_failure")).toHaveLength(1);
+  });
+
+  it("a moving picture is not a stall", async () => {
+    vi.useFakeTimers();
+    errorBackend();
+    await openDirect();
+    await firstFrame();
+    const video = screen.getByTestId<HTMLVideoElement>("player-video");
+    let t = 0;
+    vi.spyOn(video, "currentTime", "get").mockImplementation(() => t);
+    for (let i = 0; i < 30; i++) {
+      t += 1;
+      act(() => vi.advanceTimersByTime(1000));
+    }
+    expect(usePlayerStore.getState().status).toBe("playing");
+  });
+
+  it("a fatal engine error asks the gateway why", async () => {
+    const calls = errorBackend({ recorded: "not_found" });
+    const { user } = renderPlayer();
+    await open(user);
+    act(() => lastEngine().callbacks.onFatal("network"));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "The stream wasn't found on its server.",
+    );
+    expect(called(calls, "playback_failure")[0].args).toEqual({ sessionId: "session_ch_1" });
+  });
+
+  it("an unsupported codec needs no question", async () => {
+    const calls = errorBackend({ recorded: "not_found" });
+    const { user } = renderPlayer();
+    await open(user);
+    act(() => lastEngine().callbacks.onFatal("unsupported"));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "This stream's format isn't supported.",
+    );
+    expect(called(calls, "playback_failure")).toHaveLength(0);
+  });
+
+  it("a network error mid-stream reconnects first", async () => {
+    errorBackend();
+    const { user } = renderPlayer();
+    await open(user);
+    await firstFrame();
+    act(() => lastEngine().callbacks.onFatal("network"));
+    expect(usePlayerStore.getState().status).toBe("reconnecting");
+    await waitFor(() => expect(engine.attached).toHaveLength(2));
+    act(() => lastEngine().callbacks.onFatal("network"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("The stream stopped.");
+  });
+
+  it("no network in the browser is offline", async () => {
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    const calls = errorBackend({ recorded: "not_found" });
+    const { user } = renderPlayer();
+    await open(user);
+    act(() => lastEngine().callbacks.onFatal("network"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("No internet connection.");
+    expect(called(calls, "playback_failure")).toHaveLength(0);
+  });
+
+  it("after the reconnect, a gateway that found no network gives offline", async () => {
+    vi.useFakeTimers();
+    errorBackend({ recorded: "offline" });
+    await openDirect();
+    await firstFrame();
+    act(() => vi.advanceTimersByTime(STALL_MS + 1000));
+    expect(usePlayerStore.getState().status).toBe("reconnecting");
+    act(() => vi.advanceTimersByTime(STALL_MS + 1000));
+    await settle();
+    expect(screen.getByRole("alert")).toHaveTextContent("No internet connection.");
   });
 });

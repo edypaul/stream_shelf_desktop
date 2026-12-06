@@ -7,13 +7,13 @@ use std::time::Duration;
 
 use reqwest::header::RANGE;
 
-use super::detect::HLS_TYPE;
+use super::detect::{self, HLS_TYPE};
 use super::rewrite::{self, ResourceKind};
 use super::{PlaybackService, Session};
-use crate::models::playback::PlaybackKind;
+use crate::models::playback::{PlaybackFailure, PlaybackKind};
 use crate::net::Net;
 use crate::net::fetch::{self, FetchError, FetchOptions, FetchResponse};
-use crate::validation::MANIFEST_CAP;
+use crate::validation::{MANIFEST_CAP, hls};
 
 /// Most bytes of one segment, partial segment or init map (research.md R3).
 pub const SEGMENT_CAP: usize = 32 * 1024 * 1024;
@@ -209,12 +209,16 @@ async fn route(
                 Ok(resp) => resp,
                 Err(reply) => return reply,
             };
+            // A DRM key can first appear in a variant or a later reload (research.md R8).
+            if hls::is_protected(&resp.body) {
+                return refuse(&session, &url, PlaybackFailure::Protected, false, 403);
+            }
             let prefix = session.prefix();
             match rewrite::rewrite(&resp.body, &resp.final_url, &prefix, |u, k| {
                 session.add_resource(u, k)
             }) {
                 Ok(body) => StreamResponse::with_body(200, HLS_TYPE, body),
-                Err(_) => StreamResponse::empty(502),
+                Err(_) => refuse(&session, &url, PlaybackFailure::Unsupported, false, 502),
             }
         }
         ResourceKind::Segment | ResourceKind::Key => {
@@ -231,9 +235,27 @@ async fn route(
     }
 }
 
+/// Record `failure` for the session, log the refusal (host only, research.md R13) and
+/// give the empty reply.
+fn refuse(
+    session: &Session,
+    url: &url::Url,
+    failure: PlaybackFailure,
+    unreachable: bool,
+    status: u16,
+) -> StreamResponse {
+    session.record_failure(failure, unreachable);
+    log::debug!(
+        "stream request refused host={} reason={}",
+        url.host_str().unwrap_or_default(),
+        failure.as_str()
+    );
+    StreamResponse::empty(status)
+}
+
 /// Fetch `url` ungated under the session's token. A non-2xx answer, a failure or (unless
 /// `range` is set, where only the first `cap` bytes are wanted) an answer over `cap`
-/// becomes the reply to send instead.
+/// becomes the reply to send instead, and its reason is recorded (research.md R8).
 async fn get(
     net: &Net,
     session: &Session,
@@ -252,16 +274,41 @@ async fn get(
     match fetch::fetch_bounded(net, url, &opts, &session.cancel).await {
         Ok(resp) if (200..300).contains(&resp.status) => {
             if resp.truncated && !partial_ok {
-                Err(StreamResponse::empty(502))
+                // Larger than any segment or playlist the player can take.
+                Err(refuse(
+                    session,
+                    url,
+                    PlaybackFailure::Unsupported,
+                    false,
+                    502,
+                ))
             } else {
+                session.record_success();
                 Ok(resp)
             }
         }
-        Ok(resp) if matches!(resp.status, 404 | 410) => Err(StreamResponse::empty(404)),
-        Ok(_) => Err(StreamResponse::empty(502)),
+        Ok(resp) => {
+            let failure = detect::failure_for_status(resp.status);
+            let status = if failure == PlaybackFailure::NotFound {
+                404
+            } else {
+                502
+            };
+            Err(refuse(session, url, failure, false, status))
+        }
+        // The session was stopped: nothing to record.
         Err(FetchError::Cancelled) => Err(StreamResponse::empty(404)),
-        Err(FetchError::Blocked) => Err(StreamResponse::empty(403)),
-        Err(_) => Err(StreamResponse::empty(502)),
+        Err(err) => {
+            let failure = detect::failure_for_error(err);
+            let status = if err == FetchError::Blocked { 403 } else { 502 };
+            Err(refuse(
+                session,
+                url,
+                failure,
+                detect::is_unreachable(err),
+                status,
+            ))
+        }
     }
 }
 

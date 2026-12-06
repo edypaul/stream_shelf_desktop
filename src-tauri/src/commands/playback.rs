@@ -3,7 +3,7 @@
 use tauri::{AppHandle, Manager, WebviewWindow};
 
 use crate::errors::AppError;
-use crate::models::playback::PlaybackStart;
+use crate::models::playback::{PlaybackFailure, PlaybackStart};
 use crate::state::AppState;
 
 #[tauri::command]
@@ -18,6 +18,15 @@ pub fn stop_playback(state: tauri::State<'_, AppState>, session_id: Option<Strin
         Some(id) => state.stop_playback_session(&id),
         None => state.stop_playback(),
     }
+}
+
+/// The gateway's recorded reason for a session that stopped playing (research.md R8).
+#[tauri::command]
+pub fn playback_failure(
+    state: tauri::State<'_, AppState>,
+    session_id: String,
+) -> Option<PlaybackFailure> {
+    state.playback_failure(&session_id)
 }
 
 /// Full screen from Rust (research.md R10), so the webview needs no window permission.

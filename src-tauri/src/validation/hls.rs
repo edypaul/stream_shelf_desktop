@@ -95,6 +95,17 @@ fn key_tag(list: &str) -> Result<bool, HlsError> {
     Ok(method == "AES-128")
 }
 
+/// Whether a playlist declares SAMPLE-AES or a DRM key format in any `EXT-X-KEY` or
+/// `EXT-X-SESSION-KEY` tag (research.md R4, R8).
+pub fn is_protected(bytes: &[u8]) -> bool {
+    let text = String::from_utf8_lossy(sniff::text_start(bytes));
+    text.lines().map(str::trim).any(|line| {
+        line.strip_prefix("#EXT-X-KEY:")
+            .or_else(|| line.strip_prefix("#EXT-X-SESSION-KEY:"))
+            .is_some_and(|list| key_tag(list).is_err())
+    })
+}
+
 /// Parse a playlist fetched from `base`.
 pub fn parse(bytes: &[u8], base: &Url) -> Result<Hls, HlsError> {
     let text = String::from_utf8_lossy(sniff::text_start(bytes));

@@ -15,12 +15,18 @@ import {
   X,
 } from "lucide-react";
 import { CheckedAgo, HealthChip } from "../../components/HealthChip";
+import { HEALTH_LABEL } from "../../lib/health";
+import { checkChannel, errorMessage } from "../../lib/tauri";
+import { relativeTime } from "../../lib/time";
 import { useScanStore } from "../../stores/scanStore";
 import { attachEngine } from "./engine";
+import { ACTION_LABEL, FAILURES, type FailureAction } from "./failures";
 import { usePlayerStore } from "./playerStore";
 
 /** Controls hide after this long without pointer movement while playing. */
 export const CONTROLS_HIDE_MS = 3000;
+/** Playback that does not move for this long has stalled (research.md R9). */
+export const STALL_MS = 8000;
 
 const controlButton =
   "inline-flex items-center gap-2 rounded-md px-3 py-2 text-sm font-semibold text-white hover:bg-white/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white";
@@ -49,6 +55,87 @@ function useReducedMotion() {
   return reduced;
 }
 
+const panelButton =
+  "rounded-md border border-white/40 px-3 py-2 text-sm font-semibold text-white hover:bg-white/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white";
+
+/** The failure in the middle of the player, with its actions (contracts/ui.md). */
+function FailurePanel() {
+  const { failure, error, channel, retry, close } = usePlayerStore();
+  const applyUpdates = useScanStore((st) => st.applyUpdates);
+  const firstAction = useRef<HTMLButtonElement>(null);
+  const [checking, setChecking] = useState(false);
+  const [checked, setChecked] = useState("");
+
+  useEffect(() => {
+    firstAction.current?.focus();
+  }, [failure, error]);
+
+  const text = failure
+    ? FAILURES[failure]
+    : {
+        message: error ?? "This stream can't be played.",
+        advice: "",
+        actions: ["close"] as FailureAction[],
+      };
+
+  async function checkAgain() {
+    if (!channel) return;
+    setChecking(true);
+    setChecked("Checking…");
+    try {
+      // A health check only: playback itself never changes health (FR-017).
+      const d = await checkChannel(channel.id);
+      applyUpdates([
+        {
+          channelId: d.id,
+          health: d.healthStatus,
+          lastCheckedAt: d.lastCheckedAt,
+          reason: d.healthReason,
+          failureKind: d.failureKind,
+        },
+      ]);
+      const when = d.lastCheckedAt ? relativeTime(d.lastCheckedAt) : "just now";
+      setChecked(`Checked ${when}: ${HEALTH_LABEL[d.healthStatus]}`);
+    } catch (e: unknown) {
+      setChecked(errorMessage(e));
+    } finally {
+      setChecking(false);
+    }
+  }
+
+  const run: Record<FailureAction, () => void> = {
+    try: () => void retry(),
+    check: () => void checkAgain(),
+    close,
+  };
+
+  return (
+    <div className="max-w-md rounded-lg bg-neutral-900/95 p-6 text-center shadow-xl">
+      <div role="alert">
+        <p className="font-semibold">{text.message}</p>
+        {text.advice && <p className="mt-2 text-sm text-white/80">{text.advice}</p>}
+      </div>
+      <div className="mt-4 flex flex-wrap justify-center gap-2">
+        {text.actions.map((action, i) => (
+          <button
+            key={action}
+            ref={i === 0 ? firstAction : undefined}
+            type="button"
+            className={panelButton}
+            disabled={action === "check" && checking}
+            onClick={run[action]}
+          >
+            {ACTION_LABEL[action]}
+          </button>
+        ))}
+      </div>
+      <p role="status" className="mt-3 min-h-5 text-sm text-white/80">
+        {checked}
+      </p>
+    </div>
+  );
+}
+
 export function PlayerView() {
   const s = usePlayerStore();
   const live = useScanStore((st) => st.live);
@@ -67,17 +154,37 @@ export function PlayerView() {
   const checkedAt = liveHealth?.lastCheckedAt ?? channelHealth?.lastCheckedAt ?? null;
 
   // The engine follows the session: a new `src` replaces it, closing destroys it.
-  const { src, kind, markPlaying, fail, setSoundOnly } = s;
+  // A reconnect bumps `attempt`, which loads the session again from the live edge.
+  const { src, kind, attempt, markPlaying, engineFailed, setSoundOnly, stall } = s;
   useEffect(() => {
     const video = videoRef.current;
     if (!open || !video || !src || !kind) return;
     const engine = attachEngine(video, kind, src, {
       onFirstFrame: markPlaying,
-      onFatal: (hint) => fail(hint === "unsupported" ? "unsupported" : "stream_stopped"),
+      onFatal: engineFailed,
       onSoundOnly: setSoundOnly,
     });
     return () => engine.destroy();
-  }, [open, src, kind, markPlaying, fail, setSoundOnly]);
+  }, [open, src, kind, attempt, markPlaying, engineFailed, setSoundOnly]);
+
+  // Stall watchdog (research.md R9): playing, yet the position has not moved for 8 s.
+  const watching = s.status === "playing" || s.status === "reconnecting";
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || !watching) return;
+    let last = video.currentTime;
+    let since = Date.now();
+    const timer = setInterval(() => {
+      if (video.currentTime !== last) {
+        last = video.currentTime;
+        since = Date.now();
+      } else if (Date.now() - since >= STALL_MS) {
+        since = Date.now();
+        stall();
+      }
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [watching, attempt, stall]);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -213,14 +320,7 @@ export function PlayerView() {
                 <p aria-hidden="true">{statusText}</p>
               </div>
             )}
-            {s.status === "failed" && (
-              <div
-                role="alert"
-                className="max-w-md rounded-lg bg-neutral-900/95 p-6 text-center shadow-xl"
-              >
-                <p className="font-semibold">{s.error ?? "This stream can't be played."}</p>
-              </div>
-            )}
+            {s.status === "failed" && <FailurePanel />}
           </div>
           <p role="status" aria-live="polite" className="sr-only">
             {statusText}

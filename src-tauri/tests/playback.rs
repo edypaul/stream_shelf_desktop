@@ -7,12 +7,15 @@ mod common;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use common::{Env, Recording, at, env, media, serve, serve_delayed, serve_hls_chain, serve_mp4};
-use streamshelf_lib::models::playback::{PlaybackKind, PlaybackStart};
+use common::{
+    Env, Recording, at, env, logs, media, serve, serve_delayed, serve_hls_chain, serve_mp4,
+};
+use streamshelf_lib::models::playback::{PlaybackFailure, PlaybackKind, PlaybackStart};
 use streamshelf_lib::models::scan::{ScanOutcome, ScanState, ScanTrigger};
 use streamshelf_lib::playback::STREAM_ORIGIN;
 use streamshelf_lib::playback::gateway::{self, RANGE_CHUNK, StreamRequest, StreamResponse};
-use wiremock::MockServer;
+use wiremock::matchers::{method, path};
+use wiremock::{Mock, MockServer, ResponseTemplate};
 
 const UNKNOWN_SESSION: &str = "0123456789abcdef0123456789abcdef";
 
@@ -465,4 +468,262 @@ async fn playback_does_not_touch_scans() {
         .expect("a finished scan");
     assert_eq!(last.outcome, ScanOutcome::Finished);
     assert_eq!(last.trigger, ScanTrigger::Manual);
+}
+
+// ---------- 005 T033: failures (US2, research.md R4, R8) ----------
+
+/// Start playing `channel_id`; it must fail. Returns the reason.
+async fn start_failure(env: &Env, channel_id: &str) -> PlaybackFailure {
+    match env.state.start_playback(channel_id).await.unwrap() {
+        PlaybackStart::Failed { failure, .. } => failure,
+        other => panic!("expected failed, got {other:?}"),
+    }
+}
+
+fn redirect(to: &str) -> ResponseTemplate {
+    ResponseTemplate::new(302).insert_header("Location", to)
+}
+
+const PLAYLIST: &str = "#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:6,\nseg.ts\n";
+
+#[tokio::test(flavor = "multi_thread")]
+async fn each_failure_reason_from_the_first_answer() {
+    let server = MockServer::start().await;
+    serve(&server, "/dash.mpd", 200, media("dash_plain.mpd")).await;
+    serve(&server, "/drm.mpd", 200, media("dash_drm.mpd")).await;
+    serve(&server, "/raw.ts", 200, media("ts_two_packets.bin")).await;
+    serve(&server, "/page", 200, media("page.html")).await;
+    serve(&server, "/widevine.m3u8", 200, media("hls_widevine.m3u8")).await;
+    serve(&server, "/forbidden.m3u8", 403, PLAYLIST.into()).await;
+    serve(&server, "/geo.m3u8", 451, Vec::new()).await;
+    serve(&server, "/gone.m3u8", 404, Vec::new()).await;
+    serve(&server, "/broken.m3u8", 500, Vec::new()).await;
+    let env = env();
+    for (name, p, reason) in [
+        ("Dash", "/dash.mpd", PlaybackFailure::Unsupported),
+        ("DashDrm", "/drm.mpd", PlaybackFailure::Protected),
+        ("RawTs", "/raw.ts", PlaybackFailure::Unsupported),
+        ("Page", "/page", PlaybackFailure::Unsupported),
+        ("Widevine", "/widevine.m3u8", PlaybackFailure::Protected),
+        ("Forbidden", "/forbidden.m3u8", PlaybackFailure::Refused),
+        ("Geo", "/geo.m3u8", PlaybackFailure::Refused),
+        ("Gone", "/gone.m3u8", PlaybackFailure::NotFound),
+        ("Broken", "/broken.m3u8", PlaybackFailure::NoAnswer),
+        (
+            "Nowhere",
+            "http://nowhere.test/x.m3u8",
+            PlaybackFailure::NoAnswer,
+        ),
+    ] {
+        let url = if p.starts_with("http") {
+            p.to_owned()
+        } else {
+            at(&server, "a.test", p)
+        };
+        let id = channel(&env, name, &url);
+        assert_eq!(start_failure(&env, &id).await, reason, "{name}");
+    }
+    assert!(
+        env.state.playback().current("x").is_none(),
+        "a failed start leaves no session"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_server_that_never_answers_ends_within_the_timeout() {
+    let server = MockServer::start().await;
+    serve_delayed(
+        &server,
+        "/slow.m3u8",
+        PLAYLIST.into(),
+        Duration::from_secs(30),
+    )
+    .await;
+    let env = env();
+    env.set("network_timeout_secs", "2");
+    let id = channel(&env, "Slow", &at(&server, "a.test", "/slow.m3u8"));
+    let began = Instant::now();
+    assert_eq!(start_failure(&env, &id).await, PlaybackFailure::NoAnswer);
+    assert!(began.elapsed() < Duration::from_secs(4), "FR-010");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn private_address_blocked() {
+    let server = MockServer::start().await;
+    let env = env();
+    let began = Instant::now();
+    for (name, url) in [
+        ("Lan", "http://192.168.1.1/live.m3u8".to_owned()),
+        ("Ten", "http://10.0.0.1/live.m3u8".to_owned()),
+        ("Named", at(&server, "private.test", "/live.m3u8")),
+    ] {
+        let id = channel(&env, name, &url);
+        assert_eq!(
+            start_failure(&env, &id).await,
+            PlaybackFailure::BlockedAddress,
+            "{name}"
+        );
+    }
+    assert!(
+        began.elapsed() < Duration::from_millis(500),
+        "no connection is tried"
+    );
+    assert!(server.received_requests().await.unwrap().is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn redirect_to_private_blocked() {
+    // The test policy allows loopback, where the mock servers live, so the targets are a
+    // private address and a name that resolves to one (production also blocks loopback).
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/hop.m3u8"))
+        .respond_with(redirect("http://192.168.1.1/live.m3u8"))
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/hop2.m3u8"))
+        .respond_with(redirect(&at(&server, "private.test", "/live.m3u8")))
+        .mount(&server)
+        .await;
+    let env = env();
+    for name in ["Hop", "Hop2"] {
+        let p = format!("/{}.m3u8", name.to_lowercase());
+        let id = channel(&env, name, &at(&server, "a.test", &p));
+        assert_eq!(
+            start_failure(&env, &id).await,
+            PlaybackFailure::BlockedAddress,
+            "{name}"
+        );
+    }
+    assert_eq!(
+        server.received_requests().await.unwrap().len(),
+        2,
+        "only the first hop of each reached a server"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn drm_key_in_later_playlist_is_403() {
+    let server = MockServer::start().await;
+    serve(
+        &server,
+        "/m/master.m3u8",
+        200,
+        b"#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000\nvariant.m3u8\n".to_vec(),
+    )
+    .await;
+    serve(&server, "/m/variant.m3u8", 200, media("hls_widevine.m3u8")).await;
+    let env = env();
+    let id = channel(&env, "Drm", &at(&server, "a.test", "/m/master.m3u8"));
+    let (session, kind, path) = start(&env, &id).await;
+    assert_eq!(kind, PlaybackKind::Hls);
+    let variant = links(&text(&get(&env, &path).await))[0].clone();
+    let r = get(&env, &variant).await;
+    assert_eq!(r.status, 403);
+    assert!(r.body.is_empty());
+    assert_eq!(
+        env.state.playback_failure(&session),
+        Some(PlaybackFailure::Protected)
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn segment_404_is_recorded() {
+    let server = MockServer::start().await;
+    serve(&server, "/s/live.m3u8", 200, PLAYLIST.into()).await;
+    // `seg.ts` is not mounted: the server answers 404.
+    let env = env();
+    let id = channel(&env, "Seg", &at(&server, "a.test", "/s/live.m3u8"));
+    let (session, _, path) = start(&env, &id).await;
+    assert_eq!(env.state.playback_failure(&session), None);
+    let segment = links(&text(&get(&env, &path).await))[0].clone();
+    assert_eq!(get(&env, &segment).await.status, 404);
+    assert_eq!(
+        env.state.playback_failure(&session),
+        Some(PlaybackFailure::NotFound)
+    );
+    // Stopped sessions have no failure to report.
+    env.state.stop_playback_session(&session);
+    assert_eq!(env.state.playback_failure(&session), None);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn unreachable_requests_after_the_reconnect_read_as_offline() {
+    let server = MockServer::start().await;
+    // The variant lives on a host that does not resolve, as with no network.
+    serve(
+        &server,
+        "/o/master.m3u8",
+        200,
+        b"#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000\nhttp://nowhere.test/v.m3u8\n".to_vec(),
+    )
+    .await;
+    let env = env();
+    let id = channel(&env, "Off", &at(&server, "a.test", "/o/master.m3u8"));
+    let (session, _, path) = start(&env, &id).await;
+    let variant = links(&text(&get(&env, &path).await))[0].clone();
+    assert_eq!(get(&env, &variant).await.status, 502);
+    assert_eq!(
+        env.state.playback_failure(&session),
+        Some(PlaybackFailure::NoAnswer),
+        "one failure is not offline"
+    );
+    assert_eq!(get(&env, &variant).await.status, 502);
+    assert_eq!(
+        env.state.playback_failure(&session),
+        Some(PlaybackFailure::Offline)
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn logs_contain_hosts_only() {
+    let server = MockServer::start().await;
+    serve(&server, "/logs-secret/live.m3u8", 200, PLAYLIST.into()).await;
+    serve(&server, "/logs-gone/live.m3u8", 404, Vec::new()).await;
+    let env = env();
+    let ok = channel(
+        &env,
+        "LogOk",
+        &at(&server, "c.test", "/logs-secret/live.m3u8?token=s3cret"),
+    );
+    let gone = channel(
+        &env,
+        "LogGone",
+        &at(&server, "d.test", "/logs-gone/live.m3u8?token=s3cret"),
+    );
+    let (session, _, path) = start(&env, &ok).await;
+    let segment = links(&text(&get(&env, &path).await))[0].clone();
+    get(&env, &segment).await;
+    env.state.stop_playback_session(&session);
+    start_failure(&env, &gone).await;
+
+    let lines: Vec<String> = logs()
+        .into_iter()
+        .filter(|l| l.contains("c.test") || l.contains("d.test"))
+        .collect();
+    let all = lines.join("\n");
+    assert!(
+        all.contains("playback started host=c.test kind=hls"),
+        "{all}"
+    );
+    assert!(
+        all.contains("stream request refused host=c.test reason=not_found"),
+        "{all}"
+    );
+    assert!(all.contains("playback stopped host=c.test"), "{all}");
+    assert!(
+        all.contains("playback failed host=d.test reason=not_found"),
+        "{all}"
+    );
+    for secret in [
+        "s3cret",
+        "logs-secret",
+        "logs-gone",
+        "live.m3u8",
+        "seg.ts",
+        "http",
+    ] {
+        assert!(!all.contains(secret), "{secret} leaked: {all}");
+    }
 }

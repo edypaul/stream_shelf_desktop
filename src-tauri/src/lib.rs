@@ -181,6 +181,7 @@ pub fn run() {
             commands::scan::check_channel,
             commands::playback::start_playback,
             commands::playback::stop_playback,
+            commands::playback::playback_failure,
             commands::playback::set_player_fullscreen,
         ])
         .build(tauri::generate_context!())

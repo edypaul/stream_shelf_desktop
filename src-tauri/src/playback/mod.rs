@@ -70,6 +70,19 @@ impl Resources {
     }
 }
 
+/// Upstream requests in a row that reached no server before a session's failure reads as
+/// `offline` (research.md R8): the player's reconnect reloads the playlist, and `hls.js`
+/// retries it, so a working network answers at least one of them.
+pub const OFFLINE_AFTER: u32 = 2;
+
+/// data-model.md `PlaybackSession.lastFailure`, plus the run of unreachable requests that
+/// tells `offline` from one host being down.
+#[derive(Debug, Default)]
+struct Failures {
+    last: Option<PlaybackFailure>,
+    unreachable_in_a_row: u32,
+}
+
 /// What a new session is created from.
 #[derive(Debug, Clone)]
 pub struct NewSession {
@@ -102,7 +115,7 @@ pub struct Session {
     pub started_at: Instant,
     resources: Mutex<Resources>,
     first_body: Mutex<Option<Vec<u8>>>,
-    last_failure: Mutex<Option<PlaybackFailure>>,
+    failures: Mutex<Failures>,
 }
 
 impl Session {
@@ -134,13 +147,32 @@ impl Session {
         lock(&self.first_body).take()
     }
 
-    /// data-model.md `PlaybackSession.lastFailure` (research.md R8).
-    pub fn set_failure(&self, failure: PlaybackFailure) {
-        *lock(&self.last_failure) = Some(failure);
+    /// Record an upstream failure (research.md R8). `unreachable` means the request
+    /// reached no server (DNS or connection failure).
+    pub fn record_failure(&self, failure: PlaybackFailure, unreachable: bool) {
+        let mut f = lock(&self.failures);
+        f.last = Some(failure);
+        f.unreachable_in_a_row = if unreachable {
+            f.unreachable_in_a_row + 1
+        } else {
+            0
+        };
     }
 
-    pub fn last_failure(&self) -> Option<PlaybackFailure> {
-        *lock(&self.last_failure)
+    /// Record an upstream answer that was served.
+    pub fn record_success(&self) {
+        lock(&self.failures).unreachable_in_a_row = 0;
+    }
+
+    /// The reason to show for this session (contracts/commands.md `playback_failure`):
+    /// `offline` when the latest requests all reached no server, else the last failure.
+    pub fn failure(&self) -> Option<PlaybackFailure> {
+        let f = lock(&self.failures);
+        if f.unreachable_in_a_row >= OFFLINE_AFTER {
+            Some(PlaybackFailure::Offline)
+        } else {
+            f.last
+        }
     }
 }
 
@@ -221,7 +253,7 @@ impl PlaybackService {
             started_at: Instant::now(),
             resources: Mutex::new(Resources::default()),
             first_body: Mutex::new(None),
-            last_failure: Mutex::new(None),
+            failures: Mutex::new(Failures::default()),
         });
         let kind = match new.kind {
             PlaybackKind::Hls => ResourceKind::Playlist,
@@ -503,8 +535,32 @@ mod tests {
     fn failures_are_remembered() {
         let service = PlaybackService::new();
         let s = start(&service, "1");
-        assert_eq!(s.last_failure(), None);
-        s.set_failure(PlaybackFailure::NotFound);
-        assert_eq!(s.last_failure(), Some(PlaybackFailure::NotFound));
+        assert_eq!(s.failure(), None);
+        s.record_failure(PlaybackFailure::NotFound, false);
+        assert_eq!(s.failure(), Some(PlaybackFailure::NotFound));
+        // A served answer does not clear the reason.
+        s.record_success();
+        assert_eq!(s.failure(), Some(PlaybackFailure::NotFound));
+    }
+
+    #[test]
+    fn unreachable_requests_in_a_row_read_as_offline() {
+        let service = PlaybackService::new();
+        let s = start(&service, "1");
+        s.record_failure(PlaybackFailure::NoAnswer, true);
+        assert_eq!(
+            s.failure(),
+            Some(PlaybackFailure::NoAnswer),
+            "one is not enough"
+        );
+        s.record_failure(PlaybackFailure::NoAnswer, true);
+        assert_eq!(s.failure(), Some(PlaybackFailure::Offline));
+        // Any answer breaks the run.
+        s.record_success();
+        assert_eq!(s.failure(), Some(PlaybackFailure::NoAnswer));
+        s.record_failure(PlaybackFailure::NoAnswer, true);
+        s.record_failure(PlaybackFailure::NotFound, false);
+        s.record_failure(PlaybackFailure::NoAnswer, true);
+        assert_eq!(s.failure(), Some(PlaybackFailure::NoAnswer));
     }
 }

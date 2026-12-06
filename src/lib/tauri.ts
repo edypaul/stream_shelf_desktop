@@ -22,6 +22,7 @@ import type { DiscoverPage } from "./bindings/DiscoverPage";
 import type { DiscoverQuery } from "./bindings/DiscoverQuery";
 import type { ImportOutcome } from "./bindings/ImportOutcome";
 import type { SourceSummary } from "./bindings/SourceSummary";
+import type { PlaybackFailure } from "./bindings/PlaybackFailure";
 import type { PlaybackStart } from "./bindings/PlaybackStart";
 
 export type { AppError, AppStatus, Settings, SettingsPatch };
@@ -167,7 +168,7 @@ export const listBrowseEntries = (kind: BrowseKind): Promise<BrowseEntry[]> =>
   call<BrowseEntry[]>("list_browse_entries", { kind });
 
 // --- Playback (005 contracts/commands.md) ------------------------------------------------
-export type { PlaybackFailure } from "./bindings/PlaybackFailure";
+export type { PlaybackFailure };
 export type { PlaybackKind } from "./bindings/PlaybackKind";
 export type { PlayerChannel } from "./bindings/PlayerChannel";
 export type { RecentEntry } from "./bindings/RecentEntry";
@@ -185,6 +186,10 @@ export const stopPlayback = async (sessionId: string | null): Promise<void> => {
 };
 
 /** Full screen is set from Rust, so the webview needs no window permission. */
+/** The gateway's recorded reason for a session that stopped playing (research.md R8). */
+export const playbackFailure = (sessionId: string): Promise<PlaybackFailure | null> =>
+  call<PlaybackFailure | null>("playback_failure", { sessionId });
+
 export const setPlayerFullscreen = async (on: boolean): Promise<void> => {
   await call<null>("set_player_fullscreen", { on });
 };

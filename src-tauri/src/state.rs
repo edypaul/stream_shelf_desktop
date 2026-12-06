@@ -12,7 +12,7 @@ use crate::db::{self, DB_FILE_NAME};
 use crate::errors::AppError;
 use crate::logos::{self, LogoService};
 use crate::models::app_status::{AppStatus, DataStoreErrorCode, DataStoreState};
-use crate::models::playback::PlaybackStart;
+use crate::models::playback::{PlaybackFailure, PlaybackStart};
 use crate::models::settings::{Settings, SettingsPatch};
 use crate::net::Net;
 use crate::playback::{PlaybackService, StartError, StartRequest};
@@ -251,6 +251,12 @@ impl AppState {
         if let Some(session) = self.playback.stop(id) {
             crate::playback::log_stopped(&session);
         }
+    }
+
+    /// The reason session `id` failed, as recorded by the gateway (contracts/commands.md
+    /// `playback_failure`). `None` for an unknown or stopped session.
+    pub fn playback_failure(&self, id: &str) -> Option<PlaybackFailure> {
+        self.playback.current(id).and_then(|s| s.failure())
     }
 
     /// Stop playback when the main window closes or the app exits (contracts/commands.md

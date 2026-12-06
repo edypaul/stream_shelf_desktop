@@ -192,20 +192,22 @@
 
 ### Tests for User Story 2
 
-- [ ] T032 [P] [US2] Add failure-detection unit tests to `src-tauri/src/playback/detect.rs` (research.md R4, R8):
+- [X] T032 [P] [US2] Add failure-detection unit tests to `src-tauri/src/playback/detect.rs` (research.md R4, R8):
   - DASH gives `unsupported`, or `protected` when it declares content protection;
   - HLS with `SAMPLE-AES` or a DRM `KEYFORMAT` gives `protected`;
   - MPEG-TS sync bytes, HTML and unknown bytes give `unsupported`;
   - HTTP status mapping: 401, 403 and 451 give `refused`; 404 and 410 give `not_found`; 5xx gives `no_answer`;
   - `FetchError` mapping: Blocked gives `blocked_address`; Dns, Connect and Timeout give `no_answer`.
-- [ ] T033 [P] [US2] Add US2 cases to `src-tauri/tests/playback.rs`:
+- [X] T033 [P] [US2] Add US2 cases to `src-tauri/tests/playback.rs`:
   - one start per reason: DASH, raw TS, HTML, protected HLS, 403, 404, 500, and a server that never answers (ends within the network timeout);
   - `private_address_blocked`: `192.168.1.1` returns `blocked_address`, and the test resolver records no lookup or connection;
   - `redirect_to_private_blocked`: a redirect from a public host to a loopback host stops before the second request;
   - `drm_key_in_later_playlist_is_403`: `playback_failure` then returns `protected`;
   - `segment_404_is_recorded`: `playback_failure` returns `not_found`;
   - `logs_contain_hosts_only`: captured log lines contain the host but no path, query or full address.
-- [ ] T034 [P] [US2] Add error tests to `src/features/player/PlayerView.test.tsx`:
+
+  (Done: the test policy allows loopback, where the mock servers live, so the redirect targets are `192.168.1.1` and a name resolving to a private address. The test resolver keeps no record of lookups; `private_address_blocked` checks that no request reached the server and that the failure came back within 500 ms. Also added `unreachable_requests_after_the_reconnect_read_as_offline` and `a_server_that_never_answers_ends_within_the_timeout`.)
+- [X] T034 [P] [US2] Add error tests to `src/features/player/PlayerView.test.tsx`:
   - each `PlaybackFailure` shows its message, advice and actions from contracts/ui.md "Playback errors", in a `role="alert"` with focus on the first action;
   - Try again starts a new session;
   - Check again calls `check_channel` and shows "Checked just now: …";
@@ -218,16 +220,18 @@
 
 ### Implementation for User Story 2
 
-- [ ] T035 [US2] Implement failure detection and mapping in `src-tauri/src/playback/detect.rs` (data-model.md `PlaybackFailure`). Make T032 pass.
-- [ ] T036 [US2] Return `status: "failed"` with the failure from `PlaybackService::start` and `start_playback`, logging `playback failed host=… reason=…`.
-- [ ] T037 [US2] In the gateway, record upstream failures in `PlaybackSession.lastFailure` (data-model.md). Blocked addresses and redirects give `403`, and DRM keys in later playlists give `403` `protected`. Log refusals at debug as `stream request refused host=… reason=…` (research.md R13).
-- [ ] T038 [US2] Implement the `playback_failure` command in `src-tauri/src/commands/playback.rs`, register it, regenerate bindings, and add its wrapper to `src/lib/tauri.ts`. The gateway records `offline` when every upstream request of the session after the reconnect failed to connect (research.md R8). Make T033 pass.
-- [ ] T039 [US2] Add to `src/features/player/playerStore.ts` and `engine.ts`:
+- [X] T035 [US2] Implement failure detection and mapping in `src-tauri/src/playback/detect.rs` (data-model.md `PlaybackFailure`). Make T032 pass. (Done: other 4xx give `refused` and unfollowable 1xx/3xx give `no_answer`; an invalid address gives `not_found` and too many redirects `refused`. DASH manifests, like HLS playlists, are read whole up to the cap so late `ContentProtection` is seen. `validation::hls::is_protected` and `validation::dash::is_protected` were added for this.)
+- [X] T036 [US2] Return `status: "failed"` with the failure from `PlaybackService::start` and `start_playback`, logging `playback failed host=… reason=…`.
+- [X] T037 [US2] In the gateway, record upstream failures in `PlaybackSession.lastFailure` (data-model.md). Blocked addresses and redirects give `403`, and DRM keys in later playlists give `403` `protected`. Log refusals at debug as `stream request refused host=… reason=…` (research.md R13).
+- [X] T038 [US2] Implement the `playback_failure` command in `src-tauri/src/commands/playback.rs`, register it, regenerate bindings, and add its wrapper to `src/lib/tauri.ts`. The gateway records `offline` when every upstream request of the session after the reconnect failed to connect (research.md R8). Make T033 pass. (Done: `offline` is recorded as two upstream requests in a row that reached no server (DNS or connection failure) with no answer between (`OFFLINE_AFTER`). This covers the reload after the reconnect and its retries without the gateway having to know which request is the reconnect.)
+- [X] T039 [US2] Add to `src/features/player/playerStore.ts` and `engine.ts`:
   - the 15 s start limit (FR-010);
   - the 8 s stall watchdog with a single reconnect (FR-011, research.md R9);
   - mapping of engine errors to `playback_failure` or a local `unsupported`;
   - `offline` detection: `navigator.onLine === false`, or `playback_failure` returning `offline` after the reconnect (research.md R8).
-- [ ] T040 [US2] Add the error panel to `src/features/player/PlayerView.tsx` per contracts/ui.md "Playback errors". Each reason shows exactly the actions in that table, which is the authority for FR-009; Check again reuses `check_channel` and does not change playback. Make T034 pass.
+
+  (Done: the stall watchdog lives in `PlayerView.tsx`, polling `currentTime` each second, so the tests can drive it with the engine mocked. The reconnect bumps `attempt`, which re-attaches the engine to the same session. `stall()` and `engineFailed()` in the store decide between the reconnect and the failure.)
+- [X] T040 [US2] Add the error panel to `src/features/player/PlayerView.tsx` per contracts/ui.md "Playback errors". Each reason shows exactly the actions in that table, which is the authority for FR-009; Check again reuses `check_channel` and does not change playback. Make T034 pass. (Done: texts and actions live in `src/features/player/failures.ts`. A command error that is not a playback failure (for example a turned-off source) shows its message with Close only.)
 
 **Checkpoint**: all eight reasons are reachable and tested; US1 and US2 together meet the phase acceptance criterion.
 

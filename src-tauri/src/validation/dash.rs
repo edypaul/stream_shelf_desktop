@@ -24,6 +24,25 @@ pub fn is_mpd(bytes: &[u8]) -> bool {
     Document::parse(&text).is_ok_and(|doc| doc.root_element().tag_name().name() == "MPD")
 }
 
+/// Whether text that starts like XML names an `MPD` element early on, even when it was cut
+/// short before the end (a manifest read up to a cap).
+pub fn looks_like_mpd(bytes: &[u8]) -> bool {
+    let start = sniff::text_start(bytes);
+    start.starts_with(b"<") && start.windows(4).any(|w| w == b"<MPD" || w == b":MPD")
+}
+
+/// Whether a manifest declares `ContentProtection` (research.md R4). A manifest that does
+/// not parse is searched as text.
+pub fn is_protected(bytes: &[u8]) -> bool {
+    let text = String::from_utf8_lossy(sniff::text_start(bytes));
+    match Document::parse(&text) {
+        Ok(doc) => doc
+            .descendants()
+            .any(|n| n.is_element() && n.tag_name().name() == "ContentProtection"),
+        Err(_) => text.contains("ContentProtection"),
+    }
+}
+
 fn children<'a, 'i>(node: Node<'a, 'i>, name: &'static str) -> impl Iterator<Item = Node<'a, 'i>> {
     node.children()
         .filter(move |n| n.is_element() && n.tag_name().name() == name)
