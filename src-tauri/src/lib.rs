@@ -182,6 +182,9 @@ pub fn run() {
             commands::playback::start_playback,
             commands::playback::stop_playback,
             commands::playback::playback_failure,
+            commands::playback::playback_started,
+            commands::playback::list_recent,
+            commands::playback::clear_playback_history,
             commands::playback::set_player_fullscreen,
         ])
         .build(tauri::generate_context!())

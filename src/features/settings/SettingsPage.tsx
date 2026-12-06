@@ -1,5 +1,6 @@
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import * as AlertDialog from "@radix-ui/react-alert-dialog";
+import { clearPlaybackHistory, listRecent } from "../../lib/tauri";
 import { useAppStatusStore } from "../../stores/appStatusStore";
 import { useSettingsStore } from "../../stores/settingsStore";
 import { AboutDiagnostics } from "./AboutDiagnostics";
@@ -47,11 +48,73 @@ function RestoreDefaults({ onConfirm }: { onConfirm: () => void }) {
   );
 }
 
+/**
+ * Asked after Keep playback history is turned off while there is history (contracts/ui.md
+ * "Settings → Keep playback history"). The setting is already saved as off either way.
+ */
+function DeleteHistoryDialog({ count, onDone }: { count: number | null; onDone: () => void }) {
+  return (
+    <AlertDialog.Root open={count !== null} onOpenChange={(open) => !open && onDone()}>
+      <AlertDialog.Portal>
+        <AlertDialog.Overlay className="fixed inset-0 bg-black/70" />
+        <AlertDialog.Content
+          onCloseAutoFocus={(e) => {
+            e.preventDefault();
+            onDone();
+          }}
+          className="fixed left-1/2 top-1/2 w-[28rem] max-w-[90vw] -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border bg-surface p-6 shadow-2xl"
+        >
+          <AlertDialog.Title className="text-lg font-semibold">
+            Delete playback history too?
+          </AlertDialog.Title>
+          <AlertDialog.Description className="mt-2 text-muted">
+            {`Recently Played has ${count ?? 0} channel${count === 1 ? "" : "s"}.`}
+          </AlertDialog.Description>
+          <div className="mt-6 flex justify-end gap-3">
+            <AlertDialog.Cancel
+              className={`${buttonBase} border border-border bg-surface-2 text-text hover:bg-border`}
+            >
+              Keep history
+            </AlertDialog.Cancel>
+            <AlertDialog.Action
+              onClick={() => void clearPlaybackHistory().catch(() => {})}
+              className={`${buttonBase} border border-danger/60 bg-surface-2 text-danger hover:bg-danger/10`}
+            >
+              Delete
+            </AlertDialog.Action>
+          </div>
+        </AlertDialog.Content>
+      </AlertDialog.Portal>
+    </AlertDialog.Root>
+  );
+}
+
 /** Settings screen with auto-save, validation, restore defaults (spec US2) and diagnostics (US3). */
 export function SettingsPage() {
   const { settings, loadError, fieldStatus, announcement, load, update, reset } =
     useSettingsStore();
   const status = useAppStatusStore((s) => s.status);
+  const [historyCount, setHistoryCount] = useState<number | null>(null);
+  /** The switch that opened the delete question, to return focus to. */
+  const historySwitch = useRef<HTMLElement | null>(null);
+
+  function save(key: (typeof SETTING_FIELDS)[number]["key"], value: boolean | number) {
+    void update(key, value);
+    if (key === "keepPlaybackHistory" && value === false) {
+      historySwitch.current = document.activeElement as HTMLElement | null;
+      void listRecent(0, 1).then(
+        (page) => {
+          if (page && page.total > 0) setHistoryCount(page.total);
+        },
+        () => {},
+      );
+    }
+  }
+
+  function closeHistoryDialog() {
+    setHistoryCount(null);
+    historySwitch.current?.focus();
+  }
 
   useEffect(() => {
     if (!settings) void load();
@@ -93,12 +156,14 @@ export function SettingsPage() {
                 field={field}
                 settings={settings}
                 status={fieldStatus[field.key]}
-                onSave={(value) => void update(field.key, value)}
+                onSave={(value) => save(field.key, value)}
               />
             ))}
           </div>
         )}
       </section>
+
+      <DeleteHistoryDialog count={historyCount} onDone={closeHistoryDialog} />
 
       <SourcesSection />
 

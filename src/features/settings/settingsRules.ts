@@ -65,8 +65,7 @@ export const SETTING_FIELDS: readonly SettingField[] = [
     key: "keepPlaybackHistory",
     kind: "bool",
     label: "Keep playback history",
-    description: "Remember recently played channels on this device.",
-    future: true,
+    description: "Remember the channels you play on this device, for Recently Played.",
   },
   {
     key: "showChannelLogos",

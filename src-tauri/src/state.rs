@@ -6,13 +6,13 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use rusqlite::Connection;
+use rusqlite::{Connection, OptionalExtension};
 
 use crate::db::{self, DB_FILE_NAME};
 use crate::errors::AppError;
 use crate::logos::{self, LogoService};
 use crate::models::app_status::{AppStatus, DataStoreErrorCode, DataStoreState};
-use crate::models::playback::{PlaybackFailure, PlaybackStart};
+use crate::models::playback::{PlaybackFailure, PlaybackStart, RecentPage};
 use crate::models::settings::{Settings, SettingsPatch};
 use crate::net::Net;
 use crate::playback::{PlaybackService, StartError, StartRequest};
@@ -257,6 +257,42 @@ impl AppState {
     /// `playback_failure`). `None` for an unknown or stopped session.
     pub fn playback_failure(&self, id: &str) -> Option<PlaybackFailure> {
         self.playback.current(id).and_then(|s| s.failure())
+    }
+
+    /// The first frame played (contracts/commands.md `playback_started`): while Keep
+    /// playback history is on, record the session's stream for Recently Played. Unknown
+    /// or old sessions are ignored.
+    pub fn playback_started(&self, id: &str) -> Result<(), AppError> {
+        let Some(session) = self.playback.current(id) else {
+            return Ok(());
+        };
+        self.with_db(|conn| {
+            if !db::settings::load(conn)?.keep_playback_history {
+                return Ok(());
+            }
+            let name: Option<String> = conn
+                .query_row(
+                    "SELECT name FROM channels WHERE id = ?1",
+                    [&session.channel_id],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            match name {
+                Some(name) => db::history::record(conn, &session.stream_key, &name, &db::now()),
+                // Removed while playing: nothing to name the entry by.
+                None => Ok(()),
+            }
+        })
+    }
+
+    /// Recently Played, newest first (contracts/commands.md `list_recent`).
+    pub fn list_recent(&self, offset: u32, limit: u32) -> Result<RecentPage, AppError> {
+        self.with_db(|conn| db::history::list_recent(conn, offset, limit))
+    }
+
+    /// Delete all playback history (contracts/commands.md `clear_playback_history`).
+    pub fn clear_playback_history(&self) -> Result<(), AppError> {
+        self.with_db(|conn| db::history::clear(conn))
     }
 
     /// Stop playback when the main window closes or the app exits (contracts/commands.md

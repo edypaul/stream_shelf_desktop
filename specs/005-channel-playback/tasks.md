@@ -245,35 +245,37 @@
 
 ### Tests for User Story 3
 
-- [ ] T041 [P] [US3] Write unit tests in `src-tauri/src/db/history.rs` (in-memory DB):
+- [X] T041 [P] [US3] Write unit tests in `src-tauri/src/db/history.rs` (in-memory DB):
   - an upsert keeps one row per data-model.md `PlaybackHistory.streamKey` and moves it to the top by `PlaybackHistory.lastPlayedAt`;
   - `PlaybackHistory.channelName` snapshots are updated;
   - pruning keeps the newest 200 rows;
   - `list_recent` pages newest first, limit 1–200;
   - entries resolve to the primary channel of a turned-on source, or to `channelId: null` with the snapshot name;
   - `clear` deletes every row.
-- [ ] T042 [P] [US3] Add history cases to `src-tauri/tests/playback.rs`:
+- [X] T042 [P] [US3] Add history cases to `src-tauri/tests/playback.rs`:
   - `history_only_with_setting_on`: `playback_started` records nothing while the setting is off and does nothing for unknown or old sessions;
   - `history_keeps_unavailable_entries`: turning the source off keeps the row, which is listed as unavailable.
-- [ ] T043 [P] [US3] Write `src/features/recent/RecentPage.test.tsx` (contracts/ui.md "Recently Played"):
+- [X] T043 [P] [US3] Write `src/features/recent/RecentPage.test.tsx` (contracts/ui.md "Recently Played"):
   - rows are newest first with "Played … ago" and the health chip;
   - choosing a row opens the detail panel with Play;
   - unavailable rows say "No longer available" and cannot be opened;
   - Clear history shows a confirmation, then calls `clear_playback_history`;
   - the empty and history-off states;
   - paging while scrolling.
-- [ ] T044 [P] [US3] Add tests to `src/features/settings/SettingsPage.test.tsx`:
+
+  (Done: also updates health from live events. The 003 AppShell test that expected a placeholder at `/recent` now covers `/playlists` only.)
+- [X] T044 [P] [US3] Add tests to `src/features/settings/SettingsPage.test.tsx`:
   - Keep playback history no longer shows "Takes effect in a future update";
   - turning it off with history present shows "Delete playback history too?";
   - Keep history saves off only, and Delete also calls `clear_playback_history`.
 
 ### Implementation for User Story 3
 
-- [ ] T045 [US3] Implement `src-tauri/src/db/history.rs` (research.md R12): upsert of data-model.md `PlaybackHistory.streamKey`, `PlaybackHistory.channelName` and `PlaybackHistory.lastPlayedAt`, pruning to 200, `list_recent(offset, limit)` returning `RecentPage`, and `clear`. Make T041 pass.
-- [ ] T046 [US3] Implement the `playback_started`, `list_recent` and `clear_playback_history` commands in `src-tauri/src/commands/playback.rs`. `playback_started` writes only while data-model.md `Settings.keepPlaybackHistory` is on and the session is current. Register the commands, regenerate bindings and add their wrappers in `src/lib/tauri.ts`. Make T042 pass.
-- [ ] T047 [US3] Call `playback_started` from `src/features/player/playerStore.ts` at the first frame.
-- [ ] T048 [US3] Replace the placeholder in `src/features/recent/RecentPage.tsx` with the list, the detail panel, Clear history and the empty states (contracts/ui.md). Refresh health from `channel-health-updated`. Make T043 pass.
-- [ ] T049 [US3] In `src/features/settings/settingsRules.ts`, remove the future hint from Keep playback history and update its description. In `src/features/settings/SettingsPage.tsx`, add the "Delete playback history too?" `alertdialog` (contracts/ui.md "Settings → Keep playback history"). Make T044 pass.
+- [X] T045 [US3] Implement `src-tauri/src/db/history.rs` (research.md R12): upsert of data-model.md `PlaybackHistory.streamKey`, `PlaybackHistory.channelName` and `PlaybackHistory.lastPlayedAt`, pruning to 200, `list_recent(offset, limit)` returning `RecentPage`, and `clear`. Make T041 pass. (Done: the name snapshot is trimmed and capped at 200 characters, with "Unnamed channel" for an empty name, to satisfy the table's length check. `count` is added for the Settings question.)
+- [X] T046 [US3] Implement the `playback_started`, `list_recent` and `clear_playback_history` commands in `src-tauri/src/commands/playback.rs`. `playback_started` writes only while data-model.md `Settings.keepPlaybackHistory` is on and the session is current. Register the commands, regenerate bindings and add their wrappers in `src/lib/tauri.ts`. Make T042 pass. (Done: the name recorded is the channel's current name at the first frame. If the channel was removed while playing, nothing is recorded. No new bindings were needed: `RecentEntry` and `RecentPage` came in Phase 2.)
+- [X] T047 [US3] Call `playback_started` from `src/features/player/playerStore.ts` at the first frame. (Done: only the first frame after Play or Try again counts; a frame after the automatic reconnect does not.)
+- [X] T048 [US3] Replace the placeholder in `src/features/recent/RecentPage.tsx` with the list, the detail panel, Clear history and the empty states (contracts/ui.md). Refresh health from `channel-health-updated`. Make T043 pass. (Done: pages of 50 entries load as the list nears its end. History holds at most 200 rows, so the list is not virtualized. With the setting off, the empty state links to Settings; entries already kept are still listed.)
+- [X] T049 [US3] In `src/features/settings/settingsRules.ts`, remove the future hint from Keep playback history and update its description. In `src/features/settings/SettingsPage.tsx`, add the "Delete playback history too?" `alertdialog` (contracts/ui.md "Settings → Keep playback history"). Make T044 pass. (Done: the setting is saved as off first, then `list_recent(0, 1)` gives the count; with no history nothing is asked. Focus returns to the switch.)
 
 **Checkpoint**: all three stories work on their own and together.
 

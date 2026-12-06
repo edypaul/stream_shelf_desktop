@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 use common::{
     Env, Recording, at, env, logs, media, serve, serve_delayed, serve_hls_chain, serve_mp4,
 };
+use streamshelf_lib::db::sources;
 use streamshelf_lib::models::playback::{PlaybackFailure, PlaybackKind, PlaybackStart};
 use streamshelf_lib::models::scan::{ScanOutcome, ScanState, ScanTrigger};
 use streamshelf_lib::playback::STREAM_ORIGIN;
@@ -726,4 +727,62 @@ async fn logs_contain_hosts_only() {
     ] {
         assert!(!all.contains(secret), "{secret} leaked: {all}");
     }
+}
+
+// ---------- 005 T042: history (US3, research.md R12) ----------
+
+#[tokio::test(flavor = "multi_thread")]
+async fn history_only_with_setting_on() {
+    let server = MockServer::start().await;
+    let chain = serve_hls_chain(&server).await;
+    let env = env();
+    let id = channel(&env, "Chain", &chain.master_url);
+
+    // Unknown and old sessions record nothing.
+    env.state.playback_started(UNKNOWN_SESSION).unwrap();
+    let (old, _, _) = start(&env, &id).await;
+    env.state.stop_playback_session(&old);
+    env.state.playback_started(&old).unwrap();
+    assert_eq!(env.state.list_recent(0, 50).unwrap().total, 0);
+
+    // Off: nothing is recorded.
+    env.set("keep_playback_history", "false");
+    let (session, _, _) = start(&env, &id).await;
+    env.state.playback_started(&session).unwrap();
+    assert_eq!(env.state.list_recent(0, 50).unwrap().total, 0);
+
+    // On (the default): one row per stream, newest first.
+    env.set("keep_playback_history", "true");
+    env.state.playback_started(&session).unwrap();
+    env.state.playback_started(&session).unwrap();
+    let page = env.state.list_recent(0, 50).unwrap();
+    assert_eq!(page.total, 1);
+    assert_eq!(page.items[0].channel_id.as_deref(), Some(id.as_str()));
+    assert_eq!(page.items[0].name, "Chain");
+
+    env.state.clear_playback_history().unwrap();
+    assert_eq!(env.state.list_recent(0, 50).unwrap().total, 0);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn history_keeps_unavailable_entries() {
+    let server = MockServer::start().await;
+    let chain = serve_hls_chain(&server).await;
+    let env = env();
+    let source = env.add_playlist("news.m3u", &[("Chain", &chain.master_url)]);
+    let id = env.id_of("Chain");
+    let (session, _, _) = start(&env, &id).await;
+    env.state.playback_started(&session).unwrap();
+
+    env.sql(|c| sources::set_enabled(c, &source.id, false).unwrap());
+    let page = env.state.list_recent(0, 50).unwrap();
+    assert_eq!(page.total, 1, "FR-021: the row is kept");
+    let entry = &page.items[0];
+    assert_eq!(entry.channel_id, None);
+    assert_eq!(entry.name, "Chain");
+    assert_eq!(entry.health_status, None);
+
+    env.sql(|c| sources::set_enabled(c, &source.id, true).unwrap());
+    let page = env.state.list_recent(0, 50).unwrap();
+    assert_eq!(page.items[0].channel_id.as_deref(), Some(id.as_str()));
 }

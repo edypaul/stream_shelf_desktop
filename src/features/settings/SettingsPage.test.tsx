@@ -154,18 +154,60 @@ describe("SettingsPage", () => {
     expect(called(calls, "reset_settings")).toHaveLength(0);
   });
 
-  it("keeps the future-update hint only on Keep playback history (003 T043)", async () => {
+  it("Keep playback history no longer says it takes effect later (005 T044)", async () => {
     mockBackend();
     renderRoute("/settings");
-    await screen.findByRole("switch", { name: "Scan on startup" });
-    const hints = screen.getAllByText("Takes effect in a future update");
-    expect(hints).toHaveLength(1);
-    expect(
-      screen.getByRole("switch", { name: "Keep playback history" }),
-    ).toHaveAccessibleDescription(/takes effect in a future update/i);
-    expect(screen.getByRole("switch", { name: "Scan on startup" })).not.toHaveAccessibleDescription(
-      /future update/i,
+    const toggle = await screen.findByRole("switch", { name: "Keep playback history" });
+    expect(screen.queryByText("Takes effect in a future update")).toBeNull();
+    expect(toggle).toHaveAccessibleDescription(
+      "Remember the channels you play on this device, for Recently Played.",
     );
+  });
+
+  it("turning history off with history asks whether to delete it (005 T044)", async () => {
+    const calls = mockBackend({
+      list_recent: () => ({ total: 3, offset: 0, items: [] }),
+      clear_playback_history: () => null,
+    });
+    const { user } = renderRoute("/settings");
+    const toggle = await screen.findByRole("switch", { name: "Keep playback history" });
+    await user.click(toggle);
+    const dialog = await screen.findByRole("alertdialog", {
+      name: "Delete playback history too?",
+    });
+    expect(dialog).toHaveTextContent("Recently Played has 3 channels.");
+    // Saved as off before the answer.
+    expect(called(calls, "update_settings")[0].args).toEqual({
+      patch: { keepPlaybackHistory: false },
+    });
+
+    await user.click(within(dialog).getByRole("button", { name: "Keep history" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(called(calls, "clear_playback_history")).toHaveLength(0);
+    expect(toggle).not.toBeChecked();
+    expect(toggle).toHaveFocus();
+
+    // On again, then off again: Delete clears it.
+    await user.click(toggle);
+    await waitFor(() => expect(toggle).toBeChecked());
+    await user.click(toggle);
+    await user.click(
+      within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Delete" }),
+    );
+    await waitFor(() => expect(called(calls, "clear_playback_history")).toHaveLength(1));
+    expect(called(calls, "update_settings").map((c) => c.args.patch)).toEqual([
+      { keepPlaybackHistory: false },
+      { keepPlaybackHistory: true },
+      { keepPlaybackHistory: false },
+    ]);
+  });
+
+  it("turning history off with no history asks nothing (005 T044)", async () => {
+    const calls = mockBackend({ list_recent: () => ({ total: 0, offset: 0, items: [] }) });
+    const { user } = renderRoute("/settings");
+    await user.click(await screen.findByRole("switch", { name: "Keep playback history" }));
+    await waitFor(() => expect(called(calls, "list_recent")).toHaveLength(1));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
   });
 
   it("offers Show channel logos, off by default, in the privacy section (004 T043)", async () => {

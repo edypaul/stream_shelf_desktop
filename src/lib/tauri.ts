@@ -24,6 +24,7 @@ import type { ImportOutcome } from "./bindings/ImportOutcome";
 import type { SourceSummary } from "./bindings/SourceSummary";
 import type { PlaybackFailure } from "./bindings/PlaybackFailure";
 import type { PlaybackStart } from "./bindings/PlaybackStart";
+import type { RecentPage } from "./bindings/RecentPage";
 
 export type { AppError, AppStatus, Settings, SettingsPatch };
 export type { SettingKey } from "./bindings/SettingKey";
@@ -172,7 +173,7 @@ export type { PlaybackFailure };
 export type { PlaybackKind } from "./bindings/PlaybackKind";
 export type { PlayerChannel } from "./bindings/PlayerChannel";
 export type { RecentEntry } from "./bindings/RecentEntry";
-export type { RecentPage } from "./bindings/RecentPage";
+export type { RecentPage };
 export type { PlaybackStart };
 
 /** Start playing a channel (stops whatever plays). A stream that cannot play is a
@@ -186,6 +187,19 @@ export const stopPlayback = async (sessionId: string | null): Promise<void> => {
 };
 
 /** Full screen is set from Rust, so the webview needs no window permission. */
+/** The first frame played: record it for Recently Played (research.md R12). */
+export const playbackStarted = async (sessionId: string): Promise<void> => {
+  await call<null>("playback_started", { sessionId });
+};
+
+/** Recently Played, newest first; `limit` 1–200. */
+export const listRecent = (offset: number, limit: number): Promise<RecentPage> =>
+  call<RecentPage>("list_recent", { offset, limit });
+
+export const clearPlaybackHistory = async (): Promise<void> => {
+  await call<null>("clear_playback_history");
+};
+
 /** The gateway's recorded reason for a session that stopped playing (research.md R8). */
 export const playbackFailure = (sessionId: string): Promise<PlaybackFailure | null> =>
   call<PlaybackFailure | null>("playback_failure", { sessionId });

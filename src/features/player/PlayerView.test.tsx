@@ -135,6 +135,21 @@ describe("PlayerView", () => {
     expect(within(dialog).getByRole("button", { name: "Pause" })).toHaveFocus();
   });
 
+  it("records the first frame for Recently Played, once (005 T047)", async () => {
+    const calls = backend();
+    const { user } = renderPlayer();
+    await open(user);
+    expect(called(calls, "playback_started")).toHaveLength(0);
+    await firstFrame();
+    expect(called(calls, "playback_started")).toEqual([
+      { cmd: "playback_started", args: { sessionId: "session_ch_1" } },
+    ]);
+    // A frame after the reconnect is not a new play.
+    act(() => usePlayerStore.getState().stall());
+    await firstFrame();
+    expect(called(calls, "playback_started")).toHaveLength(1);
+  });
+
   it("has no LIVE badge for a progressive file", async () => {
     backend("progressive");
     const { user } = renderPlayer();

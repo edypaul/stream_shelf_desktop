@@ -8,6 +8,7 @@ import {
   errorMessage,
   isAppError,
   playbackFailure,
+  playbackStarted,
   setPlayerFullscreen,
   startPlayback,
   stopPlayback,
@@ -220,10 +221,13 @@ export const usePlayerStore = create<PlayerState>()((set, get) => {
     },
 
     markPlaying() {
-      const { status } = get();
+      const { status, sessionId } = get();
       if (status === "starting" || status === "reconnecting") {
         clearStartTimer();
         set({ status: "playing" });
+        // The first frame of this session counts as played (research.md R12); the backend
+        // records it only while Keep playback history is on.
+        if (status === "starting" && sessionId) void playbackStarted(sessionId).catch(() => {});
       }
     },
 

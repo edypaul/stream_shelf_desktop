@@ -3,7 +3,7 @@
 use tauri::{AppHandle, Manager, WebviewWindow};
 
 use crate::errors::AppError;
-use crate::models::playback::{PlaybackFailure, PlaybackStart};
+use crate::models::playback::{PlaybackFailure, PlaybackStart, RecentPage};
 use crate::state::AppState;
 
 #[tauri::command]
@@ -18,6 +18,29 @@ pub fn stop_playback(state: tauri::State<'_, AppState>, session_id: Option<Strin
         Some(id) => state.stop_playback_session(&id),
         None => state.stop_playback(),
     }
+}
+
+/// The first frame played: record it for Recently Played (research.md R12).
+#[tauri::command]
+pub fn playback_started(
+    state: tauri::State<'_, AppState>,
+    session_id: String,
+) -> Result<(), AppError> {
+    state.playback_started(&session_id)
+}
+
+#[tauri::command]
+pub fn list_recent(
+    state: tauri::State<'_, AppState>,
+    offset: u32,
+    limit: u32,
+) -> Result<RecentPage, AppError> {
+    state.list_recent(offset, limit)
+}
+
+#[tauri::command]
+pub fn clear_playback_history(state: tauri::State<'_, AppState>) -> Result<(), AppError> {
+    state.clear_playback_history()
 }
 
 /// The gateway's recorded reason for a session that stopped playing (research.md R8).
