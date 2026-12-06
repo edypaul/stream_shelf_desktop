@@ -396,6 +396,14 @@ export function PlayerView() {
               onChange={(e) => s.setVolume(Number(e.target.value))}
               className="w-32 accent-white"
             />
+            {/* The number on screen (O1); screen readers hear it through aria-valuetext. */}
+            <span
+              aria-hidden="true"
+              className="w-11 text-sm tabular-nums"
+              data-testid="volume-value"
+            >
+              {s.volume} %
+            </span>
             <button
               type="button"
               className={controlButton}

@@ -144,6 +144,8 @@ describe("PlayerView", () => {
     expect(called(calls, "playback_started")).toEqual([
       { cmd: "playback_started", args: { sessionId: "session_ch_1" } },
     ]);
+    // Recently Played refreshes on this.
+    await waitFor(() => expect(usePlayerStore.getState().historyVersion).toBe(1));
     // A frame after the reconnect is not a new play.
     act(() => usePlayerStore.getState().stall());
     await firstFrame();
@@ -185,9 +187,13 @@ describe("PlayerView", () => {
 
     const slider = within(dialog).getByRole("slider", { name: "Volume" });
     expect(slider).toHaveAttribute("aria-valuetext", "100 %");
+    // Shown as a number too (O1), hidden from screen readers so it is not read twice.
+    expect(within(dialog).getByTestId("volume-value")).toHaveTextContent("100 %");
+    expect(within(dialog).getByTestId("volume-value")).toHaveAttribute("aria-hidden", "true");
     // jsdom does not move range inputs on arrow keys; a change event stands in.
     fireEvent.change(slider, { target: { value: "90" } });
     expect(slider).toHaveAttribute("aria-valuetext", "90 %");
+    expect(within(dialog).getByTestId("volume-value")).toHaveTextContent("90 %");
     expect(video.volume).toBeCloseTo(0.9);
     // Changing the volume unmutes.
     expect(video.muted).toBe(false);

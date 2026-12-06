@@ -1,5 +1,5 @@
 // 005 T043 — Recently Played (contracts/ui.md "Recently Played").
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { RecentEntry, RecentPage as Page, Settings } from "../../lib/tauri";
 import { initialScanState, useScanStore } from "../../stores/scanStore";
@@ -15,7 +15,7 @@ import {
   makeSource,
   mockSourcesBackend,
 } from "../../test/sourcesBackend";
-import { resetPlayerStore } from "../player/playerStore";
+import { resetPlayerStore, usePlayerStore } from "../player/playerStore";
 import { RECENT_PAGE_SIZE } from "./RecentPage";
 
 fakeLayout();
@@ -49,10 +49,16 @@ const GONE = entry(2, {
 });
 const SPORT = entry(3, { name: "Sport TV", healthStatus: "unavailable" });
 
-type Options = { entries?: RecentEntry[]; settings?: Partial<Settings> };
+type Options = {
+  entries?: RecentEntry[];
+  settings?: Partial<Settings>;
+  /** Receives a setter for the rows the backend answers with. */
+  onRows?: (set: (next: RecentEntry[]) => void) => void;
+};
 
-function backend({ entries = [NEWS, GONE, SPORT], settings = {} }: Options = {}) {
+function backend({ entries = [NEWS, GONE, SPORT], settings = {}, onRows }: Options = {}) {
   let rows = [...entries];
+  onRows?.((next) => (rows = next));
   const source = makeSource();
   return mockSourcesBackend({
     get_settings: () => ({ ...SETTINGS, ...settings }),
@@ -181,6 +187,40 @@ describe("RecentPage", () => {
     // Everything is loaded: no more requests.
     fireEvent.scroll(screen.getByTestId("recent-scroll"));
     expect(called(calls, "list_recent")).toHaveLength(3);
+  });
+
+  it("moves a channel to the top once its play is recorded, keeping the rows", async () => {
+    let setRows: (next: RecentEntry[]) => void = () => {};
+    const calls = backend({ onRows: (set) => (setRows = set) });
+    const { user } = renderRoute("/recent");
+    const sport = within(await list()).getAllByRole("listitem")[2];
+    const opener = within(sport).getByRole("button");
+    await user.click(opener);
+    await screen.findByRole("dialog");
+
+    // The player recorded Sport TV (playerStore bumps historyVersion after playback_started).
+    setRows([{ ...SPORT, lastPlayedAt: minutesAgo(0) }, NEWS, GONE]);
+    act(() => usePlayerStore.setState((s) => ({ historyVersion: s.historyVersion + 1 })));
+
+    await waitFor(() =>
+      expect(
+        within(screen.getByRole("list", { name: "Recently Played", hidden: true })).getAllByRole(
+          "listitem",
+          {
+            hidden: true,
+          },
+        )[0],
+      ).toHaveTextContent("Sport TV"),
+    );
+    const loads = called(calls, "list_recent");
+    expect(loads[loads.length - 1].args).toEqual({
+      offset: 0,
+      limit: RECENT_PAGE_SIZE,
+    });
+    // The same row element, so focus can return to it when the panel closes.
+    expect(opener).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(opener).toHaveFocus());
   });
 
   it("updates health from live events", async () => {

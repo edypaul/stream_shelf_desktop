@@ -12,6 +12,7 @@ import { clearPlaybackHistory, errorMessage, listRecent, type RecentEntry } from
 import { relativeTime } from "../../lib/time";
 import { useScanStore } from "../../stores/scanStore";
 import { useSettingsStore } from "../../stores/settingsStore";
+import { usePlayerStore } from "../player/playerStore";
 
 /** Entries fetched per request (contracts/commands.md `list_recent`, at most 200). */
 export const RECENT_PAGE_SIZE = 50;
@@ -141,6 +142,31 @@ export function RecentPage() {
   useEffect(() => {
     reload();
   }, [reload]);
+
+  // A play from this page (or anywhere) moves its entry to the top. Refresh the rows already
+  // shown in place, keyed by stream, so the scroll position and the row focus returns to stay.
+  const historyVersion = usePlayerStore((s) => s.historyVersion);
+  const shownRef = useRef(0);
+  shownRef.current = items.length;
+  const firstVersion = useRef(historyVersion);
+  useEffect(() => {
+    if (historyVersion === firstVersion.current) return;
+    generation.current++;
+    const mine = generation.current;
+    const limit = Math.min(Math.max(shownRef.current, RECENT_PAGE_SIZE), 200);
+    listRecent(0, limit).then(
+      (page) => {
+        if (mine !== generation.current) return;
+        loading.current = false;
+        setTotal(page.total);
+        setItems(page.items);
+        setError(null);
+      },
+      (e: unknown) => {
+        if (mine === generation.current) setError(errorMessage(e));
+      },
+    );
+  }, [historyVersion]);
 
   // Paged as the user scrolls (contracts/ui.md).
   function onScroll() {

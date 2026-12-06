@@ -45,6 +45,8 @@ type PlayerState = {
   attempt: number;
   /** Where focus returns when the player closes (FR-006). */
   opener: HTMLElement | null;
+  /** Bumped each time the backend has recorded a play, so Recently Played can refresh. */
+  historyVersion: number;
   play: (channel: PlayRequest, opener: HTMLElement | null) => Promise<void>;
   /** Play the same channel again (Try again); focus still returns to the first opener. */
   retry: () => Promise<void>;
@@ -115,6 +117,7 @@ export const initialPlayerState = {
   reconnects: 0,
   attempt: 0,
   opener: null,
+  historyVersion: 0,
 };
 
 export const usePlayerStore = create<PlayerState>()((set, get) => {
@@ -227,7 +230,12 @@ export const usePlayerStore = create<PlayerState>()((set, get) => {
         set({ status: "playing" });
         // The first frame of this session counts as played (research.md R12); the backend
         // records it only while Keep playback history is on.
-        if (status === "starting" && sessionId) void playbackStarted(sessionId).catch(() => {});
+        if (status === "starting" && sessionId) {
+          playbackStarted(sessionId).then(
+            () => set((s) => ({ historyVersion: s.historyVersion + 1 })),
+            () => {},
+          );
+        }
       }
     },
 
