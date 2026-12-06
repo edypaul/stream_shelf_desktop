@@ -4,18 +4,21 @@
 //! Log lines carry counts only: never a playlist name, channel name or address (FR-032).
 
 use std::collections::VecDeque;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use super::{AppState, start_timeout};
 use crate::db;
-use crate::db::playlists::StoredEntry;
+use crate::db::playlists::{ExportPlaylist, StoredEntry};
 use crate::errors::AppError;
 use crate::models::channel::HealthStatus;
 use crate::models::playback::{PlaybackStart, PlayerChannel};
 use crate::models::playlist::{
-    AddToPlaylistResult, MoveResult, PlaylistEntryPage, PlaylistMembership, PlaylistSummary,
+    AddToPlaylistResult, ExportOutcome, MoveResult, PlaylistEntryPage, PlaylistMembership,
+    PlaylistSummary,
 };
 use crate::playback::StartRequest;
+use crate::portability::{export, m3u_export, write};
 
 /// How many removals Undo remembers, across all playlists.
 pub const REMOVALS_KEPT: usize = 20;
@@ -220,6 +223,121 @@ impl AppState {
                 self.run_start(request, channel).await
             }
         }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Export (specs/006 research.md R11). Rows are read before the save dialog opens, so a missing
+// playlist fails without a dialog; the file is written atomically after it.
+
+/// A JSON export ready to be written: snapshots refreshed, rows read.
+#[derive(Debug, Clone)]
+pub struct JsonExport {
+    playlists: Vec<ExportPlaylist>,
+    all: bool,
+}
+
+/// An M3U export ready to be written.
+#[derive(Debug, Clone)]
+pub struct M3uExport {
+    playlist: ExportPlaylist,
+}
+
+impl JsonExport {
+    /// `<playlist name>.streamshelf.json`, or `StreamShelf playlists <date>.streamshelf.json`.
+    pub fn suggested_file_name(&self) -> String {
+        let date = chrono::Local::now().format("%Y-%m-%d").to_string();
+        export::json_file_name(&self.playlists, self.all, &date)
+    }
+}
+
+impl M3uExport {
+    pub fn suggested_file_name(&self) -> String {
+        export::m3u_file_name(&self.playlist.summary.name)
+    }
+}
+
+/// `path` with the export's extension added when the chosen name has none that fits.
+fn target_path(path: &Path, m3u: bool) -> (PathBuf, String) {
+    let typed = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let file_name = export::with_extension(&typed, m3u);
+    (path.with_file_name(&file_name), file_name)
+}
+
+fn save(path: &Path, bytes: &[u8]) -> Result<(), AppError> {
+    write::write_atomic(path, bytes).map_err(|err| {
+        log::warn!("playlist export failed kind={:?}", err.kind());
+        AppError::save_failed(write::reason(&err))
+    })
+}
+
+impl AppState {
+    /// Read the playlists for a JSON export (`None` = all, in list order).
+    pub fn prepare_json_export(&self, ids: Option<&[String]>) -> Result<JsonExport, AppError> {
+        let playlists = self.with_db(|conn| db::playlists::export_rows(conn, ids))?;
+        Ok(JsonExport {
+            playlists,
+            all: ids.is_none(),
+        })
+    }
+
+    /// Write `export` to `path` as a version 1 file.
+    pub fn write_json_export(
+        &self,
+        export: &JsonExport,
+        path: &Path,
+    ) -> Result<ExportOutcome, AppError> {
+        let (path, file_name) = target_path(path, false);
+        let text = export::document(&export.playlists, &db::now()).to_json();
+        save(&path, text.as_bytes())?;
+        let playlists = export.playlists.len() as u32;
+        let entries = export
+            .playlists
+            .iter()
+            .map(|p| p.entries.len() as u32)
+            .sum();
+        log::info!(
+            "playlists exported format=json playlists={playlists} entries={entries} file={file_name}"
+        );
+        Ok(ExportOutcome::Saved {
+            file_name,
+            playlists,
+            entries,
+            left_out: 0,
+        })
+    }
+
+    /// Read one playlist for an M3U export.
+    pub fn prepare_m3u_export(&self, playlist_id: &str) -> Result<M3uExport, AppError> {
+        let ids = [playlist_id.to_owned()];
+        let mut rows = self.with_db(|conn| db::playlists::export_rows(conn, Some(&ids)))?;
+        let playlist = rows.pop().ok_or_else(db::playlists::playlist_gone)?;
+        Ok(M3uExport { playlist })
+    }
+
+    /// Write `export` to `path` as M3U; entries without a usable address are left out.
+    pub fn write_m3u_export(
+        &self,
+        export: &M3uExport,
+        path: &Path,
+    ) -> Result<ExportOutcome, AppError> {
+        let (path, file_name) = target_path(path, true);
+        let out = m3u_export::m3u(&export.playlist.entries);
+        save(&path, out.text.as_bytes())?;
+        log::info!(
+            "playlists exported format=m3u playlists=1 entries={} left_out={} file={file_name}",
+            out.written,
+            out.left_out
+        );
+        Ok(ExportOutcome::Saved {
+            file_name,
+            playlists: 1,
+            entries: out.written,
+            left_out: out.left_out,
+        })
     }
 }
 

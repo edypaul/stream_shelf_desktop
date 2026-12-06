@@ -41,6 +41,7 @@ import { buttonSecondary, pill } from "../settings/sources/styles";
 import { DeletePlaylistDialog, PlaylistNameDialog } from "./PlaylistDialogs";
 import { channelCount } from "./PlaylistsPage";
 import { SavedEntryPanel } from "./SavedEntryPanel";
+import { exportToFile, exportToM3u } from "./exportPlaylists";
 import { usePointerReorder } from "./usePointerReorder";
 
 /** Entries per request (contracts/commands.md `list_playlist_entries`, at most 200). */
@@ -445,8 +446,11 @@ export function PlaylistPage() {
               <Pencil aria-hidden="true" className="h-4 w-4" />
               Rename
             </button>
-            {/* Export arrives with User Story 4 (006 T052). */}
-            <button type="button" className={buttonSecondary} disabled>
+            <button
+              type="button"
+              className={buttonSecondary}
+              onClick={() => void exportToFile([playlist.id])}
+            >
               <Download aria-hidden="true" className="h-4 w-4" />
               Export…
             </button>
@@ -457,7 +461,10 @@ export function PlaylistPage() {
               </DropdownMenu.Trigger>
               <DropdownMenu.Portal>
                 <DropdownMenu.Content align="end" sideOffset={4} className={menuContent}>
-                  <DropdownMenu.Item className={menuItem} disabled>
+                  <DropdownMenu.Item
+                    className={menuItem}
+                    onSelect={() => void exportToM3u(playlist.id)}
+                  >
                     Export as M3U…
                   </DropdownMenu.Item>
                   <DropdownMenu.Separator className={menuSeparator} />

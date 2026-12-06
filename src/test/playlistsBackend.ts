@@ -3,6 +3,7 @@
 // dense positions and Undo.
 import type {
   AppError,
+  ExportOutcome,
   PlaybackStart,
   PlaylistEntry,
   PlaylistMembership,
@@ -211,6 +212,30 @@ export function mockPlaylistsBackend(
           hasLogo: false,
           notInSources: entry?.channelId === null,
         },
+      };
+    },
+    export_playlists: (a): ExportOutcome => {
+      const ids = a.playlistIds as string[] | null;
+      const chosen = ids ? state.playlists.filter((p) => ids.includes(p.id)) : state.playlists;
+      return {
+        status: "saved",
+        fileName:
+          ids?.length === 1
+            ? `${chosen[0]?.name ?? "Playlist"}.streamshelf.json`
+            : "StreamShelf playlists.streamshelf.json",
+        playlists: chosen.length,
+        entries: chosen.reduce((n, p) => n + p.entryCount, 0),
+        leftOut: 0,
+      };
+    },
+    export_playlist_m3u: (a): ExportOutcome => {
+      const p = find(a.playlistId);
+      return {
+        status: "saved",
+        fileName: `${p.name}.m3u`,
+        playlists: 1,
+        entries: p.entryCount,
+        leftOut: 0,
       };
     },
     ...Object.fromEntries(Object.entries(extra).filter(([, h]) => h)),

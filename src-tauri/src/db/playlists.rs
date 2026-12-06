@@ -766,6 +766,44 @@ pub fn entry_target(
     .ok_or_else(|| AppError::gone("This channel is no longer in this playlist."))
 }
 
+/// One playlist with every stored entry in position order, as export writes it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExportPlaylist {
+    pub summary: PlaylistSummary,
+    pub entries: Vec<StoredEntry>,
+}
+
+/// The playlists to export, with their snapshots refreshed first (research.md R4): `None` =
+/// every playlist, else the given ones; both in list order (name A–Z). A missing ID gives
+/// "This playlist no longer exists.".
+pub fn export_rows(
+    conn: &mut Connection,
+    ids: Option<&[String]>,
+) -> Result<Vec<ExportPlaylist>, AppError> {
+    let tx = conn.transaction()?;
+    let mut summaries = list(&tx)?;
+    if let Some(ids) = ids {
+        if ids.iter().any(|id| !summaries.iter().any(|s| &s.id == id)) {
+            return Err(playlist_gone());
+        }
+        summaries.retain(|s| ids.contains(&s.id));
+    }
+    let mut out = Vec::with_capacity(summaries.len());
+    for summary in summaries {
+        refresh_snapshots(&tx, &summary.id, 0, -1)?;
+        let entries = tx
+            .prepare(&format!(
+                "SELECT {STORED_COLUMNS} FROM playlist_entries WHERE playlist_id = ?1
+                 ORDER BY position"
+            ))?
+            .query_map([&summary.id], stored_from)?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        out.push(ExportPlaylist { summary, entries });
+    }
+    tx.commit()?;
+    Ok(out)
+}
+
 /// Migration 0006 hook (data-model.md "Migration `0006_playlists`", step 5): set
 /// `PlaylistEntry.entryId` from `PlaylistEntry.streamKey` for every row.
 pub fn fill_entry_ids(conn: &Connection) -> rusqlite::Result<()> {
@@ -979,6 +1017,37 @@ mod tests {
             )
             .unwrap();
         assert_eq!(orphans, 0);
+    }
+
+    // 006 T042: export_rows.
+    #[test]
+    fn export_rows_are_in_list_order_with_entries_in_position_order() {
+        let mut conn = db();
+        let a = channel(&conn, "on", "a", "A", true);
+        let b = channel(&conn, "on", "b", "B", true);
+        let zed = create(&conn, "zed", None).unwrap();
+        let alpha = create(&conn, "Alpha", None).unwrap();
+        add_channel(&mut conn, &zed.id, &b).unwrap();
+        add_channel(&mut conn, &zed.id, &a).unwrap();
+        let all = export_rows(&mut conn, None).unwrap();
+        let names: Vec<_> = all.iter().map(|p| p.summary.name.as_str()).collect();
+        assert_eq!(names, ["Alpha", "zed"]);
+        let entries: Vec<_> = all[1].entries.iter().map(|e| e.name.as_str()).collect();
+        assert_eq!(entries, ["B", "A"]);
+
+        let ids = [zed.id.clone(), alpha.id.clone()];
+        let chosen = export_rows(&mut conn, Some(&ids)).unwrap();
+        assert_eq!(chosen.len(), 2);
+        assert_eq!(
+            chosen[0].summary.id, alpha.id,
+            "list order, not argument order"
+        );
+
+        let gone = ["pl_missing".to_owned()];
+        assert_eq!(
+            message(export_rows(&mut conn, Some(&gone)).unwrap_err()),
+            "This playlist no longer exists."
+        );
     }
 
     #[test]

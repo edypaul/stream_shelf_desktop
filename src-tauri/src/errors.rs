@@ -126,6 +126,19 @@ impl AppError {
         )
     }
 
+    /// A second playlist export or import dialog (specs/006 contracts/commands.md "Busy").
+    pub fn dialog_busy() -> Self {
+        Self::plain(ErrorCode::Busy, "Another file dialog is already open.")
+    }
+
+    /// "The file could not be saved: <reason>." (specs/006 contracts/commands.md).
+    pub fn save_failed(reason: &str) -> Self {
+        Self::plain(
+            ErrorCode::Internal,
+            format!("The file could not be saved: {reason}."),
+        )
+    }
+
     pub fn busy() -> Self {
         Self::plain(
             ErrorCode::Busy,

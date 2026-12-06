@@ -103,6 +103,8 @@ pub struct AppState {
     playback: Arc<PlaybackService>,
     /// Recently removed playlist entries, for Undo (specs/006 contracts/commands.md).
     removals: Mutex<Removals>,
+    /// One playlist export or import dialog at a time (specs/006 contracts/commands.md "Busy").
+    file_dialogs: ImportLock,
 }
 
 fn build_net() -> Option<Arc<Net>> {
@@ -161,6 +163,7 @@ impl AppState {
                     logos,
                     playback: Arc::new(PlaybackService::new()),
                     removals: Mutex::default(),
+                    file_dialogs: ImportLock::default(),
                     db,
                     imports,
                     net,
@@ -194,6 +197,7 @@ impl AppState {
             )),
             playback: Arc::new(PlaybackService::new()),
             removals: Mutex::default(),
+            file_dialogs: ImportLock::default(),
             db,
             imports,
             net: None,
@@ -362,6 +366,11 @@ impl AppState {
 
     pub fn is_importing(&self) -> bool {
         self.imports.is_busy()
+    }
+
+    /// Start a playlist export or import dialog, or `None` if one is already open.
+    pub fn try_begin_file_dialog(&self) -> Option<ImportGuard> {
+        self.file_dialogs.try_begin()
     }
 
     pub fn imports(&self) -> &ImportLock {

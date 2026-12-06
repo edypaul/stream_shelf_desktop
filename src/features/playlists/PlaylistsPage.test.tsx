@@ -5,6 +5,7 @@ import { resetToasts } from "../../components/toastStore";
 import { makePlaylist, minutesAgo, mockPlaylistsBackend } from "../../test/playlistsBackend";
 import { renderRoute } from "../../test/renderRoute";
 import { called, lastCall } from "../../test/sourcesBackend";
+import { ADDRESS_NOTE, resetExportNote } from "./exportPlaylists";
 
 const MORNING = makePlaylist(1, { name: "Morning News", entryCount: 1, updatedAt: minutesAgo(5) });
 const ALPHA = makePlaylist(2, { name: "alpha sports", entryCount: 24, updatedAt: minutesAgo(120) });
@@ -125,5 +126,107 @@ describe("My Playlists", () => {
     link.focus();
     await user.keyboard("{Enter}");
     await waitFor(() => expect(router.state.location.pathname).toBe(`/playlists/${MORNING.id}`));
+  });
+});
+
+// 006 T046 — Export (contracts/ui.md "Export").
+describe("Export from My Playlists", () => {
+  beforeEach(() => {
+    resetToasts();
+    resetExportNote();
+  });
+
+  const polite = () => screen.getByTestId("toasts-polite");
+  const urgent = () => screen.getByTestId("toasts-urgent");
+
+  it("Export all… saves every playlist and shows the address note once", async () => {
+    const { calls } = mockPlaylistsBackend({ playlists: [{ ...MORNING }, { ...ALPHA }] });
+    const { user } = renderRoute("/playlists");
+    const all = await screen.findByRole("button", { name: "Export all…" });
+    await user.click(all);
+    await waitFor(() =>
+      expect(polite()).toHaveTextContent(
+        "Saved StreamShelf playlists.streamshelf.json (2 playlists, 25 channels).",
+      ),
+    );
+    expect(lastCall(calls, "export_playlists")?.args).toEqual({ playlistIds: null });
+    expect(within(polite()).getByText(ADDRESS_NOTE)).toBeVisible();
+
+    await user.click(all);
+    await waitFor(() => expect(called(calls, "export_playlists")).toHaveLength(2));
+    await waitFor(() =>
+      expect(within(polite()).getAllByText(/^Saved StreamShelf playlists/)).toHaveLength(2),
+    );
+    expect(within(polite()).getAllByText(ADDRESS_NOTE)).toHaveLength(1);
+  });
+
+  it("Export… and Export as M3U… from a row's menu", async () => {
+    const { calls } = mockPlaylistsBackend(
+      { playlists: [{ ...MORNING }] },
+      {
+        export_playlist_m3u: () => ({
+          status: "saved",
+          fileName: "Morning News.m3u",
+          playlists: 1,
+          entries: 0,
+          leftOut: 1,
+        }),
+      },
+    );
+    const { user } = renderRoute("/playlists");
+    await user.click(await screen.findByRole("button", { name: "More actions for Morning News" }));
+    await user.click(screen.getByRole("menuitem", { name: "Export…" }));
+    await waitFor(() =>
+      expect(polite()).toHaveTextContent(
+        "Saved Morning News.streamshelf.json (1 playlist, 1 channel).",
+      ),
+    );
+    expect(lastCall(calls, "export_playlists")?.args).toEqual({ playlistIds: [MORNING.id] });
+
+    await user.click(screen.getByRole("button", { name: "More actions for Morning News" }));
+    await user.click(screen.getByRole("menuitem", { name: "Export as M3U…" }));
+    await waitFor(() => expect(polite()).toHaveTextContent("Saved Morning News.m3u (0 channels)."));
+    expect(polite()).toHaveTextContent("1 channel without a usable address was left out.");
+    expect(lastCall(calls, "export_playlist_m3u")?.args).toEqual({ playlistId: MORNING.id });
+  });
+
+  it("a cancelled dialog shows nothing; an error shows an alert toast", async () => {
+    let fail = false;
+    const { calls } = mockPlaylistsBackend(
+      { playlists: [{ ...MORNING }] },
+      {
+        export_playlists: () => {
+          if (fail) {
+            throw {
+              code: "internal",
+              message: "The file could not be saved: access to the folder or file was denied.",
+            };
+          }
+          return { status: "cancelled" };
+        },
+      },
+    );
+    const { user } = renderRoute("/playlists");
+    const all = await screen.findByRole("button", { name: "Export all…" });
+    await user.click(all);
+    await waitFor(() => expect(called(calls, "export_playlists")).toHaveLength(1));
+    expect(polite()).toHaveTextContent(/^$/);
+    expect(urgent()).toHaveTextContent(/^$/);
+
+    fail = true;
+    await user.click(all);
+    await waitFor(() =>
+      expect(urgent()).toHaveTextContent(
+        "The file could not be saved: access to the folder or file was denied.",
+      ),
+    );
+    expect(polite()).toHaveTextContent(/^$/);
+  });
+
+  it("there is no Export all… without playlists", async () => {
+    mockPlaylistsBackend();
+    renderRoute("/playlists");
+    await screen.findByRole("region", { name: "No playlists yet" });
+    expect(screen.queryByRole("button", { name: "Export all…" })).toBeNull();
   });
 });

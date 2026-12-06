@@ -10,6 +10,7 @@ import { makeEntry, makePlaylist, mockPlaylistsBackend } from "../../test/playli
 import { renderRoute } from "../../test/renderRoute";
 import { NOW, called, emitHealth, lastCall } from "../../test/sourcesBackend";
 import { resetPlayerStore } from "../player/playerStore";
+import { resetExportNote } from "./exportPlaylists";
 
 fakeLayout();
 
@@ -154,6 +155,30 @@ describe("Playlist page", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Evening News" })).toBeVisible();
     expect(screen.getByText("Late shows")).toBeVisible();
     expect(screen.getByRole("button", { name: "Rename" })).toHaveFocus();
+  });
+
+  // 006 T046.
+  it("exports from the header and from More", async () => {
+    resetExportNote();
+    const { calls } = backend();
+    const { user } = renderRoute(`/playlists/${MORNING.id}`);
+    await user.click(await screen.findByRole("button", { name: "Export…" }));
+    const polite = screen.getByTestId("toasts-polite");
+    await waitFor(() =>
+      expect(polite).toHaveTextContent(
+        "Saved Morning News.streamshelf.json (1 playlist, 3 channels).",
+      ),
+    );
+    expect(polite).toHaveTextContent(
+      "The file contains the channels' stream addresses. Share it only with people you trust.",
+    );
+    expect(lastCall(calls, "export_playlists")?.args).toEqual({ playlistIds: [MORNING.id] });
+
+    await user.click(screen.getByRole("button", { name: "More" }));
+    await user.click(screen.getByRole("menuitem", { name: "Export as M3U…" }));
+    await waitFor(() => expect(polite).toHaveTextContent("Saved Morning News.m3u (3 channels)."));
+    expect(polite).not.toHaveTextContent("left out");
+    expect(lastCall(calls, "export_playlist_m3u")?.args).toEqual({ playlistId: MORNING.id });
   });
 
   it("deletes from More and returns to My Playlists", async () => {

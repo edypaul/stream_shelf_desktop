@@ -26,6 +26,7 @@ import type { PlaybackFailure } from "./bindings/PlaybackFailure";
 import type { PlaybackStart } from "./bindings/PlaybackStart";
 import type { RecentPage } from "./bindings/RecentPage";
 import type { AddToPlaylistResult } from "./bindings/AddToPlaylistResult";
+import type { ExportOutcome } from "./bindings/ExportOutcome";
 import type { MoveResult } from "./bindings/MoveResult";
 import type { PlaylistEntryPage } from "./bindings/PlaylistEntryPage";
 import type { PlaylistMembership } from "./bindings/PlaylistMembership";
@@ -216,6 +217,7 @@ export const setPlayerFullscreen = async (on: boolean): Promise<void> => {
 // ---------- 006 playlists (specs/006-playlists-portability/contracts/commands.md) ----------
 
 export type { AddToPlaylistResult } from "./bindings/AddToPlaylistResult";
+export type { ExportOutcome } from "./bindings/ExportOutcome";
 export type { MoveResult } from "./bindings/MoveResult";
 export type { PlaylistEntry } from "./bindings/PlaylistEntry";
 export type { PlaylistEntryPage } from "./bindings/PlaylistEntryPage";
@@ -299,3 +301,14 @@ export const movePlaylistEntry = (
   toPosition: number,
 ): Promise<MoveResult> =>
   call<MoveResult>("move_playlist_entry", { playlistId, entryId, toPosition });
+
+/**
+ * Export playlists to a StreamShelf file through the save dialog opened in Rust; `null` = all,
+ * in list order (research.md R11).
+ */
+export const exportPlaylists = (playlistIds: string[] | null): Promise<ExportOutcome> =>
+  call<ExportOutcome>("export_playlists", { playlistIds });
+
+/** Export one playlist as M3U through the save dialog opened in Rust. */
+export const exportPlaylistM3u = (playlistId: string): Promise<ExportOutcome> =>
+  call<ExportOutcome>("export_playlist_m3u", { playlistId });

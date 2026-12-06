@@ -245,26 +245,26 @@
 
 ### Tests for User Story 4
 
-- [ ] T041 [P] [US4] Write unit tests in `src-tauri/src/portability/file.rs`: the version 1 types serialize to the exact shape in contracts/playlist-file.md, with camelCase names, `null` for absent values, empty arrays present, two-space indentation and a trailing newline; and they deserialize while ignoring unknown fields.
-- [ ] T042 [P] [US4] Write unit tests in `src-tauri/src/portability/export.rs`:
+- [X] T041 [P] [US4] Write unit tests in `src-tauri/src/portability/file.rs`: the version 1 types serialize to the exact shape in contracts/playlist-file.md, with camelCase names, `null` for absent values, empty arrays present, two-space indentation and a trailing newline; and they deserialize while ignoring unknown fields.
+- [X] T042 [P] [US4] Write unit tests in `src-tauri/src/portability/export.rs`:
   - the document is built from playlists and entries in position order, with data-model.md `PlaylistEntry.name`, `PlaylistEntry.streamUrl`, `PlaylistEntry.logoUrl`, `PlaylistEntry.countryCode`, `PlaylistEntry.languages`, `PlaylistEntry.genres`, `PlaylistEntry.sourceName` and `PlaylistEntry.channelId`, and `Playlist.name`, `Playlist.description`, `Playlist.createdAt` and `Playlist.updatedAt`;
   - there is no `Playlist.id`, health or settings (FR-019);
   - suggested file names replace `<>:"/\|?*` and control characters and are trimmed to 120 characters.
-- [ ] T043 [P] [US4] Write unit tests in `src-tauri/src/portability/m3u_export.rs` (contracts/playlist-file.md "M3U export"):
+- [X] T043 [P] [US4] Write unit tests in `src-tauri/src/portability/m3u_export.rs` (contracts/playlist-file.md "M3U export"):
   - the header and per-entry lines are correct; empty attributes are omitted;
   - quotes, commas and line breaks are stripped;
   - genres use display names joined by `;`;
   - entries with invalid addresses are left out and counted.
-- [ ] T044 [P] [US4] Write unit tests in `src-tauri/src/portability/write.rs` with a temp folder:
+- [X] T044 [P] [US4] Write unit tests in `src-tauri/src/portability/write.rs` with a temp folder:
   - the whole content is written and replaces an existing file;
   - a write into a read-only or missing folder returns an error and leaves no file or temp file (FR-021).
-- [ ] T045 [P] [US4] Write in `src-tauri/tests/portability.rs`:
+- [X] T045 [P] [US4] Write in `src-tauri/tests/portability.rs`:
   - `export_has_no_settings_or_health`;
   - `export_refreshes_snapshots_first`;
   - `m3u_export_reimports_as_a_source_with_the_same_keys`: write the M3U, add it as a source with the Phase 2 importer, and every entry reads as connected.
 
   These call the Tauri-free export functions with temp paths.
-- [ ] T046 [P] [US4] Extend `src/features/playlists/PlaylistsPage.test.tsx` and `PlaylistPage.test.tsx`:
+- [X] T046 [P] [US4] Extend `src/features/playlists/PlaylistsPage.test.tsx` and `PlaylistPage.test.tsx`:
   - Export…, Export all… and Export as M3U… call the commands;
   - `saved` shows the toast with counts plus the stream-address note, once;
   - `leftOut` shows its line; `cancelled` shows nothing;
@@ -273,18 +273,18 @@
 
 ### Implementation for User Story 4
 
-- [ ] T047 [P] [US4] Implement the version 1 types in `src-tauri/src/portability/file.rs` (research.md R8, contracts/playlist-file.md). T041 passes.
-- [ ] T048 [P] [US4] Implement `src-tauri/src/portability/write.rs` (atomic temp file and rename; temp file removed on failure, research.md R11). T044 passes.
-- [ ] T049 [US4] Implement `src-tauri/src/portability/export.rs`, the document builder and file-name suggestion, and `export_rows(conn, ids)` in `src-tauri/src/db/playlists.rs`. `export_rows` refreshes snapshots of the whole playlist first (R4) and returns playlists in list order. T042 passes.
-- [ ] T050 [P] [US4] Implement `src-tauri/src/portability/m3u_export.rs`. T043 passes.
-- [ ] T051 [US4] Implement `export_playlists` and `export_playlist_m3u` in `src-tauri/src/commands/portability.rs`:
+- [X] T047 [P] [US4] Implement the version 1 types in `src-tauri/src/portability/file.rs` (research.md R8, contracts/playlist-file.md). T041 passes.
+- [X] T048 [P] [US4] Implement `src-tauri/src/portability/write.rs` (atomic temp file and rename; temp file removed on failure, research.md R11). T044 passes.
+- [X] T049 [US4] Implement `src-tauri/src/portability/export.rs`, the document builder and file-name suggestion, and `export_rows(conn, ids)` in `src-tauri/src/db/playlists.rs`. `export_rows` refreshes snapshots of the whole playlist first (R4) and returns playlists in list order. T042 passes.
+- [X] T050 [P] [US4] Implement `src-tauri/src/portability/m3u_export.rs`. T043 passes.
+- [X] T051 [US4] Implement `export_playlists` and `export_playlist_m3u` in `src-tauri/src/commands/portability.rs`:
   - open the save dialog in Rust with the filter and suggested name (contracts/commands.md);
   - do the work in `spawn_blocking` under a dialog-busy guard;
   - log the file name only;
   - register both in `src-tauri/src/lib.rs`.
 
   T045 passes.
-- [ ] T052 [US4] Add the wrappers to `src/lib/tauri.ts`, and enable Export…, Export all… and Export as M3U… in `src/features/playlists/PlaylistsPage.tsx` and `PlaylistPage.tsx`, with the toasts and the note (contracts/ui.md "Export"). T046 passes.
+- [X] T052 [US4] Add the wrappers to `src/lib/tauri.ts`, and enable Export…, Export all… and Export as M3U… in `src/features/playlists/PlaylistsPage.tsx` and `PlaylistPage.tsx`, with the toasts and the note (contracts/ui.md "Export"). T046 passes.
 
 **Checkpoint**: Stories 1–4 work independently.
 

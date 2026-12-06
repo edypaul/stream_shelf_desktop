@@ -201,6 +201,8 @@ pub fn run() {
             commands::playlists::remove_channel_from_playlist,
             commands::playlists::move_playlist_entry,
             commands::playlists::play_playlist_entry,
+            commands::portability::export_playlists,
+            commands::portability::export_playlist_m3u,
         ])
         .build(tauri::generate_context!())
         .expect("error while building StreamShelf")

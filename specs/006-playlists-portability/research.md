@@ -196,6 +196,21 @@ Decisions for [plan.md](plan.md). Each lists the decision, why, and what else wa
 - **Alternatives considered**: `tauri-plugin-fs` with write scopes (a new capability; refused by
   Principle II); writing in place (partial files on failure).
 
+- **Implementation notes (Phase 6)**:
+  - Rows are read and snapshots refreshed before the save dialog opens, so a playlist that no
+    longer exists fails without showing a dialog.
+  - Export and import share their own one-dialog guard ("Another file dialog is already open."),
+    separate from the source import lock, so a running source import does not block an export.
+  - Characters Windows does not allow in names become `_`; trailing dots and spaces are removed;
+    an empty result becomes "Playlist". A chosen name without a fitting extension gets
+    `.streamshelf.json` or `.m3u`.
+  - M3U: languages join with `;` (the Phase 2 importer splits on `;`); a saved address with a
+    control character is left out like an invalid one.
+  - The stream-address note is shown after the first JSON export of each app run only.
+  - Error toasts show the backend message as is: "The file could not be saved: <reason>." for
+    write failures (the reason never holds a path), and the busy or "no longer exists" message
+    otherwise.
+
 ## R12 — Playing an entry that is not in your sources
 
 - **Decision**: new command `play_playlist_entry(playlistId, entryId)`:

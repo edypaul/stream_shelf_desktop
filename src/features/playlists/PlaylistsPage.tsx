@@ -17,6 +17,7 @@ import {
 import { absoluteTime, relativeTime } from "../../lib/time";
 import { buttonPrimary, buttonSecondary } from "../settings/sources/styles";
 import { DeletePlaylistDialog, PlaylistNameDialog } from "./PlaylistDialogs";
+import { exportToFile, exportToM3u } from "./exportPlaylists";
 
 /** "1 channel" / "24 channels". */
 export const channelCount = (n: number) => `${n.toLocaleString()} channel${n === 1 ? "" : "s"}`;
@@ -54,11 +55,10 @@ function RowMenu({
           <DropdownMenu.Item className={menuItem} onSelect={() => onRename(trigger.current)}>
             Rename
           </DropdownMenu.Item>
-          {/* Export arrives with User Story 4 (006 T051, T052). */}
-          <DropdownMenu.Item className={menuItem} disabled>
+          <DropdownMenu.Item className={menuItem} onSelect={() => void exportToFile([playlist.id])}>
             Export…
           </DropdownMenu.Item>
-          <DropdownMenu.Item className={menuItem} disabled>
+          <DropdownMenu.Item className={menuItem} onSelect={() => void exportToM3u(playlist.id)}>
             Export as M3U…
           </DropdownMenu.Item>
           <DropdownMenu.Separator className={menuSeparator} />
@@ -128,7 +128,7 @@ export function PlaylistsPage() {
       New playlist
     </button>
   );
-  // Import and export arrive with User Stories 4 and 5 (006 T051, T059).
+  // Import arrives with User Story 5 (006 T059).
   const importButton = (
     <button type="button" className={buttonSecondary} disabled>
       <Upload aria-hidden="true" className="h-4 w-4" />
@@ -144,7 +144,12 @@ export function PlaylistsPage() {
           <div className="flex flex-wrap gap-3">
             {newPlaylistButton}
             {importButton}
-            <button type="button" className={buttonSecondary} disabled>
+            <button
+              type="button"
+              className={buttonSecondary}
+              disabled={!playlists || playlists.length === 0}
+              onClick={() => void exportToFile(null)}
+            >
               <Download aria-hidden="true" className="h-4 w-4" />
               Export all…
             </button>
