@@ -22,6 +22,11 @@ use tauri::Manager;
 use crate::models::app_status::DataStoreErrorCode;
 use crate::state::AppState;
 
+/// Largest log file before it is set aside and a new one started.
+const LOG_FILE_MAX_BYTES: u128 = 1_000_000;
+/// Full log files kept beside the active one; older ones are deleted.
+const LOG_FILES_KEPT: usize = 5;
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let log_level = if cfg!(debug_assertions) {
@@ -44,6 +49,13 @@ pub fn run() {
                 .level(log_level)
                 // Its debug output dumps full migration SQL.
                 .level_for("rusqlite_migration", log::LevelFilter::Info)
+                // One debug line per connection; it filled the log in development builds.
+                .level_for("reqwest", log::LevelFilter::Info)
+                .level_for("hyper_util", log::LevelFilter::Info)
+                // Keep earlier lines of a long session (004 validation O1): files of up to
+                // 1 MB, the 5 most recent full ones kept beside the active file.
+                .max_file_size(LOG_FILE_MAX_BYTES)
+                .rotation_strategy(tauri_plugin_log::RotationStrategy::KeepSome(LOG_FILES_KEPT))
                 .build(),
         )
         // Native file picker, used only from Rust commands; no dialog permission is

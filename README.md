@@ -162,7 +162,9 @@ which affects only that one process.
 All data is stored locally:
 
 - Database: `%APPDATA%\dev.streamshelf.desktop\streamshelf.db`
-- Logs: `%LOCALAPPDATA%\dev.streamshelf.desktop\logs\`
+- Logs: `%LOCALAPPDATA%\dev.streamshelf.desktop\logs\`. `StreamShelf.log` is the current file;
+  when it reaches 1 MB it is renamed with the date and a new one starts. The 5 most recent older
+  files are kept (about 6 MB in all). Logs name servers by host only, never full addresses.
 
 The exact data folder is shown in **Settings → About & diagnostics**.
 
