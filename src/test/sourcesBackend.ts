@@ -111,6 +111,8 @@ export const SETTINGS: Settings = {
   // Acknowledged, so the first-scan notice does not cover pages under test.
   scanNoticeAcknowledged: true,
   showChannelLogos: false,
+  playerVolume: 100,
+  playerMuted: false,
 };
 
 export type Call = { cmd: string; args: Record<string, unknown> };

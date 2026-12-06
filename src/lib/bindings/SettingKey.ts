@@ -3,4 +3,4 @@
 /**
  * Identifies one setting. Serialized in camelCase to match `Settings` fields.
  */
-export type SettingKey = "scanOnStartup" | "cacheTtlHours" | "maxConcurrentChecks" | "networkTimeoutSecs" | "keepPlaybackHistory" | "scanNoticeAcknowledged" | "showChannelLogos";
+export type SettingKey = "scanOnStartup" | "cacheTtlHours" | "maxConcurrentChecks" | "networkTimeoutSecs" | "keepPlaybackHistory" | "scanNoticeAcknowledged" | "showChannelLogos" | "playerVolume" | "playerMuted";

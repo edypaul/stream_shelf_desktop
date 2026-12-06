@@ -9,6 +9,7 @@
 pub mod channels;
 pub mod discover;
 pub mod health;
+pub mod history;
 pub mod scans;
 pub mod settings;
 pub mod sources;
@@ -30,6 +31,7 @@ const BASE_MIGRATIONS: &[&str] = &[
     include_str!("migrations/0002_catalog_ingestion.sql"),
     include_str!("migrations/0003_scan_lifecycle.sql"),
     include_str!("migrations/0004_discovery.sql"),
+    include_str!("migrations/0005_playback.sql"),
 ];
 
 /// Schema version whose migration needs the Rust back-fill hook (research.md R9).

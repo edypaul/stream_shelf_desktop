@@ -13,6 +13,7 @@ use crate::logos::{self, LogoService};
 use crate::models::app_status::{AppStatus, DataStoreErrorCode, DataStoreState};
 use crate::models::settings::{Settings, SettingsPatch};
 use crate::net::Net;
+use crate::playback::PlaybackService;
 use crate::scan::{ScanManager, ScanTuning};
 
 /// The shared connection. Cloned into the scan engine; every access is serialized.
@@ -88,6 +89,7 @@ pub struct AppState {
     net: Option<Arc<Net>>,
     scans: ScanManager,
     logos: Arc<LogoService>,
+    playback: Arc<PlaybackService>,
 }
 
 fn build_net() -> Option<Arc<Net>> {
@@ -144,6 +146,7 @@ impl AppState {
                 ));
                 Self {
                     logos,
+                    playback: Arc::new(PlaybackService::new()),
                     db,
                     imports,
                     net,
@@ -175,6 +178,7 @@ impl AppState {
                 None,
                 PathBuf::from(&data_dir).join(logos::CACHE_FOLDER),
             )),
+            playback: Arc::new(PlaybackService::new()),
             db,
             imports,
             net: None,
@@ -196,6 +200,23 @@ impl AppState {
 
     pub fn logos(&self) -> &Arc<LogoService> {
         &self.logos
+    }
+
+    /// The single playback session (005 research.md R5).
+    pub fn playback(&self) -> &Arc<PlaybackService> {
+        &self.playback
+    }
+
+    /// Stop playback when the main window closes or the app exits (contracts/commands.md
+    /// "App close"): in-flight stream requests end at once.
+    pub fn stop_playback(&self) {
+        if let Some(session) = self.playback.stop_current() {
+            log::info!(
+                "playback stopped host={} secs={}",
+                session.host,
+                session.started_at.elapsed().as_secs()
+            );
+        }
     }
 
     /// Save a settings change. Turning Show channel logos off cancels logo downloads and
@@ -220,6 +241,7 @@ impl AppState {
     /// Close the data store on app exit so the WAL is checkpointed into the main file.
     /// Later database access fails with `data_store_unavailable`.
     pub fn close(&self) {
+        self.stop_playback();
         self.scans.cancel_quietly();
         self.logos.cancel_downloads();
         self.db.close();
@@ -275,7 +297,7 @@ mod tests {
         let data_dir = dir.path().join("nested").join("data");
         let state = AppState::initialize(&data_dir, "0.1.0".into());
         assert!(state.status().data_store.is_ready());
-        assert_eq!(state.status().schema_version, Some(4));
+        assert_eq!(state.status().schema_version, Some(5));
         assert!(data_dir.join(DB_FILE_NAME).exists());
     }
 

@@ -4,4 +4,12 @@ export type Settings = { scanOnStartup: boolean, cacheTtlHours: number, maxConcu
 /**
  * Off by default: no logo is downloaded until the user turns this on (FR-020).
  */
-showChannelLogos: boolean, };
+showChannelLogos: boolean, 
+/**
+ * Player volume, 0–100 (FR-007). Not shown on the Settings page.
+ */
+playerVolume: number, 
+/**
+ * Player mute (FR-007). Not shown on the Settings page.
+ */
+playerMuted: boolean, };

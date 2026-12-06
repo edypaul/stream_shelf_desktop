@@ -41,9 +41,9 @@ fn fresh_file_creates_all_tables_indexes_and_current_version() {
     let opened = db::open_verified(&db_path(&dir)).unwrap();
     let conn = &opened.conn;
 
-    assert_eq!(opened.schema_version, 4);
-    assert_eq!(db::supported_schema_version(), 4);
-    assert_eq!(user_version(conn), 4);
+    assert_eq!(opened.schema_version, 5);
+    assert_eq!(db::supported_schema_version(), 5);
+    assert_eq!(user_version(conn), 5);
 
     let names: Vec<String> = conn
         .prepare("SELECT name FROM sqlite_master WHERE type IN ('table','index') AND name NOT LIKE 'sqlite_%'")
@@ -77,6 +77,8 @@ fn fresh_file_creates_all_tables_indexes_and_current_version() {
         "idx_channels_primary_country",
         "logo_cache",
         "idx_logo_cache_used",
+        "playback_history",
+        "playback_history_recent",
     ] {
         assert!(names.iter().any(|n| n == expected), "missing {expected}");
     }
@@ -96,7 +98,7 @@ fn reopening_current_version_is_a_noop_that_preserves_data() {
         insert_setting(&opened.conn);
     }
     let opened = db::open_verified(&path).unwrap();
-    assert_eq!(opened.schema_version, 4);
+    assert_eq!(opened.schema_version, 5);
     assert_eq!(setting_count(&opened.conn), 1);
 }
 
@@ -110,7 +112,7 @@ fn upgrade_with_extra_migration_preserves_existing_rows() {
     }
     let extra = vec![M::up("CREATE TABLE test_extra (x INTEGER) STRICT;")];
     let opened = db::open_verified_with(&path, extra).unwrap();
-    assert_eq!(opened.schema_version, 5);
+    assert_eq!(opened.schema_version, 6);
     assert_eq!(
         setting_count(&opened.conn),
         1,
@@ -131,7 +133,7 @@ fn failed_migration_leaves_previous_state() {
     assert_eq!(err.code, DataStoreErrorCode::MigrationFailed);
 
     let conn = Connection::open(&path).unwrap();
-    assert_eq!(user_version(&conn), 4, "FR-015: version unchanged");
+    assert_eq!(user_version(&conn), 5, "FR-015: version unchanged");
     assert_eq!(setting_count(&conn), 1, "FR-015: data unchanged");
 }
 
@@ -176,7 +178,7 @@ fn phase1_database_upgrades_to_v2_keeping_settings() {
         insert_setting(&conn);
     }
     let opened = db::open_verified(&path).unwrap();
-    assert_eq!(opened.schema_version, 4);
+    assert_eq!(opened.schema_version, 5);
     assert_eq!(setting_count(&opened.conn), 1);
     let value: String = opened
         .conn
@@ -271,7 +273,7 @@ fn empty_file_is_treated_as_a_new_database() {
     let path = db_path(&dir);
     fs::write(&path, b"").unwrap();
     let opened = db::open_verified(&path).unwrap();
-    assert_eq!(opened.schema_version, 4);
+    assert_eq!(opened.schema_version, 5);
 }
 
 #[test]
@@ -420,7 +422,7 @@ fn phase2_database_upgrades_to_v3() {
     };
 
     let opened = db::open_verified(&path).unwrap();
-    assert_eq!(opened.schema_version, 4);
+    assert_eq!(opened.schema_version, 5);
     let conn = &opened.conn;
     assert_eq!(dump(conn), before, "every row and value is kept");
 
@@ -567,7 +569,7 @@ fn phase3_database_upgrades_to_v4() {
     };
 
     let opened = db::open_verified(&path).unwrap();
-    assert_eq!(opened.schema_version, 4);
+    assert_eq!(opened.schema_version, 5);
     let conn = &opened.conn;
     assert_eq!(dump(conn), before, "every row and value is kept");
 
@@ -619,4 +621,119 @@ fn phase3_database_upgrades_to_v4() {
         .query_row("SELECT count(*) FROM logo_cache", [], |r| r.get(0))
         .unwrap();
     assert_eq!(logo_rows, 0);
+}
+
+/// 005 T004: a Phase 4 (v4) database upgrades to v5 with every row kept and the empty
+/// `playback_history` table (data-model.md `PlaybackHistory.streamKey`,
+/// `PlaybackHistory.channelName`, `PlaybackHistory.lastPlayedAt`) and its index.
+#[test]
+fn phase4_database_upgrades_to_v5() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = db_path(&dir);
+    let dump = |conn: &Connection| -> Vec<String> {
+        let mut out = Vec::new();
+        for table in [
+            "settings",
+            "sources",
+            "channels",
+            "channel_languages",
+            "channel_genres",
+            "health_checks",
+            "logo_cache",
+        ] {
+            let mut stmt = conn
+                .prepare(&format!("SELECT * FROM {table} ORDER BY 1, 2"))
+                .unwrap();
+            let n = stmt.column_count();
+            let rows = stmt
+                .query_map([], |r| {
+                    let vals: Vec<String> = (0..n)
+                        .map(|i| format!("{:?}", r.get_ref(i).unwrap()))
+                        .collect();
+                    Ok(format!("{table}: {}", vals.join(" | ")))
+                })
+                .unwrap()
+                .map(Result::unwrap);
+            out.extend(rows);
+        }
+        out
+    };
+    let before = {
+        let mut conn = Connection::open(&path).unwrap();
+        rusqlite_migration::Migrations::new(vec![
+            M::up(include_str!("../src/db/migrations/0001_initial.sql")),
+            M::up(include_str!(
+                "../src/db/migrations/0002_catalog_ingestion.sql"
+            )),
+            M::up(include_str!("../src/db/migrations/0003_scan_lifecycle.sql")),
+            M::up(include_str!("../src/db/migrations/0004_discovery.sql")),
+        ])
+        .to_latest(&mut conn)
+        .unwrap();
+        assert_eq!(user_version(&conn), 4);
+        conn.execute_batch(
+            "INSERT INTO settings (key, value, updated_at)
+                 VALUES ('keep_playback_history', 'false', 't'), ('show_channel_logos', 'true', 't');
+             INSERT INTO sources (id, display_name, location, format, enabled, created_at, updated_at)
+                 VALUES ('s1', 'One', 'one.m3u', 'user_m3u', 1, '2026-11-01T00:00:00.000Z', 't');
+             INSERT INTO channels (id, name, original_name, stream_url, stream_key, source_id,
+                                   country_code, country_name, health_status, created_at,
+                                   updated_at, is_primary, search_text, sort_name,
+                                   recent_ok, recent_total)
+                 VALUES ('c1', 'News', 'News HD', 'https://a.test/1', 'https://a.test/1', 's1',
+                         'FR', 'France', 'healthy', 't', 't', 1, 'news france', 'news', 1, 1);
+             INSERT INTO channel_languages (channel_id, language) VALUES ('c1', 'fr');
+             INSERT INTO channel_genres (channel_id, genre) VALUES ('c1', 'news');
+             INSERT INTO health_checks (channel_id, checked_at, status)
+                 VALUES ('c1', '2026-12-01T00:00:00Z', 'healthy');
+             INSERT INTO logo_cache (url_hash, format, bytes, fetched_at, last_used_at)
+                 VALUES ('h1', 'png', 10, 't', 't');",
+        )
+        .unwrap();
+        dump(&conn)
+    };
+
+    let opened = db::open_verified(&path).unwrap();
+    assert_eq!(opened.schema_version, 5);
+    let conn = &opened.conn;
+    assert_eq!(dump(conn), before, "every row and value is kept");
+
+    let columns: Vec<(String, String, i64, i64)> = conn
+        .prepare("SELECT name, type, \"notnull\", pk FROM pragma_table_info('playback_history')")
+        .unwrap()
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    assert_eq!(
+        columns,
+        vec![
+            ("stream_key".into(), "TEXT".into(), 1, 1),
+            ("channel_name".into(), "TEXT".into(), 1, 0),
+            ("last_played_at".into(), "TEXT".into(), 1, 0),
+        ]
+    );
+    let rows: i64 = conn
+        .query_row("SELECT count(*) FROM playback_history", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(rows, 0);
+    let fks: i64 = conn
+        .query_row(
+            "SELECT count(*) FROM pragma_foreign_key_list('playback_history')",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(fks, 0, "history survives source removal (FR-021)");
+    // The name snapshot is limited to 1–200 characters.
+    for bad in ["", &"x".repeat(201)] {
+        assert!(
+            conn.execute(
+                "INSERT INTO playback_history (stream_key, channel_name, last_played_at)
+                 VALUES ('k', ?1, 't')",
+                [bad],
+            )
+            .is_err()
+        );
+    }
 }

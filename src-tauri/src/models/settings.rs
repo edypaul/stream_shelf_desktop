@@ -21,10 +21,14 @@ pub enum SettingKey {
     ScanNoticeAcknowledged,
     /// 004 data-model.md `Settings.showChannelLogos` (FR-020).
     ShowChannelLogos,
+    /// Hidden: 005 data-model.md `Settings.playerVolume` (FR-007).
+    PlayerVolume,
+    /// Hidden: 005 data-model.md `Settings.playerMuted` (FR-007).
+    PlayerMuted,
 }
 
 impl SettingKey {
-    pub const ALL: [SettingKey; 7] = [
+    pub const ALL: [SettingKey; 9] = [
         SettingKey::ScanOnStartup,
         SettingKey::CacheTtlHours,
         SettingKey::MaxConcurrentChecks,
@@ -32,6 +36,8 @@ impl SettingKey {
         SettingKey::KeepPlaybackHistory,
         SettingKey::ScanNoticeAcknowledged,
         SettingKey::ShowChannelLogos,
+        SettingKey::PlayerVolume,
+        SettingKey::PlayerMuted,
     ];
 
     /// Key stored in the `settings` table (data-model.md `settings.key`).
@@ -44,6 +50,8 @@ impl SettingKey {
             Self::KeepPlaybackHistory => "keep_playback_history",
             Self::ScanNoticeAcknowledged => "scan_notice_acknowledged",
             Self::ShowChannelLogos => "show_channel_logos",
+            Self::PlayerVolume => "player_volume",
+            Self::PlayerMuted => "player_muted",
         }
     }
 
@@ -63,10 +71,12 @@ impl SettingKey {
             Self::NetworkTimeoutSecs => {
                 Some((2, 60, "Network timeout must be between 2 and 60 seconds."))
             }
+            Self::PlayerVolume => Some((0, 100, "Volume must be between 0 and 100.")),
             Self::ScanOnStartup
             | Self::KeepPlaybackHistory
             | Self::ScanNoticeAcknowledged
-            | Self::ShowChannelLogos => None,
+            | Self::ShowChannelLogos
+            | Self::PlayerMuted => None,
         }
     }
 
@@ -96,6 +106,10 @@ pub struct Settings {
     pub scan_notice_acknowledged: bool,
     /// Off by default: no logo is downloaded until the user turns this on (FR-020).
     pub show_channel_logos: bool,
+    /// Player volume, 0–100 (FR-007). Not shown on the Settings page.
+    pub player_volume: i32,
+    /// Player mute (FR-007). Not shown on the Settings page.
+    pub player_muted: bool,
 }
 
 impl Default for Settings {
@@ -108,6 +122,8 @@ impl Default for Settings {
             keep_playback_history: true,
             scan_notice_acknowledged: false,
             show_channel_logos: false,
+            player_volume: 100,
+            player_muted: false,
         }
     }
 }
@@ -138,6 +154,12 @@ pub struct SettingsPatch {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub show_channel_logos: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub player_volume: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub player_muted: Option<bool>,
 }
 
 /// A single setting value, used for per-key persistence.
@@ -166,6 +188,8 @@ impl Settings {
             SettingKey::KeepPlaybackHistory => SettingValue::Bool(self.keep_playback_history),
             SettingKey::ScanNoticeAcknowledged => SettingValue::Bool(self.scan_notice_acknowledged),
             SettingKey::ShowChannelLogos => SettingValue::Bool(self.show_channel_logos),
+            SettingKey::PlayerVolume => SettingValue::Int(self.player_volume),
+            SettingKey::PlayerMuted => SettingValue::Bool(self.player_muted),
         }
     }
 
@@ -181,10 +205,12 @@ impl Settings {
                 self.scan_notice_acknowledged = b
             }
             (SettingKey::ShowChannelLogos, SettingValue::Bool(b)) => self.show_channel_logos = b,
+            (SettingKey::PlayerMuted, SettingValue::Bool(b)) => self.player_muted = b,
             (k, SettingValue::Int(i)) if !k.is_bool() && k.validate_int(i).is_ok() => match k {
                 SettingKey::CacheTtlHours => self.cache_ttl_hours = i,
                 SettingKey::MaxConcurrentChecks => self.max_concurrent_checks = i,
                 SettingKey::NetworkTimeoutSecs => self.network_timeout_secs = i,
+                SettingKey::PlayerVolume => self.player_volume = i,
                 _ => unreachable!("boolean keys handled above"),
             },
             _ => return false,
@@ -210,6 +236,8 @@ impl Settings {
                 .scan_notice_acknowledged
                 .unwrap_or(self.scan_notice_acknowledged),
             show_channel_logos: patch.show_channel_logos.unwrap_or(self.show_channel_logos),
+            player_volume: patch.player_volume.unwrap_or(self.player_volume),
+            player_muted: patch.player_muted.unwrap_or(self.player_muted),
         }
     }
 
@@ -248,6 +276,8 @@ mod tests {
         assert!(d.keep_playback_history);
         assert!(!d.scan_notice_acknowledged);
         assert!(!d.show_channel_logos);
+        assert_eq!(d.player_volume, 100);
+        assert!(!d.player_muted);
         assert!(d.validate().is_ok());
     }
 
@@ -257,6 +287,7 @@ mod tests {
             SettingKey::CacheTtlHours => s.cache_ttl_hours = value,
             SettingKey::MaxConcurrentChecks => s.max_concurrent_checks = value,
             SettingKey::NetworkTimeoutSecs => s.network_timeout_secs = value,
+            SettingKey::PlayerVolume => s.player_volume = value,
             _ => unreachable!(),
         }
         s
@@ -268,6 +299,7 @@ mod tests {
             (SettingKey::CacheTtlHours, 1, 168),
             (SettingKey::MaxConcurrentChecks, 1, 32),
             (SettingKey::NetworkTimeoutSecs, 2, 60),
+            (SettingKey::PlayerVolume, 0, 100),
         ] {
             assert!(with(key, min).validate().is_ok(), "{key:?} min");
             assert!(with(key, max).validate().is_ok(), "{key:?} max");

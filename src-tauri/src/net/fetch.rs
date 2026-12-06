@@ -4,7 +4,9 @@
 use std::error::Error as _;
 use std::time::Duration;
 
-use reqwest::header::{CONTENT_TYPE, ETAG, HeaderName, LAST_MODIFIED, LOCATION};
+use reqwest::header::{
+    ACCEPT_RANGES, CONTENT_RANGE, CONTENT_TYPE, ETAG, HeaderName, LAST_MODIFIED, LOCATION,
+};
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 use url::Url;
@@ -38,8 +40,12 @@ pub struct FetchOptions {
     pub deadline: Option<Instant>,
     /// Stop reading early once this returns `true` for the bytes so far.
     pub stop_when: Option<fn(&[u8]) -> bool>,
-    /// Extra request headers (conditional GET for catalogs).
+    /// Extra request headers (conditional GET for catalogs, `Range` for playback).
     pub headers: Vec<(HeaderName, String)>,
+    /// Skip the per-host gates. Only playback sets this: one viewer is not an automated
+    /// check, and scans must never delay playback (005 research.md R6). Address rules,
+    /// redirects, the timeout and the size cap still apply.
+    pub ungated: bool,
 }
 
 impl FetchOptions {
@@ -50,6 +56,7 @@ impl FetchOptions {
             deadline: None,
             stop_when: None,
             headers: Vec::new(),
+            ungated: false,
         }
     }
 }
@@ -67,6 +74,12 @@ pub struct FetchResponse {
     pub content_type: Option<String>,
     pub etag: Option<String>,
     pub last_modified: Option<String>,
+    /// `Content-Length` of the answer, when the server sends one.
+    pub content_length: Option<u64>,
+    /// `Content-Range` of a `206` answer.
+    pub content_range: Option<String>,
+    /// `Accept-Ranges` (for example `bytes`).
+    pub accept_ranges: Option<String>,
 }
 
 fn map_error(err: &reqwest::Error) -> FetchError {
@@ -111,7 +124,11 @@ async fn fetch_inner(
             AddressError::Blocked => FetchError::Blocked,
         })?;
         let host = current.host_str().unwrap_or_default().to_owned();
-        let _permit = net.gates.acquire(&host).await;
+        let _permit = if opts.ungated {
+            None
+        } else {
+            Some(net.gates.acquire(&host).await)
+        };
 
         let mut timeout = opts.timeout;
         if let Some(deadline) = opts.deadline {
@@ -150,6 +167,9 @@ async fn fetch_inner(
             content_type: header(&resp, CONTENT_TYPE),
             etag: header(&resp, ETAG),
             last_modified: header(&resp, LAST_MODIFIED),
+            content_length: resp.content_length(),
+            content_range: header(&resp, CONTENT_RANGE),
+            accept_ranges: header(&resp, ACCEPT_RANGES),
         };
         if !status.is_success() {
             return Ok(out);
@@ -194,5 +214,136 @@ pub async fn fetch_bounded(
         biased;
         () = cancel.cancelled() => Err(FetchError::Cancelled),
         result = work => result,
+    }
+}
+
+// 005 T006: the ungated fetch used by playback (research.md R3, R6).
+#[cfg(test)]
+mod tests {
+    use std::collections::HashMap;
+    use std::net::IpAddr;
+
+    use wiremock::matchers::{header as has_header, method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    use super::*;
+    use crate::net::NetPolicy;
+    use crate::net::host_gate::HostGates;
+
+    fn test_net() -> Net {
+        let local: IpAddr = "127.0.0.1".parse().unwrap();
+        let mut map = HashMap::new();
+        map.insert("a.test".to_owned(), local);
+        map.insert("private.test".to_owned(), "10.0.0.5".parse().unwrap());
+        // One request per host at a time, so a held permit blocks gated fetches.
+        Net::new(NetPolicy::for_tests(map), HostGates::new(1, Duration::ZERO)).unwrap()
+    }
+
+    fn url(server: &MockServer, host: &str, p: &str) -> Url {
+        Url::parse(&format!("http://{host}:{}{p}", server.address().port())).unwrap()
+    }
+
+    fn ungated() -> FetchOptions {
+        FetchOptions {
+            ungated: true,
+            ..FetchOptions::new(1024, Duration::from_secs(5))
+        }
+    }
+
+    async fn ok(server: &MockServer, p: &str) {
+        Mock::given(method("GET"))
+            .and(path(p))
+            .respond_with(ResponseTemplate::new(200).set_body_bytes(b"ok".to_vec()))
+            .mount(server)
+            .await;
+    }
+
+    #[tokio::test]
+    async fn ungated_fetch_does_not_wait_for_a_held_host_permit() {
+        let server = MockServer::start().await;
+        ok(&server, "/seg.ts").await;
+        let net = test_net();
+        let target = url(&server, "a.test", "/seg.ts");
+        let _held = net.gates().acquire("a.test").await;
+        let cancel = CancellationToken::new();
+
+        let gated = FetchOptions::new(1024, Duration::from_secs(5));
+        let waited = tokio::time::timeout(
+            Duration::from_millis(300),
+            fetch_bounded(&net, &target, &gated, &cancel),
+        )
+        .await;
+        assert!(waited.is_err(), "a gated fetch waits for the held permit");
+
+        let resp = tokio::time::timeout(
+            Duration::from_secs(2),
+            fetch_bounded(&net, &target, &ungated(), &cancel),
+        )
+        .await
+        .expect("an ungated fetch does not wait")
+        .unwrap();
+        assert_eq!(resp.status, 200);
+        assert_eq!(resp.body, b"ok");
+    }
+
+    #[tokio::test]
+    async fn range_headers_are_sent_and_partial_answers_described() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/v.mp4"))
+            .and(has_header("range", "bytes=10-19"))
+            .respond_with(
+                ResponseTemplate::new(206)
+                    .insert_header("accept-ranges", "bytes")
+                    .insert_header("content-range", "bytes 10-19/1000")
+                    .set_body_bytes(vec![7u8; 10]),
+            )
+            .mount(&server)
+            .await;
+        let net = test_net();
+        let opts = FetchOptions {
+            headers: vec![(reqwest::header::RANGE, "bytes=10-19".to_owned())],
+            ..ungated()
+        };
+        let resp = fetch_bounded(
+            &net,
+            &url(&server, "a.test", "/v.mp4"),
+            &opts,
+            &CancellationToken::new(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(resp.status, 206);
+        assert_eq!(resp.body, vec![7u8; 10]);
+        assert_eq!(resp.content_range.as_deref(), Some("bytes 10-19/1000"));
+        assert_eq!(resp.content_length, Some(10));
+        assert_eq!(resp.accept_ranges.as_deref(), Some("bytes"));
+    }
+
+    #[tokio::test]
+    async fn address_rules_still_apply_when_ungated() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/hop"))
+            .respond_with(ResponseTemplate::new(302).insert_header(
+                "location",
+                format!("http://private.test:{}/x", server.address().port()),
+            ))
+            .mount(&server)
+            .await;
+        let net = test_net();
+        let cancel = CancellationToken::new();
+        for target in [
+            url(&server, "private.test", "/x"),
+            url(&server, "a.test", "/hop"),
+            Url::parse("http://192.168.1.1/live.m3u8").unwrap(),
+        ] {
+            let err = fetch_bounded(&net, &target, &ungated(), &cancel)
+                .await
+                .unwrap_err();
+            assert_eq!(err, FetchError::Blocked, "{}", target.path());
+        }
+        let requests = server.received_requests().await.unwrap();
+        assert_eq!(requests.len(), 1, "only the public first hop was contacted");
     }
 }

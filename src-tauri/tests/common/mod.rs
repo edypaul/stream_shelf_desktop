@@ -1,4 +1,5 @@
-//! Shared helpers for the integration tests (003 tasks T003; 004 fixture library T003).
+//! Shared helpers for the integration tests (003 tasks T003; 004 fixture library T003; 005
+//! playback servers T003).
 //! Everything runs against local `wiremock` servers through `NetPolicy::for_tests`; nothing
 //! contacts the internet.
 
@@ -585,4 +586,135 @@ impl Env {
         });
         source
     }
+}
+
+// ---------------------------------------------------------------------------------------
+// Playback (005 T003): an HLS chain and a range-capable MP4 on the local mock server.
+// ---------------------------------------------------------------------------------------
+
+/// Bytes the HLS chain serves, so tests can compare gateway bodies with upstream ones.
+pub struct HlsChain {
+    /// Address of the master playlist (the channel address), on `a.test`.
+    pub master_url: String,
+    pub master: String,
+    /// Low variant: relative URI, MPEG-TS segments, AES-128 key on `b.test`.
+    pub low: String,
+    /// High variant: absolute URI on `b.test`, fMP4 segments with an `EXT-X-MAP`.
+    pub high: String,
+    pub key: Vec<u8>,
+    pub init: Vec<u8>,
+    pub ts_segment: Vec<u8>,
+    pub mp4_segment: Vec<u8>,
+}
+
+/// Mounts a master → two media playlists → segments chain. It exercises relative paths,
+/// `../` paths, absolute addresses on another host, query strings, `EXT-X-KEY`,
+/// `EXT-X-MAP` and `#EXT-X-MEDIA` renditions.
+pub async fn serve_hls_chain(server: &MockServer) -> HlsChain {
+    let port = server.address().port();
+    let master = format!(
+        "#EXTM3U\n\
+         #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"aud\",NAME=\"English\",DEFAULT=YES,URI=\"audio/en.m3u8\"\n\
+         #EXT-X-STREAM-INF:BANDWIDTH=800000,CODECS=\"avc1.42e01e,mp4a.40.2\",AUDIO=\"aud\"\n\
+         low/index.m3u8?token=abc\n\
+         #EXT-X-STREAM-INF:BANDWIDTH=2500000,CODECS=\"avc1.64001f,mp4a.40.2\",AUDIO=\"aud\"\n\
+         http://b.test:{port}/high/index.m3u8\n"
+    );
+    let low = format!(
+        "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:7\n\
+         #EXT-X-KEY:METHOD=AES-128,URI=\"http://b.test:{port}/keys/k1?sig=xyz\",IV=0x00000000000000000000000000000001\n\
+         #EXTINF:6.0,\nseg7.ts?token=abc\n#EXTINF:6.0,\n../low/seg8.ts\n"
+    );
+    let high = "#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-TARGETDURATION:6\n\
+         #EXT-X-MAP:URI=\"init.mp4\"\n#EXTINF:6.0,\npart1.m4s\n#EXTINF:6.0,\npart2.m4s\n"
+        .to_owned();
+    let audio = "#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:6.0,\na1.aac\n".to_owned();
+    let key: Vec<u8> = (0u8..16).collect();
+    let init = media("fmp4_init.bin");
+    let ts_segment = media("ts_two_packets.bin");
+    let mut mp4_segment = b"\0\0\0\x10moof\0\0\0\0\0\0\0\0".to_vec();
+    mp4_segment.extend_from_slice(&[0x42; 64]);
+
+    let texts = [
+        ("/live/master.m3u8", master.clone()),
+        ("/live/low/index.m3u8", low.clone()),
+        ("/high/index.m3u8", high.clone()),
+        ("/live/audio/en.m3u8", audio),
+    ];
+    for (p, text) in texts {
+        serve(server, p, 200, text.into_bytes()).await;
+    }
+    serve(server, "/keys/k1", 200, key.clone()).await;
+    serve(server, "/high/init.mp4", 200, init.clone()).await;
+    for p in ["/live/low/seg7.ts", "/live/low/seg8.ts"] {
+        serve(server, p, 200, ts_segment.clone()).await;
+    }
+    for p in ["/high/part1.m4s", "/high/part2.m4s", "/live/audio/a1.aac"] {
+        serve(server, p, 200, mp4_segment.clone()).await;
+    }
+    HlsChain {
+        master_url: at(server, "a.test", "/live/master.m3u8"),
+        master,
+        low,
+        high,
+        key,
+        init,
+        ts_segment,
+        mp4_segment,
+    }
+}
+
+/// Answers `Range: bytes=a-b` (and `a-`) requests on a fixed body with `206`, like a
+/// static file server; without `Range` it sends the whole body with `200`.
+pub struct RangeFile {
+    pub body: Arc<Vec<u8>>,
+}
+
+impl wiremock::Respond for RangeFile {
+    fn respond(&self, request: &wiremock::Request) -> ResponseTemplate {
+        let total = self.body.len();
+        let range = request
+            .headers
+            .get("range")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.strip_prefix("bytes="))
+            .and_then(|v| v.split_once('-'))
+            .and_then(|(a, b)| {
+                let start: usize = a.parse().ok()?;
+                let end: usize = if b.is_empty() {
+                    total - 1
+                } else {
+                    b.parse::<usize>().ok()?.min(total - 1)
+                };
+                (start <= end).then_some((start, end))
+            });
+        match range {
+            Some((start, end)) => ResponseTemplate::new(206)
+                .insert_header("accept-ranges", "bytes")
+                .insert_header("content-range", format!("bytes {start}-{end}/{total}"))
+                .set_body_bytes(self.body[start..=end].to_vec()),
+            None => ResponseTemplate::new(200)
+                .insert_header("accept-ranges", "bytes")
+                .set_body_bytes(self.body.as_ref().clone()),
+        }
+    }
+}
+
+/// A progressive MP4 of `len` bytes (an `ftyp` header, then a counting pattern so any
+/// slice can be checked), served with range support at `p`. Returns the body.
+pub async fn serve_mp4(server: &MockServer, p: &str, len: usize) -> Arc<Vec<u8>> {
+    let mut body = media("fmp4_init.bin");
+    body.truncate(len);
+    let mut i = body.len();
+    while body.len() < len {
+        body.push((i % 251) as u8);
+        i += 1;
+    }
+    let body = Arc::new(body);
+    Mock::given(method("GET"))
+        .and(path(p))
+        .respond_with(RangeFile { body: body.clone() })
+        .mount(server)
+        .await;
+    body
 }

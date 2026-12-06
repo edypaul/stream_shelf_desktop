@@ -13,6 +13,7 @@ pub mod ingest;
 pub mod logos;
 pub mod models;
 pub mod net;
+pub mod playback;
 pub mod scan;
 pub mod state;
 pub mod validation;
@@ -85,6 +86,43 @@ pub fn run() {
                 }
             });
         })
+        // Playback (005 research.md R2): `http://stream.localhost/<session>/<n>`. Every
+        // player request is answered by the Tauri-free gateway, which fetches upstream
+        // through the safe network client; the webview never contacts a stream server.
+        .register_asynchronous_uri_scheme_protocol("stream", |ctx, request, responder| {
+            let app = ctx.app_handle().clone();
+            let header = |name: &str| {
+                request
+                    .headers()
+                    .get(name)
+                    .and_then(|v| v.to_str().ok())
+                    .map(str::to_owned)
+            };
+            let stream_request = playback::gateway::StreamRequest {
+                method: request.method().as_str().to_owned(),
+                path: request.uri().path().to_owned(),
+                range: header("range"),
+                origin: header("origin"),
+            };
+            tauri::async_runtime::spawn(async move {
+                let reply = match app.try_state::<AppState>() {
+                    Some(state) => {
+                        let service = std::sync::Arc::clone(state.playback());
+                        let net = state.net().cloned();
+                        playback::gateway::serve(&service, net.as_deref(), stream_request).await
+                    }
+                    None => playback::gateway::StreamResponse::empty(404),
+                };
+                let mut response = tauri::http::Response::builder().status(reply.status);
+                for (name, value) in &reply.headers {
+                    response = response.header(*name, value);
+                }
+                match response.body(reply.body) {
+                    Ok(response) => responder.respond(response),
+                    Err(err) => log::error!("stream response not built: {err}"),
+                }
+            });
+        })
         .setup(|app| {
             let version = app.package_info().version.to_string();
             let state = match app.path().app_data_dir() {
@@ -109,6 +147,15 @@ pub fn run() {
             };
             app.manage(state);
             Ok(())
+        })
+        // Closing the main window stops playback before the app exits (FR-006).
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { .. } = event
+                && window.label() == "main"
+                && let Some(state) = window.app_handle().try_state::<AppState>()
+            {
+                state.stop_playback();
+            }
         })
         .invoke_handler(tauri::generate_handler![
             commands::app::get_app_status,

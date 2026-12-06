@@ -85,6 +85,8 @@ fn patch_has(patch: &SettingsPatch, key: SettingKey) -> bool {
         SettingKey::KeepPlaybackHistory => patch.keep_playback_history.is_some(),
         SettingKey::ScanNoticeAcknowledged => patch.scan_notice_acknowledged.is_some(),
         SettingKey::ShowChannelLogos => patch.show_channel_logos.is_some(),
+        SettingKey::PlayerVolume => patch.player_volume.is_some(),
+        SettingKey::PlayerMuted => patch.player_muted.is_some(),
     }
 }
 

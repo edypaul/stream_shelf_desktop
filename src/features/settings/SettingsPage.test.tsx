@@ -15,6 +15,8 @@ const DEFAULTS: Settings = {
   keepPlaybackHistory: true,
   scanNoticeAcknowledged: true,
   showChannelLogos: false,
+  playerVolume: 100,
+  playerMuted: false,
 };
 
 type Handler = (cmd: string, args: Record<string, unknown>) => unknown;

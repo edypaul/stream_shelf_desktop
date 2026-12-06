@@ -20,6 +20,7 @@
     "@radix-ui/react-switch": "^1.4.1",
     "@tanstack/react-virtual": "^3.14.32",
     "@tauri-apps/api": "^2",
+    "hls.js": "^1.7.4",
     "lucide-react": "^1.87.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",

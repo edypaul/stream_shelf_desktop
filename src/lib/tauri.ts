@@ -164,3 +164,13 @@ export const discoverFacets = (query: DiscoverQuery): Promise<DiscoverFacets> =>
 /** Entries of a browse page with their number of Working and Unstable channels. */
 export const listBrowseEntries = (kind: BrowseKind): Promise<BrowseEntry[]> =>
   call<BrowseEntry[]>("list_browse_entries", { kind });
+
+// --- Playback (005 contracts/commands.md) ------------------------------------------------
+// Command wrappers are added with the commands (005 tasks T026, T038, T046).
+
+export type { PlaybackFailure } from "./bindings/PlaybackFailure";
+export type { PlaybackKind } from "./bindings/PlaybackKind";
+export type { PlaybackStart } from "./bindings/PlaybackStart";
+export type { PlayerChannel } from "./bindings/PlayerChannel";
+export type { RecentEntry } from "./bindings/RecentEntry";
+export type { RecentPage } from "./bindings/RecentPage";

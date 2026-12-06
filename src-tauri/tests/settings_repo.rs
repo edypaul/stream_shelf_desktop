@@ -36,6 +36,8 @@ fn update_round_trips_across_reopen() {
         keep_playback_history: false,
         scan_notice_acknowledged: true,
         show_channel_logos: true,
+        player_volume: 35,
+        player_muted: true,
     };
     {
         let mut conn = open(&dir);
@@ -47,6 +49,8 @@ fn update_round_trips_across_reopen() {
             keep_playback_history: Some(false),
             scan_notice_acknowledged: Some(true),
             show_channel_logos: Some(true),
+            player_volume: Some(35),
+            player_muted: Some(true),
         };
         assert_eq!(repo::update(&mut conn, &patch).unwrap(), expected);
     }
@@ -190,4 +194,61 @@ fn show_channel_logos_defaults_off_round_trips_and_resets() {
     assert!(!repo::reset(&mut conn).unwrap().show_channel_logos);
     assert!(!repo::load(&conn).unwrap().show_channel_logos);
     assert!(SettingKey::ShowChannelLogos.is_bool());
+}
+
+/// 005 T005: data-model.md `Settings.playerVolume` (0–100, default 100) and
+/// `Settings.playerMuted` (default false) are validated, round-trip and reset.
+#[test]
+fn player_volume_and_mute_validate_round_trip_and_reset() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut conn = open(&dir);
+    let loaded = repo::load(&conn).unwrap();
+    assert_eq!(loaded.player_volume, 100);
+    assert!(!loaded.player_muted);
+
+    for ok in [0, 100] {
+        let s = repo::update(
+            &mut conn,
+            &SettingsPatch {
+                player_volume: Some(ok),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(s.player_volume, ok);
+    }
+    for bad in [-1, 101] {
+        let err = repo::update(
+            &mut conn,
+            &SettingsPatch {
+                player_volume: Some(bad),
+                player_muted: Some(true),
+                ..Default::default()
+            },
+        )
+        .unwrap_err();
+        assert_eq!(err.code, ErrorCode::Validation);
+        assert_eq!(err.field, Some(SettingKey::PlayerVolume));
+        assert!(err.message.contains('0') && err.message.contains("100"));
+    }
+    assert!(!repo::load(&conn).unwrap().player_muted, "nothing written");
+
+    repo::update(
+        &mut conn,
+        &SettingsPatch {
+            player_volume: Some(40),
+            player_muted: Some(true),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(stored(&conn, "player_volume").as_deref(), Some("40"));
+    assert_eq!(stored(&conn, "player_muted").as_deref(), Some("true"));
+    let loaded = repo::load(&conn).unwrap();
+    assert_eq!((loaded.player_volume, loaded.player_muted), (40, true));
+
+    let reset = repo::reset(&mut conn).unwrap();
+    assert_eq!((reset.player_volume, reset.player_muted), (100, false));
+    assert!(!SettingKey::PlayerVolume.is_bool());
+    assert!(SettingKey::PlayerMuted.is_bool());
 }
