@@ -5,7 +5,7 @@ use tauri::{AppHandle, Manager};
 use crate::errors::AppError;
 use crate::models::playback::PlaybackStart;
 use crate::models::playlist::{
-    AddToPlaylistResult, PlaylistEntryPage, PlaylistMembership, PlaylistSummary,
+    AddToPlaylistResult, MoveResult, PlaylistEntryPage, PlaylistMembership, PlaylistSummary,
 };
 use crate::state::AppState;
 
@@ -106,6 +106,16 @@ pub fn remove_channel_from_playlist(
     channel_id: String,
 ) -> Result<PlaylistSummary, AppError> {
     state.remove_channel_from_playlist(&playlist_id, &channel_id)
+}
+
+#[tauri::command]
+pub fn move_playlist_entry(
+    state: State<'_>,
+    playlist_id: String,
+    entry_id: String,
+    to_position: u32,
+) -> Result<MoveResult, AppError> {
+    state.move_playlist_entry(&playlist_id, &entry_id, to_position)
 }
 
 #[tauri::command]

@@ -11,7 +11,8 @@ use crate::errors::AppError;
 use crate::models::channel::HealthStatus;
 use crate::models::health::HealthReason;
 use crate::models::playlist::{
-    AddToPlaylistResult, PlaylistEntry, PlaylistEntryPage, PlaylistMembership, PlaylistSummary,
+    AddToPlaylistResult, MoveResult, PlaylistEntry, PlaylistEntryPage, PlaylistMembership,
+    PlaylistSummary,
 };
 use crate::portability::{
     CHANNEL_NAME_MAX, DESCRIPTION_MAX, MAX_ENTRIES, MAX_PLAYLISTS, NAME_MAX, SOURCE_NAME_MAX,
@@ -588,6 +589,54 @@ pub fn restore_removed(
     let playlist = get(&tx, &entry.playlist_id)?;
     tx.commit()?;
     Ok(playlist)
+}
+
+/// Move entry `entry_id` to `to`, clamped to `0..total-1` (contracts/commands.md
+/// `move_playlist_entry`; research.md R5): the rows between shift by one. Sets `updatedAt`
+/// unless the entry is already there.
+pub fn move_entry(
+    conn: &mut Connection,
+    playlist_id: &str,
+    entry_id: &str,
+    to: u32,
+) -> Result<MoveResult, AppError> {
+    let tx = conn.transaction()?;
+    get(&tx, playlist_id)?;
+    let from: u32 = tx
+        .query_row(
+            "SELECT position FROM playlist_entries WHERE playlist_id = ?1 AND entry_id = ?2",
+            params![playlist_id, entry_id],
+            |r| r.get(0),
+        )
+        .optional()?
+        .ok_or_else(|| AppError::gone("This channel is no longer in this playlist."))?;
+    let total = count_entries(&tx, playlist_id)?;
+    let to = to.min(total.saturating_sub(1));
+    if to != from {
+        if from < to {
+            tx.execute(
+                "UPDATE playlist_entries SET position = position - 1
+                 WHERE playlist_id = ?1 AND position > ?2 AND position <= ?3",
+                params![playlist_id, from, to],
+            )?;
+        } else {
+            tx.execute(
+                "UPDATE playlist_entries SET position = position + 1
+                 WHERE playlist_id = ?1 AND position >= ?3 AND position < ?2",
+                params![playlist_id, from, to],
+            )?;
+        }
+        tx.execute(
+            "UPDATE playlist_entries SET position = ?3 WHERE playlist_id = ?1 AND entry_id = ?2",
+            params![playlist_id, entry_id, to],
+        )?;
+        touch(&tx, playlist_id)?;
+    }
+    tx.commit()?;
+    Ok(MoveResult {
+        position: to,
+        total,
+    })
 }
 
 /// Every playlist with whether it holds `channel_id`'s stream and whether it is full, A–Z
@@ -1209,6 +1258,111 @@ mod tests {
             message(create_with_channel(&mut conn, "fresh", &s).unwrap_err()),
             "A playlist with this name already exists."
         );
+    }
+
+    // ---- T026: moves
+
+    fn abcde(conn: &mut Connection) -> String {
+        let ids: Vec<String> = ["a", "b", "c", "d", "e"]
+            .iter()
+            .map(|k| channel(conn, "on", k, &k.to_uppercase(), true))
+            .collect();
+        let p = create(conn, "P", None).unwrap();
+        for id in &ids {
+            add_channel(conn, &p.id, id).unwrap();
+        }
+        p.id
+    }
+
+    #[test]
+    fn move_entry_shifts_the_rows_between() {
+        let mut conn = db();
+        let p = abcde(&mut conn);
+        age(&conn, &p);
+        let moved = move_entry(&mut conn, &p, &entry_id("b"), 3).unwrap();
+        assert_eq!((moved.position, moved.total), (3, 5));
+        assert_eq!(names(&conn, &p), ["A", "C", "D", "B", "E"]);
+        assert_ne!(
+            get(&conn, &p).unwrap().updated_at,
+            "2000-01-01T00:00:00.000Z"
+        );
+
+        move_entry(&mut conn, &p, &entry_id("e"), 0).unwrap();
+        assert_eq!(names(&conn, &p), ["E", "A", "C", "D", "B"]);
+        move_entry(&mut conn, &p, &entry_id("a"), 2).unwrap();
+        assert_eq!(names(&conn, &p), ["E", "C", "A", "D", "B"]);
+        move_entry(&mut conn, &p, &entry_id("a"), 1).unwrap();
+        assert_eq!(names(&conn, &p), ["E", "A", "C", "D", "B"]);
+        // Out of range: clamped to the bottom.
+        let last = move_entry(&mut conn, &p, &entry_id("e"), 99).unwrap();
+        assert_eq!((last.position, last.total), (4, 5));
+        assert_eq!(names(&conn, &p), ["A", "C", "D", "B", "E"]);
+        assert_eq!(positions(&conn, &p), [0, 1, 2, 3, 4]);
+
+        // Already there: nothing changes.
+        age(&conn, &p);
+        let same = move_entry(&mut conn, &p, &entry_id("a"), 0).unwrap();
+        assert_eq!(same.position, 0);
+        assert_eq!(
+            get(&conn, &p).unwrap().updated_at,
+            "2000-01-01T00:00:00.000Z"
+        );
+
+        assert_eq!(
+            move_entry(&mut conn, &p, "pe_missing", 0).unwrap_err().code,
+            ErrorCode::NotFound
+        );
+    }
+
+    #[test]
+    fn positions_stay_dense() {
+        let mut conn = db();
+        let channels: Vec<String> = (0..30)
+            .map(|i| channel(&conn, "on", &format!("k{i}"), &format!("C{i}"), true))
+            .collect();
+        let p = create(&conn, "P", None).unwrap().id;
+        // A small fixed-seed generator, so failures repeat.
+        let mut seed: u64 = 0x5eed;
+        let mut next = |n: u64| {
+            seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+            (seed >> 33) % n.max(1)
+        };
+        let mut removed: Vec<StoredEntry> = Vec::new();
+        for step in 0..1_000 {
+            let ids: Vec<String> = conn
+                .prepare("SELECT entry_id FROM playlist_entries WHERE playlist_id = ?1")
+                .unwrap()
+                .query_map([&p], |r| r.get(0))
+                .unwrap()
+                .collect::<rusqlite::Result<_>>()
+                .unwrap();
+            match next(4) {
+                0 => {
+                    let c = &channels[next(channels.len() as u64) as usize];
+                    add_channel(&mut conn, &p, c).unwrap();
+                }
+                1 if !ids.is_empty() => {
+                    let id = &ids[next(ids.len() as u64) as usize];
+                    if let (_, Some(e)) = remove(&mut conn, &p, id).unwrap() {
+                        removed.push(e);
+                    }
+                }
+                2 if !ids.is_empty() => {
+                    let id = &ids[next(ids.len() as u64) as usize];
+                    let to = next(ids.len() as u64 + 2) as u32;
+                    move_entry(&mut conn, &p, id, to).unwrap();
+                }
+                3 => {
+                    if let Some(e) = removed.pop() {
+                        restore_removed(&mut conn, &e).unwrap();
+                    }
+                }
+                _ => {}
+            }
+            let got = positions(&conn, &p);
+            let want: Vec<u32> = (0..got.len() as u32).collect();
+            assert_eq!(got, want, "after step {step}");
+        }
     }
 
     #[test]

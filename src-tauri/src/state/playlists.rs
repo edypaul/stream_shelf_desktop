@@ -12,7 +12,7 @@ use crate::db::playlists::StoredEntry;
 use crate::errors::AppError;
 use crate::models::playback::PlaybackStart;
 use crate::models::playlist::{
-    AddToPlaylistResult, PlaylistEntryPage, PlaylistMembership, PlaylistSummary,
+    AddToPlaylistResult, MoveResult, PlaylistEntryPage, PlaylistMembership, PlaylistSummary,
 };
 
 /// How many removals Undo remembers, across all playlists.
@@ -154,6 +154,18 @@ impl AppState {
             self.with_db(|conn| db::playlists::remove_channel(conn, playlist_id, channel_id))?;
         self.remember_removal(removed);
         Ok(playlist)
+    }
+
+    pub fn move_playlist_entry(
+        &self,
+        playlist_id: &str,
+        entry_id: &str,
+        to_position: u32,
+    ) -> Result<MoveResult, AppError> {
+        let moved = self
+            .with_db(|conn| db::playlists::move_entry(conn, playlist_id, entry_id, to_position))?;
+        log::debug!("playlist entry moved");
+        Ok(moved)
     }
 
     /// Put back the entry removed last (contracts/commands.md `undo_remove_from_playlist`).

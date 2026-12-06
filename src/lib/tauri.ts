@@ -26,6 +26,7 @@ import type { PlaybackFailure } from "./bindings/PlaybackFailure";
 import type { PlaybackStart } from "./bindings/PlaybackStart";
 import type { RecentPage } from "./bindings/RecentPage";
 import type { AddToPlaylistResult } from "./bindings/AddToPlaylistResult";
+import type { MoveResult } from "./bindings/MoveResult";
 import type { PlaylistEntryPage } from "./bindings/PlaylistEntryPage";
 import type { PlaylistMembership } from "./bindings/PlaylistMembership";
 import type { PlaylistSummary } from "./bindings/PlaylistSummary";
@@ -215,6 +216,7 @@ export const setPlayerFullscreen = async (on: boolean): Promise<void> => {
 // ---------- 006 playlists (specs/006-playlists-portability/contracts/commands.md) ----------
 
 export type { AddToPlaylistResult } from "./bindings/AddToPlaylistResult";
+export type { MoveResult } from "./bindings/MoveResult";
 export type { PlaylistEntry } from "./bindings/PlaylistEntry";
 export type { PlaylistEntryPage } from "./bindings/PlaylistEntryPage";
 export type { PlaylistMembership } from "./bindings/PlaylistMembership";
@@ -289,3 +291,11 @@ export const removeChannelFromPlaylist = (
 /** Play an entry: its channel when it is in your sources (research.md R12). */
 export const playPlaylistEntry = (playlistId: string, entryId: string): Promise<PlaybackStart> =>
   call<PlaybackStart>("play_playlist_entry", { playlistId, entryId });
+
+/** Move an entry; `toPosition` is clamped. Returns the final position for "Moved to N of M". */
+export const movePlaylistEntry = (
+  playlistId: string,
+  entryId: string,
+  toPosition: number,
+): Promise<MoveResult> =>
+  call<MoveResult>("move_playlist_entry", { playlistId, entryId, toPosition });

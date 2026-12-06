@@ -199,6 +199,7 @@ pub fn run() {
             commands::playlists::remove_from_playlist,
             commands::playlists::undo_remove_from_playlist,
             commands::playlists::remove_channel_from_playlist,
+            commands::playlists::move_playlist_entry,
             commands::playlists::play_playlist_entry,
         ])
         .build(tauri::generate_context!())

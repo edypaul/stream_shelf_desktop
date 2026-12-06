@@ -183,6 +183,20 @@ export function mockPlaylistsBackend(
       state.members.set(p.id, new Set([a.channelId as string]));
       return sync(p);
     },
+    move_playlist_entry: (a) => {
+      const p = find(a.playlistId);
+      const all = [...entriesOf(p.id)];
+      const from = all.findIndex((e) => e.entryId === a.entryId);
+      if (from < 0) {
+        throw { code: "not_found", message: "This channel is no longer in this playlist." };
+      }
+      const to = Math.max(0, Math.min(all.length - 1, a.toPosition as number));
+      const [moved] = all.splice(from, 1);
+      all.splice(to, 0, moved);
+      state.entries.set(p.id, all);
+      sync(p);
+      return { position: to, total: all.length };
+    },
     play_playlist_entry: (a): PlaybackStart => {
       const entry = entriesOf(find(a.playlistId).id).find((e) => e.entryId === a.entryId);
       return {

@@ -1,5 +1,5 @@
-// 006 T015 — the playlist page, User Story 1 part (contracts/ui.md "Playlist page").
-import { screen, waitFor, within } from "@testing-library/react";
+// 006 T015 and T027 — the playlist page (contracts/ui.md "Playlist page", "Reordering").
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { resetToasts } from "../../components/toastStore";
 import type { PlaylistEntry } from "../../lib/tauri";
@@ -165,5 +165,146 @@ describe("Playlist page", () => {
       within(screen.getByRole("alertdialog")).getByRole("button", { name: "Delete" }),
     );
     await waitFor(() => expect(router.state.location.pathname).toBe("/playlists"));
+  });
+});
+
+// 006 T027.
+describe("Reordering", () => {
+  const FIVE = [0, 1, 2, 3, 4].map((i) => makeEntry(i, { name: `Ch ${i}` }));
+
+  beforeEach(() => {
+    resetToasts();
+    resetPlayerStore();
+    useScanStore.setState(initialScanState);
+  });
+
+  const names = () => rows().map((r) => within(r).getAllByRole("button")[1].textContent);
+  const status = () => screen.getByTestId("reorder-status");
+  const rowButton = (i: number) =>
+    document.querySelector<HTMLElement>(`[data-row="${i}"]`) as HTMLElement;
+
+  it("moves with Alt and the arrow, Home and End keys, keeping focus and announcing", async () => {
+    const { calls } = backend(FIVE);
+    const { user } = renderRoute(`/playlists/${MORNING.id}`);
+    await screen.findByText("Ch 4");
+    rowButton(1).focus();
+
+    await user.keyboard("{Alt>}{ArrowDown}{/Alt}");
+    await waitFor(() => expect(status()).toHaveTextContent("Moved to 3 of 5"));
+    expect(lastCall(calls, "move_playlist_entry")?.args).toEqual({
+      playlistId: MORNING.id,
+      entryId: "pe_1",
+      toPosition: 2,
+    });
+    expect(rowButton(2)).toHaveFocus();
+    expect(rowButton(2)).toHaveTextContent("Ch 1");
+
+    await user.keyboard("{Alt>}{ArrowUp}{/Alt}");
+    await waitFor(() => expect(status()).toHaveTextContent("Moved to 2 of 5"));
+    expect(rowButton(1)).toHaveFocus();
+
+    await user.keyboard("{Alt>}{End}{/Alt}");
+    await waitFor(() => expect(status()).toHaveTextContent("Moved to 5 of 5"));
+    expect(rowButton(4)).toHaveFocus();
+    expect(names()[4]).toContain("Ch 1");
+
+    await user.keyboard("{Alt>}{Home}{/Alt}");
+    await waitFor(() => expect(status()).toHaveTextContent("Moved to 1 of 5"));
+    expect(rowButton(0)).toHaveFocus();
+    expect(rowButton(0)).toHaveTextContent("Ch 1");
+  });
+
+  it("says when a row is already at an edge", async () => {
+    const { calls } = backend(FIVE);
+    const { user } = renderRoute(`/playlists/${MORNING.id}`);
+    await screen.findByText("Ch 4");
+    rowButton(0).focus();
+    await user.keyboard("{Alt>}{ArrowUp}{/Alt}");
+    expect(status()).toHaveTextContent("Already at the top");
+    rowButton(4).focus();
+    await user.keyboard("{Alt>}{ArrowDown}{/Alt}");
+    expect(status()).toHaveTextContent("Already at the bottom");
+    expect(called(calls, "move_playlist_entry")).toHaveLength(0);
+  });
+
+  it("offers the moves in the More actions menu", async () => {
+    const { calls } = backend(FIVE);
+    const { user } = renderRoute(`/playlists/${MORNING.id}`);
+    await user.click(await screen.findByRole("button", { name: "More actions for Ch 2" }));
+    const menu = screen.getByRole("menu");
+    expect(
+      within(menu)
+        .getAllByRole("menuitem")
+        .map((i) => i.textContent),
+    ).toEqual(["Move up", "Move down", "Move to top", "Move to bottom", "Remove from playlist"]);
+    await user.click(within(menu).getByRole("menuitem", { name: "Move to top" }));
+    await waitFor(() => expect(status()).toHaveTextContent("Moved to 1 of 5"));
+    expect(lastCall(calls, "move_playlist_entry")?.args).toMatchObject({ toPosition: 0 });
+    await waitFor(() => expect(rowButton(0)).toHaveFocus());
+    expect(rowButton(0)).toHaveTextContent("Ch 2");
+  });
+
+  it("drags with the handle and moves once on drop; Escape cancels", async () => {
+    const { calls } = backend(FIVE);
+    renderRoute(`/playlists/${MORNING.id}`);
+    const handle = await screen.findByRole("button", { name: "Reorder Ch 0" });
+    expect(handle).toHaveAccessibleDescription(
+      "Press Alt with Up, Down, Home or End to move a channel.",
+    );
+
+    // Escape cancels: nothing moves.
+    fireEvent.pointerDown(handle, { button: 0, pointerId: 1, clientY: 10 });
+    fireEvent.pointerMove(handle, { pointerId: 1, clientY: 200 });
+    expect(screen.getByTestId("drop-line")).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByTestId("drop-line")).toBeNull());
+    fireEvent.pointerUp(handle, { pointerId: 1, clientY: 200 });
+    expect(called(calls, "move_playlist_entry")).toHaveLength(0);
+
+    // Past two rows (72 px each): dropped below Ch 2.
+    fireEvent.pointerDown(handle, { button: 0, pointerId: 1, clientY: 10 });
+    fireEvent.pointerMove(handle, { pointerId: 1, clientY: 100 });
+    fireEvent.pointerMove(handle, { pointerId: 1, clientY: 200 });
+    fireEvent.pointerUp(handle, { pointerId: 1, clientY: 200 });
+    await waitFor(() => expect(status()).toHaveTextContent("Moved to 3 of 5"));
+    expect(called(calls, "move_playlist_entry")).toHaveLength(1);
+    expect(lastCall(calls, "move_playlist_entry")?.args).toMatchObject({
+      entryId: "pe_0",
+      toPosition: 2,
+    });
+    expect(rowButton(2)).toHaveTextContent("Ch 0");
+  });
+
+  it("puts the order back when saving fails", async () => {
+    mockPlaylistsBackend(
+      {
+        playlists: [{ ...MORNING, entryCount: 5 }],
+        entries: new Map([[MORNING.id, FIVE.map((e) => ({ ...e }))]]),
+      },
+      {
+        move_playlist_entry: () => {
+          throw { code: "internal", message: "Something went wrong. Please try again." };
+        },
+      },
+    );
+    const { user } = renderRoute(`/playlists/${MORNING.id}`);
+    await screen.findByText("Ch 4");
+    rowButton(0).focus();
+    await user.keyboard("{Alt>}{ArrowDown}{/Alt}");
+    expect(await screen.findByText("Something went wrong. Please try again.")).toBeVisible();
+    expect(rowButton(0)).toHaveTextContent("Ch 0");
+    expect(rowButton(1)).toHaveTextContent("Ch 1");
+  });
+
+  it("only animates rows when motion is allowed", async () => {
+    backend(FIVE);
+    renderRoute(`/playlists/${MORNING.id}`);
+    await screen.findByText("Ch 4");
+    for (const row of rows()) {
+      const classes = row.className.split(/\s+/);
+      expect(classes.filter((c) => c.includes("transition"))).toEqual([
+        "motion-safe:transition-colors",
+      ]);
+    }
   });
 });

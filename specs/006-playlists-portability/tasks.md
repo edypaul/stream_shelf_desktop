@@ -166,11 +166,11 @@
 
 ### Tests for User Story 2
 
-- [ ] T026 [P] [US2] Write unit tests in `src-tauri/src/db/playlists.rs` for `move_entry`:
+- [X] T026 [P] [US2] Write unit tests in `src-tauri/src/db/playlists.rs` for `move_entry`:
   - moves up, down, to the top and to the bottom; out-of-range targets are clamped;
   - it returns the final position and total, and sets `Playlist.updatedAt`;
   - `positions_stay_dense`: after a pseudo-random sequence of add, remove, move and restore (fixed seed, 1,000 steps), data-model.md `PlaylistEntry.position` is exactly `0..n`.
-- [ ] T027 [P] [US2] Extend `src/features/playlists/PlaylistPage.test.tsx` with reordering:
+- [X] T027 [P] [US2] Extend `src/features/playlists/PlaylistPage.test.tsx` with reordering:
   - Alt+Up, Alt+Down, Alt+Home and Alt+End call `move_playlist_entry` with the right targets, keep focus on the moved row, and announce "Moved to N of M";
   - the edges announce "Already at the top" / "Already at the bottom";
   - the menu has Move up, Move down, Move to top and Move to bottom;
@@ -179,16 +179,16 @@
 
 ### Implementation for User Story 2
 
-- [ ] T028 [US2] Implement `move_entry` in `src-tauri/src/db/playlists.rs` (research.md R5) and the `move_playlist_entry` command in `src-tauri/src/commands/playlists.rs` with its wrapper in `src/lib/tauri.ts`. T026 passes.
-- [ ] T029 [US2] Implement `src/features/playlists/usePointerReorder.ts` (research.md R6): pointer capture on the handle, the drop index from row geometry, a drop line, auto-scroll within 48 px of the edges of the virtual list's scroll element, Escape to cancel, and one move on drop.
-- [ ] T030 [US2] Wire reordering into `src/features/playlists/PlaylistPage.tsx`:
+- [X] T028 [US2] Implement `move_entry` in `src-tauri/src/db/playlists.rs` (research.md R5) and the `move_playlist_entry` command in `src-tauri/src/commands/playlists.rs` with its wrapper in `src/lib/tauri.ts`. T026 passes.
+- [X] T029 [US2] Implement `src/features/playlists/usePointerReorder.ts` (research.md R6): pointer capture on the handle, the drop index from row geometry, a drop line, auto-scroll within 48 px of the edges of the virtual list's scroll element, Escape to cancel, and one move on drop.
+- [X] T030 [US2] Wire reordering into `src/features/playlists/PlaylistPage.tsx`:
   - the drag handle ("Reorder <name>") and the Alt-key handlers;
   - the move items in the More actions menu;
   - the polite live region messages;
   - an optimistic reorder rolled back on error.
 
   T027 passes.
-- [ ] T031 [US2] Add `order_survives_restart` to `src-tauri/tests/playlists.rs`: reorder, reopen the database file, and the same order comes back.
+- [X] T031 [US2] Add `order_survives_restart` to `src-tauri/tests/playlists.rs`: reorder, reopen the database file, and the same order comes back.
 
 **Checkpoint**: Stories 1 and 2 work independently.
 

@@ -1,6 +1,6 @@
 // One playlist (specs/006-playlists-portability contracts/ui.md "Playlist page"): its entries in
 // saved order, in a virtual list paged at 200, with Play, Remove (with Undo) and the details.
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
@@ -9,6 +9,7 @@ import {
   ArrowLeft,
   CloudOff,
   Download,
+  GripVertical,
   ListVideo,
   MoreHorizontal,
   Pencil,
@@ -26,6 +27,7 @@ import {
   getPlaylist,
   isAppError,
   listPlaylistEntries,
+  movePlaylistEntry,
   removeFromPlaylist,
   undoRemoveFromPlaylist,
   updatePlaylist,
@@ -38,6 +40,7 @@ import { usePlayerStore } from "../player/playerStore";
 import { buttonSecondary, pill } from "../settings/sources/styles";
 import { DeletePlaylistDialog, PlaylistNameDialog } from "./PlaylistDialogs";
 import { channelCount } from "./PlaylistsPage";
+import { usePointerReorder } from "./usePointerReorder";
 
 /** Entries per request (contracts/commands.md `list_playlist_entries`, at most 200). */
 export const ENTRY_PAGE_SIZE = 200;
@@ -75,7 +78,48 @@ function EntryStatus({ entry }: { entry: PlaylistEntry }) {
   );
 }
 
-function EntryMenu({ entry, onRemove }: { entry: PlaylistEntry; onRemove: () => void }) {
+/** Move rows `from` → `to` in the loaded pages; `null` when a row in between is not loaded. */
+function reorderPages(
+  pages: Map<number, PlaylistEntry[]>,
+  count: number,
+  from: number,
+  to: number,
+): Map<number, PlaylistEntry[]> | null {
+  const at = (i: number) => pages.get(Math.floor(i / ENTRY_PAGE_SIZE))?.[i % ENTRY_PAGE_SIZE];
+  const low = Math.min(from, to);
+  const high = Math.max(from, to);
+  const span: PlaylistEntry[] = [];
+  for (let i = low; i <= high; i++) {
+    const row = at(i);
+    if (!row || i >= count) return null;
+    span.push(row);
+  }
+  const [moved] = span.splice(from - low, 1);
+  span.splice(to - low, 0, moved);
+  const next = new Map(pages);
+  span.forEach((row, k) => {
+    const i = low + k;
+    const page = Math.floor(i / ENTRY_PAGE_SIZE);
+    const rows = [...(next.get(page) ?? [])];
+    rows[i % ENTRY_PAGE_SIZE] = { ...row, position: i };
+    next.set(page, rows);
+  });
+  return next;
+}
+
+type Moves = { up: number; down: number; top: number; bottom: number };
+
+function EntryMenu({
+  entry,
+  moves,
+  onMove,
+  onRemove,
+}: {
+  entry: PlaylistEntry;
+  moves: Moves;
+  onMove: (target: number) => void;
+  onRemove: () => void;
+}) {
   return (
     <DropdownMenu.Root modal={false}>
       <DropdownMenu.Trigger aria-label={`More actions for ${entry.name}`} className={iconButton}>
@@ -83,7 +127,19 @@ function EntryMenu({ entry, onRemove }: { entry: PlaylistEntry; onRemove: () => 
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content align="end" sideOffset={4} className={menuContent}>
-          {/* Move up, down, to top and to bottom arrive with User Story 2 (006 T030). */}
+          <DropdownMenu.Item className={menuItem} onSelect={() => onMove(moves.up)}>
+            Move up
+          </DropdownMenu.Item>
+          <DropdownMenu.Item className={menuItem} onSelect={() => onMove(moves.down)}>
+            Move down
+          </DropdownMenu.Item>
+          <DropdownMenu.Item className={menuItem} onSelect={() => onMove(moves.top)}>
+            Move to top
+          </DropdownMenu.Item>
+          <DropdownMenu.Item className={menuItem} onSelect={() => onMove(moves.bottom)}>
+            Move to bottom
+          </DropdownMenu.Item>
+          <DropdownMenu.Separator className={menuSeparator} />
           <DropdownMenu.Item className={menuItem} onSelect={onRemove}>
             Remove from playlist
           </DropdownMenu.Item>
@@ -117,6 +173,10 @@ export function PlaylistPage() {
   const scrollRef = useRef<HTMLDivElement>(null);
   const renameButton = useRef<HTMLButtonElement>(null);
   const moreButton = useRef<HTMLButtonElement>(null);
+  /** Reorder messages (contracts/ui.md "Reordering"); `n` makes a repeated message new. */
+  const [announcement, setAnnouncement] = useState({ text: "", n: 0 });
+  const announce = (text: string) => setAnnouncement((a) => ({ text, n: a.n + 1 }));
+  const hintId = useId();
 
   const failed = useCallback((e: unknown) => {
     if (isAppError(e) && e.code === "not_found") setNotFound(true);
@@ -245,6 +305,64 @@ export function PlaylistPage() {
     }
   }
 
+  /** Move the row at `from` towards `target` (clamped), keeping focus on it (research.md R6).
+   *  The list changes at once and goes back if saving fails. */
+  async function move(entry: PlaylistEntry, from: number, target: number) {
+    const to = Math.max(0, Math.min(count - 1, target));
+    if (to === from) {
+      announce(target <= from ? "Already at the top" : "Already at the bottom");
+      return;
+    }
+    const before = pages;
+    const optimistic = reorderPages(pages, count, from, to);
+    if (optimistic) {
+      setPages(optimistic);
+      focusAfter.current = { index: to, generation: 0 };
+    }
+    try {
+      const result = await movePlaylistEntry(id, entry.entryId, to);
+      announce(`Moved to ${result.position + 1} of ${result.total}`);
+      getPlaylist(id).then(setPlaylist, failed);
+      if (!optimistic) focusAfter.current = { index: result.position, generation: reload() };
+    } catch (e: unknown) {
+      if (optimistic) setPages(before);
+      focusAfter.current = { index: from, generation: 0 };
+      showToast({ message: errorMessage(e), tone: "error" });
+      if (isAppError(e) && e.code === "not_found") reload();
+    }
+  }
+
+  const movesFor = (index: number): Moves => ({
+    up: index - 1,
+    down: index + 1,
+    top: 0,
+    bottom: count - 1,
+  });
+
+  function onRowKeyDown(e: KeyboardEvent<HTMLDivElement>, entry: PlaylistEntry, index: number) {
+    if (!e.altKey || e.ctrlKey || e.metaKey) return;
+    const moves = movesFor(index);
+    const target = {
+      ArrowUp: moves.up,
+      ArrowDown: moves.down,
+      Home: moves.top,
+      End: moves.bottom,
+    }[e.key];
+    if (target === undefined) return;
+    e.preventDefault();
+    void move(entry, index, target);
+  }
+
+  const { drag, handleProps } = usePointerReorder({
+    scrollRef,
+    rowHeight: ROW_HEIGHT,
+    count,
+    onDrop: (from, to) => {
+      const entry = entryAt(from);
+      if (entry) void move(entry, from, to);
+    },
+  });
+
   async function confirmDelete() {
     try {
       await deletePlaylist(id);
@@ -359,6 +477,13 @@ export function PlaylistPage() {
         </EmptyState>
       )}
 
+      <p aria-live="polite" data-testid="reorder-status" className="sr-only">
+        <span key={announcement.n}>{announcement.text}</span>
+      </p>
+      <p id={hintId} className="hidden">
+        Press Alt with Up, Down, Home or End to move a channel.
+      </p>
+
       {count > 0 && (
         <div
           ref={scrollRef}
@@ -371,17 +496,40 @@ export function PlaylistPage() {
             className="relative w-full"
             style={{ height: virtualizer.getTotalSize() }}
           >
+            {drag && (
+              <div
+                aria-hidden="true"
+                data-testid="drop-line"
+                className="pointer-events-none absolute left-0 right-0 z-10 h-0.5 bg-accent"
+                style={{ top: Math.max(0, drag.gap * ROW_HEIGHT - 1) }}
+              />
+            )}
             {items.map((item) => {
               const entry = entryAt(item.index);
+              const dragged = drag?.from === item.index;
               return (
+                // Alt+arrow keys bubble up from any control of the row (research.md R6).
+                // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
                 <div
                   key={item.key}
                   role="listitem"
-                  className="absolute left-0 top-0 flex w-full items-center gap-2 border-b border-border pr-2 hover:bg-surface-2"
+                  onKeyDown={entry ? (e) => onRowKeyDown(e, entry, item.index) : undefined}
+                  className={`absolute left-0 top-0 flex w-full items-center gap-1 border-b border-border pr-2 hover:bg-surface-2 motion-safe:transition-colors ${
+                    dragged ? "bg-surface-2 opacity-60" : ""
+                  }`}
                   style={{ height: item.size, transform: `translateY(${item.start}px)` }}
                 >
                   {entry ? (
                     <>
+                      <button
+                        type="button"
+                        aria-label={`Reorder ${entry.name}`}
+                        aria-describedby={hintId}
+                        className={`${iconButton} ml-1 cursor-grab touch-none`}
+                        {...handleProps(item.index)}
+                      >
+                        <GripVertical aria-hidden="true" className="h-5 w-5" />
+                      </button>
                       <button
                         type="button"
                         data-row={item.index}
@@ -390,7 +538,7 @@ export function PlaylistPage() {
                           opener.current = e.currentTarget;
                           setOpenId(entry.channelId);
                         }}
-                        className="flex h-full min-w-0 flex-1 items-center gap-3 px-4 text-left focus-visible:-outline-offset-2"
+                        className="flex h-full min-w-0 flex-1 items-center gap-3 pr-4 text-left focus-visible:-outline-offset-2"
                       >
                         <span
                           aria-hidden="true"
@@ -434,7 +582,12 @@ export function PlaylistPage() {
                       >
                         <Play aria-hidden="true" className="h-5 w-5" />
                       </button>
-                      <EntryMenu entry={entry} onRemove={() => void remove(entry, item.index)} />
+                      <EntryMenu
+                        entry={entry}
+                        moves={movesFor(item.index)}
+                        onMove={(target) => void move(entry, item.index, target)}
+                        onRemove={() => void remove(entry, item.index)}
+                      />
                     </>
                   ) : (
                     <div className="h-full flex-1" aria-hidden="true" />
