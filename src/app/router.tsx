@@ -5,6 +5,7 @@ import { DiscoverPage } from "../features/discover/DiscoverPage";
 import { GenresPage } from "../features/genres/GenresPage";
 import { HomePage } from "../features/home/HomePage";
 import { LanguagesPage } from "../features/languages/LanguagesPage";
+import { PlaylistPage } from "../features/playlists/PlaylistPage";
 import { PlaylistsPage } from "../features/playlists/PlaylistsPage";
 import { RecentPage } from "../features/recent/RecentPage";
 import { SettingsPage } from "../features/settings/SettingsPage";
@@ -21,6 +22,8 @@ export const routes: RouteObject[] = [
       { path: "languages", element: <LanguagesPage /> },
       { path: "genres", element: <GenresPage /> },
       { path: "playlists", element: <PlaylistsPage /> },
+      // specs/006-playlists-portability/contracts/ui.md "Playlist page"
+      { path: "playlists/:id", element: <PlaylistPage /> },
       { path: "recent", element: <RecentPage /> },
       { path: "settings", element: <SettingsPage /> },
       // specs/002-catalog-ingestion/contracts/ui.md

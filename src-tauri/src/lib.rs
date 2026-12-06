@@ -187,6 +187,19 @@ pub fn run() {
             commands::playback::list_recent,
             commands::playback::clear_playback_history,
             commands::playback::set_player_fullscreen,
+            commands::playlists::list_playlists,
+            commands::playlists::create_playlist,
+            commands::playlists::update_playlist,
+            commands::playlists::delete_playlist,
+            commands::playlists::get_playlist,
+            commands::playlists::list_playlist_entries,
+            commands::playlists::playlists_for_channel,
+            commands::playlists::add_to_playlist,
+            commands::playlists::create_playlist_with_channel,
+            commands::playlists::remove_from_playlist,
+            commands::playlists::undo_remove_from_playlist,
+            commands::playlists::remove_channel_from_playlist,
+            commands::playlists::play_playlist_entry,
         ])
         .build(tauri::generate_context!())
         .expect("error while building StreamShelf")

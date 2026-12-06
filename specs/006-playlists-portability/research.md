@@ -108,6 +108,14 @@ Decisions for [plan.md](plan.md). Each lists the decision, why, and what else wa
   what Radix provides; hand-writing it would duplicate that and risk accessibility bugs (FR-031).
 - **Alternatives considered**: a Radix Dialog listing playlists (heavier interaction for a
   one-click action); a custom menu (accessibility risk).
+- **Implementation notes** (found in Phase 3):
+  - All Radix packages must share one copy of `react-dismissable-layer` and
+    `react-focus-scope`, or a menu inside a dialog (detail panel, player) loses focus and Escape
+    closes both. Dialog, AlertDialog and Switch were raised to the versions the menu uses;
+    `npm ls @radix-ui/react-dismissable-layer` must show a single version.
+  - The Add to playlist menu stays modal (it lives inside dialogs) and opens its naming dialog
+    from `onCloseAutoFocus`, after the menu has closed. Menus on the playlist pages, outside
+    any dialog, are non-modal because they open dialogs directly.
 
 ## R8 — The playlist file format (version 1)
 

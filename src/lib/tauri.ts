@@ -25,6 +25,10 @@ import type { SourceSummary } from "./bindings/SourceSummary";
 import type { PlaybackFailure } from "./bindings/PlaybackFailure";
 import type { PlaybackStart } from "./bindings/PlaybackStart";
 import type { RecentPage } from "./bindings/RecentPage";
+import type { AddToPlaylistResult } from "./bindings/AddToPlaylistResult";
+import type { PlaylistEntryPage } from "./bindings/PlaylistEntryPage";
+import type { PlaylistMembership } from "./bindings/PlaylistMembership";
+import type { PlaylistSummary } from "./bindings/PlaylistSummary";
 
 export type { AppError, AppStatus, Settings, SettingsPatch };
 export type { SettingKey } from "./bindings/SettingKey";
@@ -207,3 +211,81 @@ export const playbackFailure = (sessionId: string): Promise<PlaybackFailure | nu
 export const setPlayerFullscreen = async (on: boolean): Promise<void> => {
   await call<null>("set_player_fullscreen", { on });
 };
+
+// ---------- 006 playlists (specs/006-playlists-portability/contracts/commands.md) ----------
+
+export type { AddToPlaylistResult } from "./bindings/AddToPlaylistResult";
+export type { PlaylistEntry } from "./bindings/PlaylistEntry";
+export type { PlaylistEntryPage } from "./bindings/PlaylistEntryPage";
+export type { PlaylistMembership } from "./bindings/PlaylistMembership";
+export type { PlaylistSummary } from "./bindings/PlaylistSummary";
+
+/** Every playlist, by name A–Z ignoring case. */
+export const listPlaylists = (): Promise<PlaylistSummary[]> =>
+  call<PlaylistSummary[]>("list_playlists");
+
+export const createPlaylist = (name: string, description?: string): Promise<PlaylistSummary> =>
+  call<PlaylistSummary>("create_playlist", { name, description: description ?? null });
+
+/** Rename and/or describe; omitted fields stay as they are. */
+export const updatePlaylist = (
+  playlistId: string,
+  change: { name?: string; description?: string },
+): Promise<PlaylistSummary> =>
+  call<PlaylistSummary>("update_playlist", {
+    playlistId,
+    name: change.name ?? null,
+    description: change.description ?? null,
+  });
+
+export const deletePlaylist = async (playlistId: string): Promise<void> => {
+  await call<null>("delete_playlist", { playlistId });
+};
+
+export const getPlaylist = (playlistId: string): Promise<PlaylistSummary> =>
+  call<PlaylistSummary>("get_playlist", { playlistId });
+
+/** Entries in saved order; `limit` 1–200. */
+export const listPlaylistEntries = (
+  playlistId: string,
+  offset: number,
+  limit: number,
+): Promise<PlaylistEntryPage> =>
+  call<PlaylistEntryPage>("list_playlist_entries", { playlistId, offset, limit });
+
+/** For the Add to playlist menu. */
+export const playlistsForChannel = (channelId: string): Promise<PlaylistMembership[]> =>
+  call<PlaylistMembership[]>("playlists_for_channel", { channelId });
+
+export const addToPlaylist = (
+  playlistId: string,
+  channelId: string,
+): Promise<AddToPlaylistResult> =>
+  call<AddToPlaylistResult>("add_to_playlist", { playlistId, channelId });
+
+export const createPlaylistWithChannel = (
+  name: string,
+  channelId: string,
+): Promise<PlaylistSummary> =>
+  call<PlaylistSummary>("create_playlist_with_channel", { name, channelId });
+
+export const removeFromPlaylist = (playlistId: string, entryId: string): Promise<PlaylistSummary> =>
+  call<PlaylistSummary>("remove_from_playlist", { playlistId, entryId });
+
+/** Put back an entry removed in the last 10 minutes, at its old position. */
+export const undoRemoveFromPlaylist = (
+  playlistId: string,
+  entryId: string,
+): Promise<PlaylistSummary> =>
+  call<PlaylistSummary>("undo_remove_from_playlist", { playlistId, entryId });
+
+/** Unchecking a playlist in the Add to playlist menu. */
+export const removeChannelFromPlaylist = (
+  playlistId: string,
+  channelId: string,
+): Promise<PlaylistSummary> =>
+  call<PlaylistSummary>("remove_channel_from_playlist", { playlistId, channelId });
+
+/** Play an entry: its channel when it is in your sources (research.md R12). */
+export const playPlaylistEntry = (playlistId: string, entryId: string): Promise<PlaybackStart> =>
+  call<PlaybackStart>("play_playlist_entry", { playlistId, entryId });

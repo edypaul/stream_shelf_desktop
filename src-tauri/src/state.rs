@@ -18,6 +18,10 @@ use crate::net::Net;
 use crate::playback::{PlaybackService, StartError, StartRequest};
 use crate::scan::{ScanManager, ScanTuning};
 
+mod playlists;
+
+use playlists::Removals;
+
 /// The shared connection. Cloned into the scan engine; every access is serialized.
 #[derive(Clone, Default)]
 pub struct Db(Arc<Mutex<Option<Connection>>>);
@@ -92,6 +96,8 @@ pub struct AppState {
     scans: ScanManager,
     logos: Arc<LogoService>,
     playback: Arc<PlaybackService>,
+    /// Recently removed playlist entries, for Undo (specs/006 contracts/commands.md).
+    removals: Mutex<Removals>,
 }
 
 fn build_net() -> Option<Arc<Net>> {
@@ -149,6 +155,7 @@ impl AppState {
                 Self {
                     logos,
                     playback: Arc::new(PlaybackService::new()),
+                    removals: Mutex::default(),
                     db,
                     imports,
                     net,
@@ -181,6 +188,7 @@ impl AppState {
                 PathBuf::from(&data_dir).join(logos::CACHE_FOLDER),
             )),
             playback: Arc::new(PlaybackService::new()),
+            removals: Mutex::default(),
             db,
             imports,
             net: None,

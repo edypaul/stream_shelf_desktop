@@ -36,15 +36,6 @@ describe("AppShell", () => {
     expect(screen.getByText("No channel sources loaded yet")).toBeVisible();
   });
 
-  // Discover, the browse pages and Recently Played have their own tests (features/discover,
-  // features/browse, features/recent).
-  it.each([["/playlists", "My Playlists"]])(
-    "renders an explanatory empty state at %s",
-    (path, title) => {
-      renderRoute(path);
-      expect(screen.getByRole("heading", { level: 1, name: title })).toBeVisible();
-      const empty = screen.getByRole("region", { name: /nothing here yet|no .* yet/i });
-      expect(empty).toHaveTextContent(/future update|once channel sources/i);
-    },
-  );
+  // Discover, the browse pages, My Playlists and Recently Played have their own tests
+  // (features/discover, features/browse, features/playlists, features/recent).
 });

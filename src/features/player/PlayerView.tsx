@@ -14,6 +14,7 @@ import {
   VolumeX,
   X,
 } from "lucide-react";
+import { AddToPlaylistMenu } from "../../components/AddToPlaylistMenu";
 import { CheckedAgo, HealthChip } from "../../components/HealthChip";
 import { HEALTH_LABEL } from "../../lib/health";
 import { checkChannel, errorMessage } from "../../lib/tauri";
@@ -144,6 +145,8 @@ export function PlayerView() {
   const playPauseRef = useRef<HTMLButtonElement>(null);
   const [controlsShown, setControlsShown] = useState(true);
   const [focusInControls, setFocusInControls] = useState(false);
+  /** The Add to playlist menu or its dialog is open: the controls stay. */
+  const [menuOpen, setMenuOpen] = useState(false);
   const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const open = s.status !== "idle";
@@ -152,6 +155,7 @@ export function PlayerView() {
   const liveHealth = channelHealth ? live.get(channelHealth.id) : undefined;
   const health = liveHealth?.health ?? channelHealth?.healthStatus;
   const checkedAt = liveHealth?.lastCheckedAt ?? channelHealth?.lastCheckedAt ?? null;
+  const canAdd = channelHealth !== null && !channelHealth.notInSources;
 
   // The engine follows the session: a new `src` replaces it, closing destroys it.
   // A reconnect bumps `attempt`, which loads the session again from the live edge.
@@ -201,7 +205,7 @@ export function PlayerView() {
   }, [s.volume, s.muted, src]);
 
   // Controls stay while paused, starting, failed or focused; otherwise they hide.
-  const canHide = s.status === "playing" && !focusInControls;
+  const canHide = s.status === "playing" && !focusInControls && !menuOpen;
   const showControls = useCallback(() => {
     setControlsShown(true);
     if (hideTimer.current) clearTimeout(hideTimer.current);
@@ -348,8 +352,22 @@ export function PlayerView() {
                 {checkedAt && <CheckedAgo at={checkedAt} />}
               </span>
             )}
+            {/* An entry that is not in your sources has no channel to add (contracts/ui.md
+                "Player"). */}
+            {canAdd && (
+              <span className="ml-auto">
+                <AddToPlaylistMenu
+                  channelId={channelHealth.id}
+                  iconOnly
+                  className={controlButton}
+                  onOpenChange={setMenuOpen}
+                />
+              </span>
+            )}
             {s.kind === "hls" && (
-              <span className="ml-auto rounded border border-white/70 px-1.5 py-0.5 text-xs font-bold tracking-wide">
+              <span
+                className={`${canAdd ? "" : "ml-auto "}rounded border border-white/70 px-1.5 py-0.5 text-xs font-bold tracking-wide`}
+              >
                 LIVE
               </span>
             )}

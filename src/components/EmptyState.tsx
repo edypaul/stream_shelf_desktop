@@ -1,13 +1,15 @@
-import { useId, type ComponentType, type SVGProps } from "react";
+import { useId, type ComponentType, type ReactNode, type SVGProps } from "react";
 
 type EmptyStateProps = {
   icon: ComponentType<SVGProps<SVGSVGElement>>;
   title: string;
   message: string;
+  /** Actions under the message, such as a button or a link. */
+  children?: ReactNode;
 };
 
 /** Explanatory placeholder for sections whose content arrives later (FR-005). */
-export function EmptyState({ icon: Icon, title, message }: EmptyStateProps) {
+export function EmptyState({ icon: Icon, title, message, children }: EmptyStateProps) {
   const titleId = useId();
   return (
     <section
@@ -19,11 +21,12 @@ export function EmptyState({ icon: Icon, title, message }: EmptyStateProps) {
         {title}
       </h2>
       <p className="mt-2 text-muted">{message}</p>
+      {children && <div className="mt-6 flex flex-wrap justify-center gap-3">{children}</div>}
     </section>
   );
 }
 
-type PlaceholderPageProps = EmptyStateProps & { heading: string };
+type PlaceholderPageProps = Omit<EmptyStateProps, "children"> & { heading: string };
 
 /** A page consisting of a title and an empty state. */
 export function PlaceholderPage({ heading, ...empty }: PlaceholderPageProps) {

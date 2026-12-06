@@ -245,6 +245,22 @@ describe("ChannelDetailPanel", () => {
     expect(within(panel).getByRole("button", { name: "Play" })).toHaveFocus();
   });
 
+  // 006 T016.
+  it("offers Add to playlist next to Play", async () => {
+    backend();
+    const { user } = renderRoute("/discover");
+    const panel = await openCard(user, "Euronews");
+    const play = await within(panel).findByRole("button", { name: "Play" });
+    const add = within(panel).getByRole("button", { name: "Add to playlist" });
+    expect(play.parentElement).toBe(add.parentElement);
+    await user.click(add);
+    expect(await screen.findByRole("menuitem", { name: "New playlist…" })).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    expect(screen.getByRole("dialog")).toBe(panel);
+    expect(add).toHaveFocus();
+  });
+
   it("says a channel may not play when it is Not working or Not checked yet", async () => {
     backend();
     const { user } = renderRoute("/discover");

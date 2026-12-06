@@ -111,6 +111,12 @@ impl AppError {
         )
     }
 
+    /// Like [`AppError::not_found`] with a specific message, such as "This playlist no
+    /// longer exists."
+    pub fn gone(message: impl Into<String>) -> Self {
+        Self::plain(ErrorCode::NotFound, message)
+    }
+
     /// A playback start that a newer Play, Close or app exit replaced (005). The player
     /// ignores it: the newer request decides what is shown.
     pub fn replaced() -> Self {

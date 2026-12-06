@@ -61,6 +61,9 @@ function backend(kind: "hls" | "progressive" = "hls") {
     },
     start_playback: (a) =>
       ready({ ...EURONEWS, id: a.channelId as string, name: `Channel ${a.channelId}` }, kind),
+    playlists_for_channel: () => [
+      { id: "pl_1", name: "Morning News", contains: false, full: false },
+    ],
   });
 }
 
@@ -399,6 +402,44 @@ describe("PlayerView", () => {
       }),
     );
     expect(within(dialog).getByText("Not working", { selector: "[data-health]" })).toBeVisible();
+  });
+
+  // 006 T016: Add to playlist in the top bar (contracts/ui.md "Player").
+  it("opens Add to playlist without stopping playback or leaving the player", async () => {
+    const calls = backend();
+    const { user } = renderPlayer();
+    const dialog = await open(user);
+    await firstFrame();
+    const add = within(screen.getByTestId("player-top")).getByRole("button", {
+      name: "Add to playlist",
+    });
+    await user.click(add);
+    const menu = await screen.findByRole("menu");
+    expect(
+      await within(menu).findByRole("menuitemcheckbox", { name: "Morning News" }),
+    ).toBeInTheDocument();
+    // Player shortcuts do not fire from inside the menu.
+    await user.keyboard("m");
+    expect(usePlayerStore.getState().muted).toBe(false);
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    expect(dialog).toBeInTheDocument();
+    expect(add).toHaveFocus();
+    expect(usePlayerStore.getState().status).toBe("playing");
+    expect(called(calls, "stop_playback")).toHaveLength(0);
+  });
+
+  it("offers no Add to playlist for an entry that is not in your sources", async () => {
+    mockSourcesBackend({
+      start_playback: (a) =>
+        ready({ ...EURONEWS, id: a.channelId as string, name: "Saved", notInSources: true }),
+    });
+    const { user } = renderPlayer();
+    await user.click(screen.getByRole("button", { name: "Play ch_1" }));
+    await waitFor(() => expect(lastEngine()?.src).toContain("session_ch_1"));
+    expect(
+      within(screen.getByTestId("player-top")).queryByRole("button", { name: "Add to playlist" }),
+    ).toBeNull();
   });
 });
 

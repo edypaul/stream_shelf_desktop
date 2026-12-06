@@ -16,6 +16,7 @@ use streamshelf_lib::ingest::{ImportTarget, import_from_path};
 use streamshelf_lib::models::channel::HealthStatus;
 use streamshelf_lib::models::health::{CheckStage, FailureKind, HealthReason};
 use streamshelf_lib::models::import::ImportReport;
+use streamshelf_lib::models::playlist::PlaylistSummary;
 use streamshelf_lib::models::scan::{ChannelHealthUpdate, ScanStatus};
 use streamshelf_lib::models::source::{ImportOutcome, SourceSummary};
 use streamshelf_lib::net::host_gate::HostGates;
@@ -386,6 +387,17 @@ impl Env {
             ],
         );
         PlaylistLibrary { news, more, kids }
+    }
+
+    /// A new playlist named `name` holding the channels named `channels`, in that order.
+    pub fn playlist_with(&self, name: &str, channels: &[&str]) -> PlaylistSummary {
+        let created = self.state.create_playlist(name, None).unwrap();
+        for channel in channels {
+            self.state
+                .add_to_playlist(&created.id, &self.id_of(channel))
+                .unwrap();
+        }
+        self.state.get_playlist(&created.id).unwrap()
     }
 }
 

@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { Loader2, Play, RefreshCw, X } from "lucide-react";
 import { usePlayerStore } from "../features/player/playerStore";
+import { AddToPlaylistMenu } from "./AddToPlaylistMenu";
 import { GENRE_LABEL } from "../lib/genres";
 import { HEALTH_LABEL, REASON_TEXT, healthReasonText } from "../lib/health";
 import {
@@ -27,6 +28,8 @@ const smallButton =
 const formatDate = (iso: string) => new Date(iso).toLocaleString();
 const playButton =
   "inline-flex items-center gap-2 rounded-md bg-accent-button px-4 py-2 text-sm font-semibold text-on-accent hover:bg-accent-button-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-text";
+const addButton =
+  "inline-flex items-center gap-2 rounded-md border border-border bg-surface-2 px-4 py-2 text-sm font-semibold text-text hover:bg-border";
 
 /** Under Play for channels whose last check failed or that were never checked (US1-7). */
 export const MAY_NOT_PLAY = {
@@ -220,8 +223,8 @@ export function ChannelDetailPanel({
           {!detail && !error && !missing && <p className="mt-4 text-muted">Loading…</p>}
           {detail && !missing && (
             <>
-              {playable && (
-                <div className="mt-4">
+              <div className="mt-4 flex flex-wrap items-center gap-2">
+                {playable && (
                   <button
                     ref={playRef}
                     type="button"
@@ -235,9 +238,10 @@ export function ChannelDetailPanel({
                     <Play aria-hidden="true" className="h-4 w-4" />
                     Play
                   </button>
-                  {playHint && <p className="mt-2 text-sm text-muted">{playHint}</p>}
-                </div>
-              )}
+                )}
+                <AddToPlaylistMenu channelId={detail.id} className={addButton} />
+              </div>
+              {playable && playHint && <p className="mt-2 text-sm text-muted">{playHint}</p>}
               <div className="mt-3 flex flex-wrap gap-2">
                 {detail.quality && (
                   <span className={`${pill} border-text/60 text-text`}>{detail.quality}</span>

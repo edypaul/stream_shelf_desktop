@@ -91,7 +91,7 @@
 
 ### Tests for User Story 1
 
-- [ ] T011 [P] [US1] Write unit tests in `src-tauri/src/db/playlists.rs` for playlists:
+- [X] T011 [P] [US1] Write unit tests in `src-tauri/src/db/playlists.rs` for playlists:
   - create stores data-model.md `Playlist.id` (`pl_` + 32 hex), `Playlist.name`, `Playlist.description`, `Playlist.createdAt` and `Playlist.updatedAt`;
   - names are cleaned and checked: empty, 101 characters, or a duplicate differing only in case (via `Playlist.nameKey`) each give the contracts/commands.md message;
   - a 501-character description is refused;
@@ -99,7 +99,7 @@
   - `list` returns name A–Z ignoring case, with entry counts;
   - delete removes the playlist and its entries only;
   - the 501st playlist is refused.
-- [ ] T012 [P] [US1] Write unit tests in `src-tauri/src/db/playlists.rs` for entries:
+- [X] T012 [P] [US1] Write unit tests in `src-tauri/src/db/playlists.rs` for entries:
   - add appends with data-model.md `PlaylistEntry.position` = count, and fills the snapshot from the primary channel: `PlaylistEntry.name`, `PlaylistEntry.streamUrl`, `PlaylistEntry.logoUrl`, `PlaylistEntry.countryCode`, `PlaylistEntry.languages`, `PlaylistEntry.genres`, `PlaylistEntry.sourceName`, `PlaylistEntry.channelId` and `PlaylistEntry.addedAt`;
   - adding the same stream again returns `already_there`, and a channel of another source with the same stream also counts as there;
   - remove closes the gap; the 5,001st add is refused;
@@ -107,21 +107,21 @@
   - `membership(channel)` marks containing and full playlists;
   - `create_with_channel` is all-or-nothing;
   - undo of a remove restores the row at its old position.
-- [ ] T013 [P] [US1] Write `src-tauri/tests/playlists.rs::delete_keeps_channels_history_and_other_playlists`, `same_stream_once_per_playlist` and `two_sources_same_stream_is_one_entry`, using the T003 helpers.
-- [ ] T014 [P] [US1] Write `src/features/playlists/PlaylistsPage.test.tsx` (contracts/ui.md "My Playlists"), with `mockIPC`:
+- [X] T013 [P] [US1] Write `src-tauri/tests/playlists.rs::delete_keeps_channels_history_and_other_playlists`, `same_stream_once_per_playlist` and `two_sources_same_stream_is_one_entry`, using the T003 helpers.
+- [X] T014 [P] [US1] Write `src/features/playlists/PlaylistsPage.test.tsx` (contracts/ui.md "My Playlists"), with `mockIPC`:
   - the empty state;
   - New playlist creates and lists the playlist, and the duplicate-name error is announced under the field;
   - rows show "N channels" and "Updated … ago", sorted A–Z;
   - the More actions menu has Rename and Delete; Delete is an `alertdialog` with Cancel focused first and Delete removing the playlist;
   - Enter on a row opens `#/playlists/:id`.
-- [ ] T015 [P] [US1] Write `src/features/playlists/PlaylistPage.test.tsx` (US1 part):
+- [X] T015 [P] [US1] Write `src/features/playlists/PlaylistPage.test.tsx` (US1 part):
   - entries in order with name, country and health chip;
   - Play calls `play_playlist_entry`, and closing the player returns focus to the row;
   - Remove shows the toast; Undo calls `undo_remove_from_playlist` and the row is back; focus moves to the next row after a remove;
   - the empty state with Go to Discover;
   - the "no longer exists" state;
   - Rename and description edits update the header.
-- [ ] T016 [P] [US1] Write `src/components/AddToPlaylistMenu.test.tsx`:
+- [X] T016 [P] [US1] Write `src/components/AddToPlaylistMenu.test.tsx`:
   - the menu lists playlists A–Z with checked state from `playlists_for_channel`; a full playlist is disabled with "(full)";
   - checking calls `add_to_playlist` and unchecking calls `remove_channel_from_playlist`, each with the announcement and toast;
   - New playlist… opens the dialog, and "Create and add" calls `create_playlist_with_channel`;
@@ -131,19 +131,19 @@
 
 ### Implementation for User Story 1
 
-- [ ] T017 [US1] Implement playlists in `src-tauri/src/db/playlists.rs`: `create`, `update`, `delete`, `get`, `list`. Use data-model.md `Playlist.id`, `Playlist.name`, `Playlist.nameKey`, `Playlist.description`, `Playlist.createdAt` and `Playlist.updatedAt`, the 500 limit, and contracts/commands.md errors. T011 passes.
-- [ ] T018 [US1] Implement entries in `src-tauri/src/db/playlists.rs`:
+- [X] T017 [US1] Implement playlists in `src-tauri/src/db/playlists.rs`: `create`, `update`, `delete`, `get`, `list`. Use data-model.md `Playlist.id`, `Playlist.name`, `Playlist.nameKey`, `Playlist.description`, `Playlist.createdAt` and `Playlist.updatedAt`, the 500 limit, and contracts/commands.md errors. T011 passes.
+- [X] T018 [US1] Implement entries in `src-tauri/src/db/playlists.rs`:
   - `add_channel`, `create_with_channel`, `remove`, `remove_channel`, `membership`;
   - `entries_page`: LEFT JOIN on the primary channel (research.md R3), with the snapshot refresh of returned connected rows (R4);
   - `restore_removed`.
 
   Rows carry data-model.md `PlaylistEntry.playlistId` (cascade delete), `PlaylistEntry.streamKey`, `PlaylistEntry.entryId` and `PlaylistEntry.addedAt`. Snapshots are written from the primary channel into `PlaylistEntry.name`, `PlaylistEntry.streamUrl`, `PlaylistEntry.logoUrl`, `PlaylistEntry.countryCode`, `PlaylistEntry.languages`, `PlaylistEntry.genres`, `PlaylistEntry.sourceName` and `PlaylistEntry.channelId`. Every mutation sets `Playlist.updatedAt` and keeps data-model.md `PlaylistEntry.position` dense (R5). T012 passes.
-- [ ] T019 [US1] Add playlist methods to `src-tauri/src/state.rs`, wrapping `db::playlists` through `with_db`. Add a bounded "recent removals" store for Undo (20 rows, 10 minutes; contracts/commands.md `undo_remove_from_playlist`). Add `play_playlist_entry` for **connected** entries, delegating to `start_playback(channelId)`; the unconnected path is T037.
-- [ ] T020 [US1] Implement the commands in `src-tauri/src/commands/playlists.rs` and register them in `src-tauri/src/lib.rs`: `list_playlists`, `create_playlist`, `update_playlist`, `delete_playlist`, `get_playlist`, `list_playlist_entries`, `playlists_for_channel`, `add_to_playlist`, `create_playlist_with_channel`, `remove_from_playlist`, `remove_channel_from_playlist`, `undo_remove_from_playlist`, `play_playlist_entry`. Log lines as in contracts/commands.md "Logs" (no names). T013 passes.
-- [ ] T021 [P] [US1] Add typed wrappers for the T020 commands to `src/lib/tauri.ts` and re-export the new types.
-- [ ] T022 [US1] Implement `src/features/playlists/PlaylistDialogs.tsx`: the name and description dialog (create, rename, "Create and add" variant; counter at 80+; errors linked with `aria-describedby`) and the delete `alertdialog` (contracts/ui.md).
-- [ ] T023 [US1] Replace `src/features/playlists/PlaylistsPage.tsx` per contracts/ui.md "My Playlists": the list, the empty state, New playlist, and the More actions menu. Leave Import, Export and Export all as disabled placeholders until US4/US5. T014 passes.
-- [ ] T024 [US1] Implement `src/features/playlists/PlaylistPage.tsx` and add the route `playlists/:id` in `src/app/router.tsx`:
+- [X] T019 [US1] Add playlist methods to `src-tauri/src/state.rs`, wrapping `db::playlists` through `with_db`. Add a bounded "recent removals" store for Undo (20 rows, 10 minutes; contracts/commands.md `undo_remove_from_playlist`). Add `play_playlist_entry` for **connected** entries, delegating to `start_playback(channelId)`; the unconnected path is T037.
+- [X] T020 [US1] Implement the commands in `src-tauri/src/commands/playlists.rs` and register them in `src-tauri/src/lib.rs`: `list_playlists`, `create_playlist`, `update_playlist`, `delete_playlist`, `get_playlist`, `list_playlist_entries`, `playlists_for_channel`, `add_to_playlist`, `create_playlist_with_channel`, `remove_from_playlist`, `remove_channel_from_playlist`, `undo_remove_from_playlist`, `play_playlist_entry`. Log lines as in contracts/commands.md "Logs" (no names). T013 passes.
+- [X] T021 [P] [US1] Add typed wrappers for the T020 commands to `src/lib/tauri.ts` and re-export the new types.
+- [X] T022 [US1] Implement `src/features/playlists/PlaylistDialogs.tsx`: the name and description dialog (create, rename, "Create and add" variant; counter at 80+; errors linked with `aria-describedby`) and the delete `alertdialog` (contracts/ui.md).
+- [X] T023 [US1] Replace `src/features/playlists/PlaylistsPage.tsx` per contracts/ui.md "My Playlists": the list, the empty state, New playlist, and the More actions menu. Leave Import, Export and Export all as disabled placeholders until US4/US5. T014 passes.
+- [X] T024 [US1] Implement `src/features/playlists/PlaylistPage.tsx` and add the route `playlists/:id` in `src/app/router.tsx`:
   - a virtualized list paged at 200 by `list_playlist_entries`;
   - the row layout from contracts/ui.md (no drag handle yet);
   - Play, the More actions menu with Remove, the toast with Undo, and focus after a remove;
@@ -152,7 +152,7 @@
   - a re-read on window focus.
 
   T015 passes.
-- [ ] T025 [US1] Implement `src/components/AddToPlaylistMenu.tsx` (Radix DropdownMenu with checkbox items, research.md R7). Add it to `src/components/ChannelDetailPanel.tsx` next to Play, and to the top bar of `src/features/player/PlayerView.tsx`. T016 passes.
+- [X] T025 [US1] Implement `src/components/AddToPlaylistMenu.tsx` (Radix DropdownMenu with checkbox items, research.md R7). Add it to `src/components/ChannelDetailPanel.tsx` next to Play, and to the top bar of `src/features/player/PlayerView.tsx`. T016 passes.
 
 **Checkpoint**: Story 1 works end to end: the MVP.
 

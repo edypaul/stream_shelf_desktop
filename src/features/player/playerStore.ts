@@ -10,6 +10,7 @@ import {
   playbackFailure,
   playbackStarted,
   setPlayerFullscreen,
+  playPlaylistEntry,
   startPlayback,
   stopPlayback,
   updateSettings,
@@ -22,8 +23,12 @@ import type { EngineFailureHint } from "./engine";
 
 export type PlayerStatus = "idle" | "starting" | "playing" | "paused" | "reconnecting" | "failed";
 
-/** What the Play button knows before the backend answers. */
-export type PlayRequest = { id: string; name: string };
+/** A playlist entry played from its playlist (specs/006 research.md R12). */
+export type PlaylistEntryRef = { playlistId: string; entryId: string };
+
+/** What the Play button knows before the backend answers. `entry` plays a playlist entry
+ *  through `play_playlist_entry` instead of `start_playback`. */
+export type PlayRequest = { id: string; name: string; entry?: PlaylistEntryRef };
 
 type PlayerState = {
   status: PlayerStatus;
@@ -43,6 +48,8 @@ type PlayerState = {
   reconnects: number;
   /** Bumped to make the player load the session again (the reconnect). */
   attempt: number;
+  /** The playlist entry being played, if it was started from a playlist. */
+  entry: PlaylistEntryRef | null;
   /** Where focus returns when the player closes (FR-006). */
   opener: HTMLElement | null;
   /** Bumped each time the backend has recorded a play, so Recently Played can refresh. */
@@ -117,6 +124,7 @@ export const initialPlayerState = {
   reconnects: 0,
   attempt: 0,
   opener: null,
+  entry: null,
   historyVersion: 0,
 };
 
@@ -159,6 +167,7 @@ export const usePlayerStore = create<PlayerState>()((set, get) => {
         ...storedSound(),
         status: "starting",
         channel,
+        entry: channel.entry ?? null,
         // A Try again keeps the original opener.
         opener: opener ?? get().opener,
         fullscreen: get().fullscreen,
@@ -178,7 +187,9 @@ export const usePlayerStore = create<PlayerState>()((set, get) => {
         }
       }, START_LIMIT_MS);
       try {
-        const result = await startPlayback(channel.id);
+        const result = channel.entry
+          ? await playPlaylistEntry(channel.entry.playlistId, channel.entry.entryId)
+          : await startPlayback(channel.id);
         if (mine !== request) {
           // Closed or replaced meanwhile: stop what this start created.
           if (result.status === "ready") void stopPlayback(result.sessionId).catch(() => {});
@@ -205,8 +216,10 @@ export const usePlayerStore = create<PlayerState>()((set, get) => {
     },
 
     async retry() {
-      const { channel } = get();
-      if (channel) await get().play({ id: channel.id, name: channel.name }, null);
+      const { channel, entry } = get();
+      if (channel) {
+        await get().play({ id: channel.id, name: channel.name, entry: entry ?? undefined }, null);
+      }
     },
 
     close() {
