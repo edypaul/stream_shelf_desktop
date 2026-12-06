@@ -41,9 +41,9 @@ fn fresh_file_creates_all_tables_indexes_and_current_version() {
     let opened = db::open_verified(&db_path(&dir)).unwrap();
     let conn = &opened.conn;
 
-    assert_eq!(opened.schema_version, 5);
-    assert_eq!(db::supported_schema_version(), 5);
-    assert_eq!(user_version(conn), 5);
+    assert_eq!(opened.schema_version, 6);
+    assert_eq!(db::supported_schema_version(), 6);
+    assert_eq!(user_version(conn), 6);
 
     let names: Vec<String> = conn
         .prepare("SELECT name FROM sqlite_master WHERE type IN ('table','index') AND name NOT LIKE 'sqlite_%'")
@@ -59,13 +59,15 @@ fn fresh_file_creates_all_tables_indexes_and_current_version() {
         "channel_languages",
         "channel_genres",
         "playlists",
-        "playlist_channels",
+        "playlist_entries",
         "health_checks",
         "idx_channels_name",
         "idx_channels_country_code",
         "idx_channels_health_status",
         "idx_channels_source_id",
-        "idx_playlist_channels_order",
+        "playlist_entries_order",
+        "playlist_entries_entry",
+        "playlists_name_key",
         "idx_channels_stream_key",
         "idx_channels_source_name",
         "scans",
@@ -98,7 +100,7 @@ fn reopening_current_version_is_a_noop_that_preserves_data() {
         insert_setting(&opened.conn);
     }
     let opened = db::open_verified(&path).unwrap();
-    assert_eq!(opened.schema_version, 5);
+    assert_eq!(opened.schema_version, 6);
     assert_eq!(setting_count(&opened.conn), 1);
 }
 
@@ -112,7 +114,7 @@ fn upgrade_with_extra_migration_preserves_existing_rows() {
     }
     let extra = vec![M::up("CREATE TABLE test_extra (x INTEGER) STRICT;")];
     let opened = db::open_verified_with(&path, extra).unwrap();
-    assert_eq!(opened.schema_version, 6);
+    assert_eq!(opened.schema_version, 7);
     assert_eq!(
         setting_count(&opened.conn),
         1,
@@ -133,7 +135,7 @@ fn failed_migration_leaves_previous_state() {
     assert_eq!(err.code, DataStoreErrorCode::MigrationFailed);
 
     let conn = Connection::open(&path).unwrap();
-    assert_eq!(user_version(&conn), 5, "FR-015: version unchanged");
+    assert_eq!(user_version(&conn), 6, "FR-015: version unchanged");
     assert_eq!(setting_count(&conn), 1, "FR-015: data unchanged");
 }
 
@@ -178,7 +180,7 @@ fn phase1_database_upgrades_to_v2_keeping_settings() {
         insert_setting(&conn);
     }
     let opened = db::open_verified(&path).unwrap();
-    assert_eq!(opened.schema_version, 5);
+    assert_eq!(opened.schema_version, 6);
     assert_eq!(setting_count(&opened.conn), 1);
     let value: String = opened
         .conn
@@ -273,7 +275,7 @@ fn empty_file_is_treated_as_a_new_database() {
     let path = db_path(&dir);
     fs::write(&path, b"").unwrap();
     let opened = db::open_verified(&path).unwrap();
-    assert_eq!(opened.schema_version, 5);
+    assert_eq!(opened.schema_version, 6);
 }
 
 #[test]
@@ -338,14 +340,17 @@ fn playlist_entry_survives_without_channel_fk() {
     let opened = db::open_verified(&db_path(&dir)).unwrap();
     let conn = &opened.conn;
     conn.execute(
-        "INSERT INTO playlists (id, name, created_at, updated_at) VALUES ('p1', 'News', 't', 't')",
+        "INSERT INTO playlists (id, name, name_key, created_at, updated_at)
+         VALUES ('p1', 'News', 'news', 't', 't')",
         [],
     )
     .unwrap();
-    // channel 'missing' does not exist; entry must still be accepted (unresolved item).
+    // No channel has this stream; the entry must still be accepted (Not in your sources).
     conn.execute(
-        "INSERT INTO playlist_channels (playlist_id, channel_id, position, added_at)
-         VALUES ('p1', 'missing', 0, 't')",
+        "INSERT INTO playlist_entries (playlist_id, stream_key, entry_id, position, name,
+                                       stream_url, channel_id, added_at)
+         VALUES ('p1', 'https://gone.test/', 'pe_1', 0, 'Gone', 'https://gone.test/',
+                 'missing', 't')",
         [],
     )
     .unwrap();
@@ -422,7 +427,7 @@ fn phase2_database_upgrades_to_v3() {
     };
 
     let opened = db::open_verified(&path).unwrap();
-    assert_eq!(opened.schema_version, 5);
+    assert_eq!(opened.schema_version, 6);
     let conn = &opened.conn;
     assert_eq!(dump(conn), before, "every row and value is kept");
 
@@ -569,7 +574,7 @@ fn phase3_database_upgrades_to_v4() {
     };
 
     let opened = db::open_verified(&path).unwrap();
-    assert_eq!(opened.schema_version, 5);
+    assert_eq!(opened.schema_version, 6);
     let conn = &opened.conn;
     assert_eq!(dump(conn), before, "every row and value is kept");
 
@@ -694,7 +699,7 @@ fn phase4_database_upgrades_to_v5() {
     };
 
     let opened = db::open_verified(&path).unwrap();
-    assert_eq!(opened.schema_version, 5);
+    assert_eq!(opened.schema_version, 6);
     let conn = &opened.conn;
     assert_eq!(dump(conn), before, "every row and value is kept");
 
@@ -736,4 +741,202 @@ fn phase4_database_upgrades_to_v5() {
             .is_err()
         );
     }
+}
+
+/// 006 T004: a Phase 5 (v5) database upgrades to v6. Every source, channel, history and
+/// settings row is kept; `playlists` gains data-model.md `Playlist.nameKey` with its unique
+/// index; `playlist_channels` becomes `playlist_entries` (data-model.md `PlaylistEntry.*`),
+/// keyed by `PlaylistEntry.streamKey`, with `PlaylistEntry.entryId` filled by the hook and
+/// `PlaylistEntry.position` renumbered densely. Rows whose channel is gone are dropped.
+#[test]
+fn phase5_database_upgrades_to_v6() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = db_path(&dir);
+    let kept = |conn: &Connection| -> Vec<String> {
+        let mut out = Vec::new();
+        for table in ["settings", "sources", "channels", "playback_history"] {
+            let mut stmt = conn
+                .prepare(&format!("SELECT * FROM {table} ORDER BY 1"))
+                .unwrap();
+            let n = stmt.column_count();
+            out.extend(
+                stmt.query_map([], |r| {
+                    Ok((0..n)
+                        .map(|i| format!("{:?}", r.get_ref(i).unwrap()))
+                        .collect::<Vec<_>>()
+                        .join(" | "))
+                })
+                .unwrap()
+                .map(Result::unwrap),
+            );
+        }
+        out
+    };
+    let before = {
+        let mut conn = Connection::open(&path).unwrap();
+        rusqlite_migration::Migrations::new(vec![
+            M::up(include_str!("../src/db/migrations/0001_initial.sql")),
+            M::up(include_str!(
+                "../src/db/migrations/0002_catalog_ingestion.sql"
+            )),
+            M::up(include_str!("../src/db/migrations/0003_scan_lifecycle.sql")),
+            M::up(include_str!("../src/db/migrations/0004_discovery.sql")),
+            M::up(include_str!("../src/db/migrations/0005_playback.sql")),
+        ])
+        .to_latest(&mut conn)
+        .unwrap();
+        assert_eq!(user_version(&conn), 5);
+        conn.execute_batch(
+            "INSERT INTO settings (key, value, updated_at) VALUES ('player_volume', '40', 't');
+             INSERT INTO sources (id, display_name, location, format, enabled, created_at, updated_at)
+                 VALUES ('s1', 'One', 'one.m3u', 'user_m3u', 1, '2026-11-01T00:00:00.000Z', 't');
+             INSERT INTO channels (id, name, original_name, stream_url, stream_key, source_id,
+                                   logo_url, country_code, country_name, health_status,
+                                   created_at, updated_at, is_primary)
+                 VALUES ('c1', 'News', 'News HD', 'https://a.test/1#x', 'https://a.test/1', 's1',
+                         'https://a.test/logo.png', 'FR', 'France', 'healthy', 't', 't', 1),
+                        ('c2', 'Sport', 'Sport', 'https://a.test/2', 'https://a.test/2', 's1',
+                         NULL, NULL, NULL, 'unknown', 't', 't', 1);
+             INSERT INTO channel_languages (channel_id, language) VALUES ('c1', 'fr'), ('c1', 'en');
+             INSERT INTO channel_genres (channel_id, genre) VALUES ('c1', 'news');
+             INSERT INTO playback_history (stream_key, channel_name, last_played_at)
+                 VALUES ('https://a.test/1', 'News', '2026-12-01T00:00:00.000Z');
+             INSERT INTO playlists (id, name, description, created_at, updated_at)
+                 VALUES ('p1', '  Morning NEWS ', 'Daily', 'c', 'u');
+             INSERT INTO playlist_channels (playlist_id, channel_id, position, snapshot_name,
+                                            snapshot_stream_url, added_at)
+                 VALUES ('p1', 'c2', 9, NULL, NULL, 'a2'),
+                        ('p1', 'gone', 3, 'Gone', NULL, 'a0'),
+                        ('p1', 'c1', 5, 'Old', 'https://a.test/1', 'a1');",
+        )
+        .unwrap();
+        kept(&conn)
+    };
+
+    let opened = db::open_verified(&path).unwrap();
+    assert_eq!(opened.schema_version, 6);
+    let conn = &opened.conn;
+    assert_eq!(
+        kept(conn),
+        before,
+        "every source, channel, history and settings row is kept"
+    );
+
+    let key: String = conn
+        .query_row("SELECT name_key FROM playlists WHERE id = 'p1'", [], |r| {
+            r.get(0)
+        })
+        .unwrap();
+    assert_eq!(key, "morning news");
+    assert!(
+        conn.execute(
+            "INSERT INTO playlists (id, name, name_key, created_at, updated_at)
+             VALUES ('p2', 'Morning news', 'morning news', 't', 't')",
+            [],
+        )
+        .is_err(),
+        "data-model.md Playlist.nameKey is unique"
+    );
+
+    let entry_id = |key: &str| {
+        let digest = Sha256::digest(key.as_bytes());
+        let hex: String = digest.iter().map(|b| format!("{b:02x}")).collect();
+        format!("pe_{}", &hex[..32])
+    };
+    type Row = (
+        String,
+        String,
+        i64,
+        String,
+        String,
+        Option<String>,
+        Option<String>,
+        String,
+        String,
+        Option<String>,
+        Option<String>,
+        String,
+    );
+    let rows: Vec<Row> = conn
+        .prepare(
+            "SELECT stream_key, entry_id, position, name, stream_url, logo_url, country_code,
+                    languages, genres, source_name, channel_id, added_at
+             FROM playlist_entries WHERE playlist_id = 'p1' ORDER BY position",
+        )
+        .unwrap()
+        .query_map([], |r| {
+            Ok((
+                r.get(0)?,
+                r.get(1)?,
+                r.get(2)?,
+                r.get(3)?,
+                r.get(4)?,
+                r.get(5)?,
+                r.get(6)?,
+                r.get(7)?,
+                r.get(8)?,
+                r.get(9)?,
+                r.get(10)?,
+                r.get(11)?,
+            ))
+        })
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    assert_eq!(
+        rows,
+        vec![
+            (
+                "https://a.test/1".into(),
+                entry_id("https://a.test/1"),
+                0,
+                "News".into(),
+                "https://a.test/1#x".into(),
+                Some("https://a.test/logo.png".into()),
+                Some("FR".into()),
+                r#"["en","fr"]"#.into(),
+                r#"["news"]"#.into(),
+                Some("One".into()),
+                Some("c1".into()),
+                "a1".into(),
+            ),
+            (
+                "https://a.test/2".into(),
+                entry_id("https://a.test/2"),
+                1,
+                "Sport".into(),
+                "https://a.test/2".into(),
+                None,
+                None,
+                "[]".into(),
+                "[]".into(),
+                Some("One".into()),
+                Some("c2".into()),
+                "a2".into(),
+            ),
+        ],
+        "the row whose channel is gone is dropped; positions are dense in old order"
+    );
+
+    let old: i64 = conn
+        .query_row(
+            "SELECT count(*) FROM sqlite_master WHERE name IN ('playlist_channels',
+                                                            'idx_playlist_channels_order')",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(old, 0, "the old table and its index are gone");
+
+    // Deleting the playlist deletes its entries (FR-003 cascade), nothing else.
+    conn.execute("DELETE FROM playlists WHERE id = 'p1'", [])
+        .unwrap();
+    let left: i64 = conn
+        .query_row("SELECT count(*) FROM playlist_entries", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(left, 0);
+    let channels: i64 = conn
+        .query_row("SELECT count(*) FROM channels", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(channels, 2);
 }

@@ -5,4 +5,10 @@ import type { HealthStatus } from "./HealthStatus";
 /**
  * The channel as the player shows it.
  */
-export type PlayerChannel = { id: string, name: string, healthStatus: HealthStatus, lastCheckedAt: string | null, healthReason: HealthReason | null, hasLogo: boolean, };
+export type PlayerChannel = { id: string, name: string, healthStatus: HealthStatus, lastCheckedAt: string | null, healthReason: HealthReason | null, hasLogo: boolean, 
+/**
+ * 006: a playlist entry no turned-on source lists, played from its saved address
+ * (research.md R12). The player shows "Not in your sources" instead of health and offers
+ * no Check again or Add to playlist. False on every Phase 5 path.
+ */
+notInSources: boolean, };

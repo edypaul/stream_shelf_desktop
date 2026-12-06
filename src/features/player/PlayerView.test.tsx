@@ -41,6 +41,7 @@ const EURONEWS: PlayerChannel = {
   lastCheckedAt: NOW,
   healthReason: null,
   hasLogo: false,
+  notInSources: false,
 };
 const ready = (channel: PlayerChannel, kind: "hls" | "progressive" = "hls"): PlaybackStart => ({
   status: "ready",

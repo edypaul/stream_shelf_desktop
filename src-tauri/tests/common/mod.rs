@@ -343,6 +343,52 @@ impl Env {
     }
 }
 
+// ---------- playlist library (006 T003) ----------
+
+/// Stream addresses of [`PlaylistLibrary`]; `SHARED` is listed by two sources.
+pub mod streams {
+    pub const ALPHA: &str = "http://alpha.test/live.m3u8";
+    pub const SHARED: &str = "http://shared.test/live.m3u8";
+    pub const BETA: &str = "http://beta.test/live.m3u8";
+    pub const GAMMA: &str = "http://gamma.test/live.m3u8";
+    pub const DELTA: &str = "http://delta.test/live.m3u8";
+}
+
+/// Three turned-on sources: `news` (Alpha News, Shared News), `more` (Shared Again with the same
+/// stream as Shared News, Beta Sport) and `kids` (Gamma Kids, Delta Music).
+pub struct PlaylistLibrary {
+    pub news: SourceSummary,
+    pub more: SourceSummary,
+    pub kids: SourceSummary,
+}
+
+impl Env {
+    pub fn playlist_library(&self) -> PlaylistLibrary {
+        let news = self.add_playlist(
+            "news.m3u",
+            &[
+                ("Alpha News", streams::ALPHA),
+                ("Shared News", streams::SHARED),
+            ],
+        );
+        let more = self.add_playlist(
+            "more.m3u",
+            &[
+                ("Shared Again", streams::SHARED),
+                ("Beta Sport", streams::BETA),
+            ],
+        );
+        let kids = self.add_playlist(
+            "kids.m3u",
+            &[
+                ("Gamma Kids", streams::GAMMA),
+                ("Delta Music", streams::DELTA),
+            ],
+        );
+        PlaylistLibrary { news, more, kids }
+    }
+}
+
 // ---------- fixture library (004 T003) ----------
 
 /// One playlist entry with the metadata Discover searches and filters on.

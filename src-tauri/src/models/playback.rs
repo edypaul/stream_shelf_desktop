@@ -69,6 +69,10 @@ pub struct PlayerChannel {
     pub last_checked_at: Option<String>,
     pub health_reason: Option<HealthReason>,
     pub has_logo: bool,
+    /// 006: a playlist entry no turned-on source lists, played from its saved address
+    /// (research.md R12). The player shows "Not in your sources" instead of health and offers
+    /// no Check again or Add to playlist. False on every Phase 5 path.
+    pub not_in_sources: bool,
 }
 
 /// Result of `start_playback`.
@@ -156,6 +160,7 @@ mod tests {
             last_checked_at: None,
             health_reason: None,
             has_logo: false,
+            not_in_sources: false,
         };
         let failed = PlaybackStart::Failed {
             failure: PlaybackFailure::NotFound,

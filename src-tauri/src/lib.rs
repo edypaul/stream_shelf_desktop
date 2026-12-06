@@ -14,6 +14,7 @@ pub mod logos;
 pub mod models;
 pub mod net;
 pub mod playback;
+pub mod portability;
 pub mod scan;
 pub mod state;
 pub mod validation;

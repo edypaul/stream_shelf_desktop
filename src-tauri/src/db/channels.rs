@@ -617,6 +617,7 @@ pub fn playback_target(conn: &Connection, channel_id: &str) -> Result<PlaybackTa
                         .as_deref()
                         .and_then(HealthReason::parse),
                     has_logo: r.get(6)?,
+                    not_in_sources: false,
                 },
             })
         },

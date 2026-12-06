@@ -4,6 +4,8 @@ pub mod app;
 pub mod channels;
 pub mod discover;
 pub mod playback;
+pub mod playlists;
+pub mod portability;
 pub mod scan;
 pub mod settings;
 pub mod sources;

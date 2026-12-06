@@ -4,6 +4,7 @@ pub mod discover;
 pub mod health;
 pub mod import;
 pub mod playback;
+pub mod playlist;
 pub mod scan;
 pub mod settings;
 pub mod source;

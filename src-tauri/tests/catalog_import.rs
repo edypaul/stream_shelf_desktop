@@ -679,11 +679,20 @@ fn removing_source_keeps_playlist_entries() {
         .map(|c| c.id)
         .collect();
     env.sql(|c| {
-        c.execute("INSERT INTO playlists (id, name, created_at, updated_at) VALUES ('p1', 'Favs', 't', 't')", [])
-            .unwrap();
+        c.execute(
+            "INSERT INTO playlists (id, name, name_key, created_at, updated_at)
+             VALUES ('p1', 'Favs', 'favs', 't', 't')",
+            [],
+        )
+        .unwrap();
+        // 006: entries are keyed by stream (data-model.md `PlaylistEntry.streamKey`).
         for (i, id) in ids.iter().enumerate() {
             c.execute(
-                "INSERT INTO playlist_channels (playlist_id, channel_id, position, added_at) VALUES ('p1', ?1, ?2, 't')",
+                "INSERT OR IGNORE INTO playlist_entries (playlist_id, stream_key, entry_id,
+                                                         position, name, stream_url,
+                                                         channel_id, added_at)
+                 SELECT 'p1', stream_key, 'pe_' || ?2, ?2, name, stream_url, id, 't'
+                 FROM channels WHERE id = ?1",
                 rusqlite::params![id, i as i64],
             )
             .unwrap();
@@ -694,19 +703,19 @@ fn removing_source_keeps_playlist_entries() {
         )
         .unwrap();
     });
-    let entries = env.count("playlist_channels");
+    let entries = env.count("playlist_entries");
 
     env.update(&source.id, &fixture("catalog_reference_v2.m3u"))
         .unwrap();
     assert_eq!(
-        env.count("playlist_channels"),
+        env.count("playlist_entries"),
         entries,
         "update keeps entries"
     );
 
     env.sql(|c| sources::remove(c, &source.id).unwrap());
     assert_eq!(
-        env.count("playlist_channels"),
+        env.count("playlist_entries"),
         entries,
         "removal keeps entries"
     );

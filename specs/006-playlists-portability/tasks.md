@@ -25,14 +25,14 @@
 
 **Purpose**: Dependency, module skeletons, test helpers.
 
-- [ ] T001 Add `@radix-ui/react-dropdown-menu` to `package.json` dependencies (research.md R7) and run `npm install`. Confirm `src-tauri/capabilities/` is unchanged.
-- [ ] T002 Create empty module skeletons with doc comments (Tauri-free where stated in plan.md) and declare them:
+- [X] T001 Add `@radix-ui/react-dropdown-menu` to `package.json` dependencies (research.md R7) and run `npm install`. Confirm `src-tauri/capabilities/` is unchanged.
+- [X] T002 Create empty module skeletons with doc comments (Tauri-free where stated in plan.md) and declare them:
   - `src-tauri/src/db/playlists.rs` (in `db/mod.rs`)
   - `src-tauri/src/portability/mod.rs` with `file.rs`, `import.rs`, `export.rs`, `m3u_export.rs` and `write.rs` (in `lib.rs`)
   - `src-tauri/src/models/playlist.rs` (in `models/mod.rs`)
   - `src-tauri/src/commands/playlists.rs` and `src-tauri/src/commands/portability.rs` (in `commands/mod.rs`)
   - `src/features/playlists/` files `PlaylistPage.tsx`, `PlaylistDialogs.tsx`, `ImportPreviewDialog.tsx`, `usePointerReorder.ts`; `src/components/AddToPlaylistMenu.tsx`, `Toaster.tsx`, `toastStore.ts`
-- [ ] T003 [P] Extend `src-tauri/tests/common/mod.rs` with playlist helpers: a temp-file database with two turned-on sources sharing one stream and one source with its own streams (built through the Phase 2 importer from inline M3U text), and `playlist_with(&state, name, &[channel ids])`. Create `src-tauri/tests/fixtures/playlists/` with a `README.md` listing the fixture files T053 adds.
+- [X] T003 [P] Extend `src-tauri/tests/common/mod.rs` with playlist helpers: a temp-file database with two turned-on sources sharing one stream and one source with its own streams (built through the Phase 2 importer from inline M3U text), and `playlist_with(&state, name, &[channel ids])`. Create `src-tauri/tests/fixtures/playlists/` with a `README.md` listing the fixture files T053 adds. (Done: `Env::playlist_library()` with three sources and `streams::*` addresses; `playlist_with` is added with T019, once the state methods exist.)
 
 ---
 
@@ -44,19 +44,19 @@
 
 ### Tests for Foundation
 
-- [ ] T004 [P] Add `phase5_database_upgrades_to_v6` to `src-tauri/tests/migrations.rs`. Build a v5 database with sources, channels, history, settings, a hand-made `playlists` row and two `playlist_channels` rows (one naming a channel, one naming none). Upgrading must:
+- [X] T004 [P] Add `phase5_database_upgrades_to_v6` to `src-tauri/tests/migrations.rs`. Build a v5 database with sources, channels, history, settings, a hand-made `playlists` row and two `playlist_channels` rows (one naming a channel, one naming none). Upgrading must:
   - keep every source, channel, history and settings row;
   - give the playlist data-model.md `Playlist.nameKey` with the unique index;
   - create `playlist_entries` with data-model.md `PlaylistEntry.streamKey` (from the channel), `PlaylistEntry.entryId` (correct hash), `PlaylistEntry.position` (dense), and the snapshot fields;
   - drop the unmatched old row and `playlist_channels`.
 
   Update the supported version to 6 and fix other version assertions.
-- [ ] T005 [P] Write unit tests in `src-tauri/src/portability/mod.rs` for the shared helpers:
+- [X] T005 [P] Write unit tests in `src-tauri/src/portability/mod.rs` for the shared helpers:
   - `entry_id(stream_key)` gives data-model.md `PlaylistEntry.entryId`;
   - `clean_line` removes control characters and trims, and `clean_text` also keeps line breaks;
   - `cut(text, n)` cuts by characters, not bytes, and reports if it cut;
   - `name_key` gives data-model.md `Playlist.nameKey` with Unicode lower-casing ("ÉCOLE" = "école").
-- [ ] T006 [P] Write `src/components/Toaster.test.tsx` (research.md R13):
+- [X] T006 [P] Write `src/components/Toaster.test.tsx` (research.md R13):
   - a toast shows its message in a polite status region and an error in an alert region;
   - at most 3 toasts are shown;
   - a toast disappears after 8 s (fake timers), but not while it is hovered or focused;
@@ -65,19 +65,19 @@
 
 ### Implementation for Foundation
 
-- [ ] T007 Write `src-tauri/src/db/migrations/0006_playlists.sql` following data-model.md "Migration `0006_playlists`" (steps 1–4). Register it in `src-tauri/src/db/mod.rs` with an `M::up_with_hook` that fills data-model.md `PlaylistEntry.entryId` for every row (step 5), as 0004 runs `refresh_discovery_columns`. T004 passes.
-- [ ] T008 [P] Implement the helpers in `src-tauri/src/portability/mod.rs`:
+- [X] T007 Write `src-tauri/src/db/migrations/0006_playlists.sql` following data-model.md "Migration `0006_playlists`" (steps 1–4). Register it in `src-tauri/src/db/mod.rs` with an `M::up_with_hook` that fills data-model.md `PlaylistEntry.entryId` for every row (step 5), as 0004 runs `refresh_discovery_columns`. T004 passes.
+- [X] T008 [P] Implement the helpers in `src-tauri/src/portability/mod.rs`:
   - limits as constants: 500 playlists, 5,000 entries, name 100, description 500, channel name 200, source name 100, file 10 MB;
   - `entry_id`, `clean_line`, `clean_text`, `cut` and `name_key`.
 
   T005 passes.
-- [ ] T009 [P] Define the types in `src-tauri/src/models/playlist.rs` with ts-rs exports, exactly as in contracts/commands.md "Types":
+- [X] T009 [P] Define the types in `src-tauri/src/models/playlist.rs` with ts-rs exports, exactly as in contracts/commands.md "Types":
   - `PlaylistSummary`, `PlaylistEntry`, `PlaylistEntryPage`, `PlaylistMembership`, `AddToPlaylistResult`;
   - `ExportOutcome`;
   - `ImportSkipReason`, `ImportPreviewPlaylist`, `ImportPreview`, `ImportChoice`, `ImportResult`.
 
   Add `not_in_sources: bool` (default false) to `PlayerChannel` in `src-tauri/src/models/playback.rs`, set false on every Phase 5 path. Run `cargo test` to regenerate `src/lib/bindings/`.
-- [ ] T010 [P] Implement `src/components/toastStore.ts` (Zustand `show({ message, tone, action? })`, `dismiss(id)`, at most 3) and `src/components/Toaster.tsx` (research.md R13, contracts/ui.md). Render it once in `src/components/AppShell.tsx`. T006 passes.
+- [X] T010 [P] Implement `src/components/toastStore.ts` (Zustand `show({ message, tone, action? })`, `dismiss(id)`, at most 3) and `src/components/Toaster.tsx` (research.md R13, contracts/ui.md). Render it once in `src/components/AppShell.tsx`. T006 passes. (Done: the regions are live regions by `aria-live`, not `role="alert"`/`"status"`, so pages' own alerts stay unique for tests and screen readers; Undo uses the text colour, since accent text on `surface-2` is about 4.05:1.)
 
 **Checkpoint**: v6 schema, types and helpers ready; user stories can begin.
 

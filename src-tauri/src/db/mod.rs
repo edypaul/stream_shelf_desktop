@@ -10,6 +10,7 @@ pub mod channels;
 pub mod discover;
 pub mod health;
 pub mod history;
+pub mod playlists;
 pub mod scans;
 pub mod settings;
 pub mod sources;
@@ -32,14 +33,18 @@ const BASE_MIGRATIONS: &[&str] = &[
     include_str!("migrations/0003_scan_lifecycle.sql"),
     include_str!("migrations/0004_discovery.sql"),
     include_str!("migrations/0005_playback.sql"),
+    include_str!("migrations/0006_playlists.sql"),
 ];
 
 /// Schema version whose migration needs the Rust back-fill hook (research.md R9).
 const DISCOVERY_VERSION: usize = 4;
+/// 006: the migration that reshapes playlists; its hook fills entry IDs (data-model.md
+/// "Migration `0006_playlists`", step 5).
+const PLAYLISTS_VERSION: usize = 6;
 
 /// The embedded migrations as `rusqlite_migration` steps. 0004 runs
 /// [`channels::refresh_discovery_columns`] in its own transaction, so a failure rolls the
-/// whole upgrade back to v3.
+/// whole upgrade back to v3. 0006 runs [`playlists::fill_entry_ids`] the same way.
 fn base_migrations() -> Vec<M<'static>> {
     BASE_MIGRATIONS
         .iter()
@@ -48,6 +53,11 @@ fn base_migrations() -> Vec<M<'static>> {
             if i + 1 == DISCOVERY_VERSION {
                 M::up_with_hook(sql, |tx: &rusqlite::Transaction<'_>| {
                     channels::refresh_discovery_columns(tx)?;
+                    Ok(())
+                })
+            } else if i + 1 == PLAYLISTS_VERSION {
+                M::up_with_hook(sql, |tx: &rusqlite::Transaction<'_>| {
+                    playlists::fill_entry_ids(tx)?;
                     Ok(())
                 })
             } else {

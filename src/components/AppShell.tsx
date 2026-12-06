@@ -5,6 +5,7 @@ import { usePlayerStore } from "../features/player/playerStore";
 import { useScanStore } from "../stores/scanStore";
 import { NavSidebar } from "./NavSidebar";
 import { ScanNoticeDialog } from "./ScanNoticeDialog";
+import { Toaster } from "./Toaster";
 
 /** Layout: skip link → primary navigation → main content (contracts/ui-routes.md), with the
  *  player over everything while it is open (005 research.md R11). */
@@ -62,6 +63,8 @@ export function AppShell() {
         <ScanNoticeDialog />
       </div>
       <PlayerView />
+      {/* After the player, so confirmations show above it (006 research.md R13). */}
+      <Toaster />
     </>
   );
 }
