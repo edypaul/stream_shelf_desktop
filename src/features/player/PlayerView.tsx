@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "re
 import * as Dialog from "@radix-ui/react-dialog";
 import {
   ArrowLeft,
+  CloudOff,
   Loader2,
   Maximize,
   Minimize,
@@ -21,7 +22,7 @@ import { checkChannel, errorMessage } from "../../lib/tauri";
 import { relativeTime } from "../../lib/time";
 import { useScanStore } from "../../stores/scanStore";
 import { attachEngine } from "./engine";
-import { ACTION_LABEL, FAILURES, type FailureAction } from "./failures";
+import { ACTION_LABEL, FAILURES, actionsFor, type FailureAction } from "./failures";
 import { usePlayerStore } from "./playerStore";
 
 /** Controls hide after this long without pointer movement while playing. */
@@ -71,6 +72,7 @@ function FailurePanel() {
     firstAction.current?.focus();
   }, [failure, error]);
 
+  const notInSources = channel !== null && "notInSources" in channel && channel.notInSources;
   const text = failure
     ? FAILURES[failure]
     : {
@@ -117,7 +119,7 @@ function FailurePanel() {
         {text.advice && <p className="mt-2 text-sm text-white/80">{text.advice}</p>}
       </div>
       <div className="mt-4 flex flex-wrap justify-center gap-2">
-        {text.actions.map((action, i) => (
+        {actionsFor(text.actions, notInSources).map((action, i) => (
           <button
             key={action}
             ref={i === 0 ? firstAction : undefined}
@@ -346,11 +348,18 @@ export function PlayerView() {
             <span dir="auto" className="min-w-0 truncate text-lg font-semibold">
               {name}
             </span>
-            {health && (
-              <span className="flex items-center gap-2 text-sm text-white/80">
-                <HealthChip status={health} />
-                {checkedAt && <CheckedAgo at={checkedAt} />}
+            {channelHealth?.notInSources ? (
+              <span className="inline-flex shrink-0 items-center gap-1 rounded border border-white/70 px-1.5 py-0.5 text-xs leading-none text-white">
+                <CloudOff aria-hidden="true" className="h-3.5 w-3.5" />
+                Not in your sources
               </span>
+            ) : (
+              health && (
+                <span className="flex items-center gap-2 text-sm text-white/80">
+                  <HealthChip status={health} />
+                  {checkedAt && <CheckedAgo at={checkedAt} />}
+                </span>
+              )
             )}
             {/* An entry that is not in your sources has no channel to add (contracts/ui.md
                 "Player"). */}

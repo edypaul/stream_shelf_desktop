@@ -55,3 +55,8 @@ export const FAILURES: Record<
     actions: ["try", "close"],
   },
 };
+
+/** The actions to offer: without Check again for a playlist entry that is not in your
+ *  sources, which has no channel to store a result on (specs/006 research.md R12). */
+export const actionsFor = (actions: FailureAction[], notInSources: boolean): FailureAction[] =>
+  notInSources ? actions.filter((a) => a !== "check") : actions;

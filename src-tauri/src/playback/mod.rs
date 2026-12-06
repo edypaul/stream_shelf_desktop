@@ -88,6 +88,9 @@ struct Failures {
 pub struct NewSession {
     pub channel_id: String,
     pub stream_key: String,
+    /// For a playlist entry no turned-on source lists (specs/006 research.md R12): its saved
+    /// name, which names the history entry since there is no channel row. `None` for channels.
+    pub saved_name: Option<String>,
     pub kind: PlaybackKind,
     /// The channel address after redirects; becomes resource 0.
     pub address: Url,
@@ -104,6 +107,9 @@ pub struct Session {
     pub id: String,
     pub channel_id: String,
     pub stream_key: String,
+    /// For a playlist entry no turned-on source lists (specs/006 research.md R12): its saved
+    /// name, which names the history entry since there is no channel row. `None` for channels.
+    pub saved_name: Option<String>,
     pub kind: PlaybackKind,
     /// Host of the channel address, for log lines (never the full address).
     pub host: String,
@@ -245,6 +251,7 @@ impl PlaybackService {
             id: ticket.id,
             channel_id: new.channel_id,
             stream_key: new.stream_key,
+            saved_name: new.saved_name,
             kind: new.kind,
             host,
             media_type: new.media_type,
@@ -347,6 +354,7 @@ impl PlaybackService {
         let new = NewSession {
             channel_id: req.channel_id,
             stream_key: req.stream_key,
+            saved_name: req.saved_name,
             kind: found.kind,
             address: resp.final_url.clone(),
             media_type: found.media_type,
@@ -381,8 +389,12 @@ impl PlaybackService {
 /// What `start` plays.
 #[derive(Debug, Clone)]
 pub struct StartRequest {
+    /// The channel, or the playlist entry ID for an entry no source lists.
     pub channel_id: String,
     pub stream_key: String,
+    /// For a playlist entry no turned-on source lists (specs/006 research.md R12): its saved
+    /// name, which names the history entry since there is no channel row. `None` for channels.
+    pub saved_name: Option<String>,
     /// The channel's stream address. Never logged or sent to the webview.
     pub address: String,
     /// The Network timeout setting.
@@ -423,6 +435,7 @@ mod tests {
         NewSession {
             channel_id: format!("ch-{n}"),
             stream_key: format!("key-{n}"),
+            saved_name: None,
             kind: PlaybackKind::Hls,
             address: Url::parse(&format!("https://a.test/{n}/master.m3u8?token=x")).unwrap(),
             media_type: detect::HLS_TYPE,

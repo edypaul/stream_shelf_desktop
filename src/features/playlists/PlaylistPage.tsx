@@ -40,6 +40,7 @@ import { usePlayerStore } from "../player/playerStore";
 import { buttonSecondary, pill } from "../settings/sources/styles";
 import { DeletePlaylistDialog, PlaylistNameDialog } from "./PlaylistDialogs";
 import { channelCount } from "./PlaylistsPage";
+import { SavedEntryPanel } from "./SavedEntryPanel";
 import { usePointerReorder } from "./usePointerReorder";
 
 /** Entries per request (contracts/commands.md `list_playlist_entries`, at most 200). */
@@ -159,6 +160,8 @@ export function PlaylistPage() {
   const [notFound, setNotFound] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
+  /** An entry no turned-on source lists, shown in the saved-details panel. */
+  const [savedEntry, setSavedEntry] = useState<PlaylistEntry | null>(null);
   const [renaming, setRenaming] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const requested = useRef(new Set<number>());
@@ -303,6 +306,18 @@ export function PlaylistPage() {
     } catch (e: unknown) {
       failed(e);
     }
+  }
+
+  /** Play an entry: its channel when connected, else its saved address (research.md R12). */
+  function play(entry: PlaylistEntry, from: HTMLElement) {
+    void usePlayerStore.getState().play(
+      {
+        id: entry.channelId ?? entry.entryId,
+        name: entry.name,
+        entry: { playlistId: id, entryId: entry.entryId },
+      },
+      from,
+    );
   }
 
   /** Move the row at `from` towards `target` (clamped), keeping focus on it (research.md R6).
@@ -534,9 +549,9 @@ export function PlaylistPage() {
                         type="button"
                         data-row={item.index}
                         onClick={(e) => {
-                          if (entry.channelId === null) return;
                           opener.current = e.currentTarget;
-                          setOpenId(entry.channelId);
+                          if (entry.channelId === null) setSavedEntry(entry);
+                          else setOpenId(entry.channelId);
                         }}
                         className="flex h-full min-w-0 flex-1 items-center gap-3 pr-4 text-left focus-visible:-outline-offset-2"
                       >
@@ -569,16 +584,7 @@ export function PlaylistPage() {
                         type="button"
                         aria-label={`Play ${entry.name}`}
                         className={iconButton}
-                        onClick={(e) =>
-                          void usePlayerStore.getState().play(
-                            {
-                              id: entry.channelId ?? entry.entryId,
-                              name: entry.name,
-                              entry: { playlistId: id, entryId: entry.entryId },
-                            },
-                            e.currentTarget,
-                          )
-                        }
+                        onClick={(e) => play(entry, e.currentTarget)}
                       >
                         <Play aria-hidden="true" className="h-5 w-5" />
                       </button>
@@ -606,6 +612,18 @@ export function PlaylistPage() {
           if (opener.current?.isConnected) opener.current.focus();
         }}
         onMissing={() => reload()}
+      />
+      <SavedEntryPanel
+        entry={savedEntry}
+        onClose={() => setSavedEntry(null)}
+        onReturnFocus={() => {
+          if (opener.current?.isConnected) opener.current.focus();
+        }}
+        onPlay={play}
+        onRemove={(entry) => {
+          setSavedEntry(null);
+          void remove(entry, entry.position);
+        }}
       />
       <PlaylistNameDialog
         open={renaming}

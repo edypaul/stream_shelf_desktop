@@ -786,3 +786,89 @@ async fn history_keeps_unavailable_entries() {
     let page = env.state.list_recent(0, 50).unwrap();
     assert_eq!(page.items[0].channel_id.as_deref(), Some(id.as_str()));
 }
+
+// ---------- 006 T034: playlist entries no source lists (research.md R12) ----------
+
+/// Put `channel_id` in a new playlist, remove its source, and return `(playlist, entry)`.
+fn orphaned_entry(env: &Env, channel_id: &str) -> (String, String) {
+    let playlist = env.state.create_playlist("Saved", None).unwrap();
+    env.state.add_to_playlist(&playlist.id, channel_id).unwrap();
+    let source: String = env.sql(|c| {
+        c.query_row(
+            "SELECT source_id FROM channels WHERE id = ?1",
+            [channel_id],
+            |r| r.get(0),
+        )
+        .unwrap()
+    });
+    env.sql(|c| sources::remove(c, &source)).unwrap();
+    let page = env
+        .state
+        .list_playlist_entries(&playlist.id, 0, 10)
+        .unwrap();
+    assert_eq!(page.items[0].channel_id, None, "not in your sources");
+    (playlist.id, page.items[0].entry_id.clone())
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn unconnected_entry_plays_from_saved_address() {
+    let server = MockServer::start().await;
+    let chain = serve_hls_chain(&server).await;
+    let env = env();
+    let id = channel(&env, "Chain", &chain.master_url);
+    let (playlist, entry) = orphaned_entry(&env, &id);
+
+    let start = env
+        .state
+        .play_playlist_entry(&playlist, &entry)
+        .await
+        .unwrap();
+    let PlaybackStart::Ready {
+        session_id,
+        kind,
+        src,
+        channel,
+    } = start
+    else {
+        panic!("expected ready, got {start:?}");
+    };
+    assert_eq!(kind, PlaybackKind::Hls);
+    assert!(channel.not_in_sources);
+    assert_eq!(channel.id, entry);
+    assert_eq!(channel.name, "Chain");
+    assert!(!channel.has_logo);
+
+    // The stream plays through the gateway like any channel.
+    let path = src.strip_prefix(STREAM_ORIGIN).unwrap().to_owned();
+    let first = get(&env, &path).await;
+    assert_eq!(first.status, 200);
+
+    // History records it under its stream, named by the saved name.
+    env.state.playback_started(&session_id).unwrap();
+    let recent = env.state.list_recent(0, 10).unwrap();
+    assert_eq!(recent.total, 1);
+    assert_eq!(recent.items[0].name, "Chain");
+    assert_eq!(recent.items[0].channel_id, None);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn unconnected_private_address_is_blocked() {
+    let env = env();
+    let id = channel(&env, "Lan", "http://192.168.1.1/live.m3u8");
+    let (playlist, entry) = orphaned_entry(&env, &id);
+    let began = Instant::now();
+    let start = env
+        .state
+        .play_playlist_entry(&playlist, &entry)
+        .await
+        .unwrap();
+    let PlaybackStart::Failed { failure, channel } = start else {
+        panic!("expected a failure, got {start:?}");
+    };
+    assert_eq!(failure, PlaybackFailure::BlockedAddress);
+    assert!(channel.not_in_sources);
+    assert!(
+        began.elapsed() < Duration::from_millis(500),
+        "no connection is tried"
+    );
+}

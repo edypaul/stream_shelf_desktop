@@ -12,7 +12,7 @@ use crate::db::{self, DB_FILE_NAME};
 use crate::errors::AppError;
 use crate::logos::{self, LogoService};
 use crate::models::app_status::{AppStatus, DataStoreErrorCode, DataStoreState};
-use crate::models::playback::{PlaybackFailure, PlaybackStart, RecentPage};
+use crate::models::playback::{PlaybackFailure, PlaybackStart, PlayerChannel, RecentPage};
 use crate::models::settings::{Settings, SettingsPatch};
 use crate::net::Net;
 use crate::playback::{PlaybackService, StartError, StartRequest};
@@ -86,6 +86,11 @@ impl ImportLock {
     pub fn is_busy(&self) -> bool {
         self.0.load(Ordering::Acquire)
     }
+}
+
+/// The Network timeout setting as a start limit.
+pub(crate) fn start_timeout(settings: &Settings) -> Duration {
+    Duration::from_secs(u64::from(settings.network_timeout_secs.unsigned_abs()))
 }
 
 pub struct AppState {
@@ -232,16 +237,26 @@ impl AppState {
                 "This channel's source is turned off. Turn it on in Settings to play it.",
             ));
         }
-        let Some(net) = self.net.clone() else {
-            return Err(AppError::internal("network client unavailable"));
-        };
         let request = StartRequest {
             channel_id: channel_id.to_owned(),
             stream_key: target.stream_key,
+            saved_name: None,
             address: target.stream_url,
-            timeout: Duration::from_secs(u64::from(settings.network_timeout_secs.unsigned_abs())),
+            timeout: start_timeout(&settings),
         };
-        let channel = target.channel;
+        self.run_start(request, target.channel).await
+    }
+
+    /// Start a session for `request` and describe it with `channel` (shared by channels and
+    /// playlist entries no source lists, specs/006 research.md R12).
+    pub(crate) async fn run_start(
+        &self,
+        request: StartRequest,
+        channel: PlayerChannel,
+    ) -> Result<PlaybackStart, AppError> {
+        let Some(net) = self.net.clone() else {
+            return Err(AppError::internal("network client unavailable"));
+        };
         match self.playback.start(&net, request).await {
             Ok(session) => Ok(PlaybackStart::Ready {
                 src: format!("{}/0", session.prefix()),
@@ -285,7 +300,8 @@ impl AppState {
                     |r| r.get(0),
                 )
                 .optional()?;
-            match name {
+            // A playlist entry no source lists is named by its saved name (006 R12).
+            match name.or_else(|| session.saved_name.clone()) {
                 Some(name) => db::history::record(conn, &session.stream_key, &name, &db::now()),
                 // Removed while playing: nothing to name the entry by.
                 None => Ok(()),

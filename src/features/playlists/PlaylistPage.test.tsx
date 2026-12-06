@@ -1,5 +1,5 @@
-// 006 T015 and T027 — the playlist page (contracts/ui.md "Playlist page", "Reordering").
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+// 006 T015, T027 and T035 — the playlist page (contracts/ui.md "Playlist page", "Reordering").
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { resetToasts } from "../../components/toastStore";
 import type { PlaylistEntry } from "../../lib/tauri";
@@ -8,7 +8,7 @@ import { initialSettingsState, useSettingsStore } from "../../stores/settingsSto
 import { fakeLayout } from "../../test/layout";
 import { makeEntry, makePlaylist, mockPlaylistsBackend } from "../../test/playlistsBackend";
 import { renderRoute } from "../../test/renderRoute";
-import { called, lastCall } from "../../test/sourcesBackend";
+import { NOW, called, emitHealth, lastCall } from "../../test/sourcesBackend";
 import { resetPlayerStore } from "../player/playerStore";
 
 fakeLayout();
@@ -306,5 +306,83 @@ describe("Reordering", () => {
         "motion-safe:transition-colors",
       ]);
     }
+  });
+});
+
+// 006 T035.
+describe("Entry states", () => {
+  beforeEach(() => {
+    resetToasts();
+    resetPlayerStore();
+    useScanStore.setState(initialScanState);
+  });
+
+  it("keeps an unavailable entry in place with its warning and Play", async () => {
+    backend();
+    renderRoute(`/playlists/${MORNING.id}`);
+    await screen.findByText("Sport TV");
+    const sport = rows()[1];
+    expect(within(sport).getByText("Not working", { selector: "[data-health]" })).toBeVisible();
+    expect(sport).toHaveTextContent("Not working — this channel failed its last check");
+    expect(within(sport).getByRole("button", { name: "Play Sport TV" })).toBeEnabled();
+  });
+
+  it("opens the saved details of an entry that is not in your sources", async () => {
+    const { calls } = backend();
+    const { user } = renderRoute(`/playlists/${MORNING.id}`);
+    await screen.findByText("Old Movies");
+    const old = rows()[2];
+    expect(old.querySelector("img")).toBeNull();
+    expect(old).toHaveTextContent("OM");
+
+    const row = old.querySelector<HTMLElement>("[data-row]") as HTMLElement;
+    row.focus();
+    await user.keyboard("{Enter}");
+    const panel = await screen.findByRole("dialog", { name: "Old Movies" });
+    expect(panel).toHaveTextContent("Not in your sources");
+    expect(panel).toHaveAccessibleDescription(
+      "This channel is not in any of your turned-on sources. It was saved with the playlist.",
+    );
+    expect(panel).toHaveTextContent("Saved fromRetro list");
+    expect(called(calls, "get_channel")).toHaveLength(0);
+
+    await user.click(within(panel).getByRole("button", { name: "Play" }));
+    await screen.findByTestId("player");
+    expect(lastCall(calls, "play_playlist_entry")?.args).toEqual({
+      playlistId: MORNING.id,
+      entryId: OLD.entryId,
+    });
+    await user.click(screen.getByRole("button", { name: "Close player" }));
+    await waitFor(() => expect(screen.queryByTestId("player")).toBeNull());
+
+    await user.click(
+      within(screen.getByRole("dialog", { name: "Old Movies" })).getByRole("button", {
+        name: "Remove from playlist",
+      }),
+    );
+    await waitFor(() => expect(rows()).toHaveLength(2));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(await screen.findByText("Removed Old Movies from Morning News")).toBeVisible();
+  });
+
+  it("updates a row's health from live scan results", async () => {
+    backend();
+    renderRoute(`/playlists/${MORNING.id}`);
+    await screen.findByText("Euronews");
+    await waitFor(() => expect(useScanStore.getState().subscribed).toBe(true));
+    await act(async () => {
+      await emitHealth([
+        {
+          channelId: NEWS.channelId as string,
+          health: "unavailable",
+          lastCheckedAt: NOW,
+          reason: "timeout",
+          failureKind: "temporary",
+        },
+      ]);
+    });
+    await waitFor(() =>
+      expect(rows()[0]).toHaveTextContent("Not working — this channel failed its last check"),
+    );
   });
 });

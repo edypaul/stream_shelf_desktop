@@ -441,6 +441,35 @@ describe("PlayerView", () => {
       within(screen.getByTestId("player-top")).queryByRole("button", { name: "Add to playlist" }),
     ).toBeNull();
   });
+
+  // 006 T036.
+  it("shows Not in your sources instead of health for such an entry", async () => {
+    mockSourcesBackend({
+      start_playback: (a) =>
+        ready({ ...EURONEWS, id: a.channelId as string, name: "Saved", notInSources: true }),
+    });
+    const { user } = renderPlayer();
+    await user.click(screen.getByRole("button", { name: "Play ch_1" }));
+    const top = await screen.findByTestId("player-top");
+    await waitFor(() => expect(within(top).getByText("Not in your sources")).toBeVisible());
+    expect(top.querySelector("[data-health]")).toBeNull();
+  });
+
+  it("offers no Check again when such an entry fails", async () => {
+    mockSourcesBackend({
+      start_playback: (a): PlaybackStart => ({
+        status: "failed",
+        failure: "no_answer",
+        channel: { ...EURONEWS, id: a.channelId as string, name: "Saved", notInSources: true },
+      }),
+    });
+    const { user } = renderPlayer();
+    await user.click(screen.getByRole("button", { name: "Play ch_1" }));
+    const dialog = await screen.findByRole("dialog", { name: "Player: Saved" });
+    await within(dialog).findByText(FAILURES.no_answer.message);
+    expect(within(dialog).getByRole("button", { name: "Try again" })).toBeInTheDocument();
+    expect(within(dialog).queryByRole("button", { name: "Check again" })).toBeNull();
+  });
 });
 
 // ---------- 005 T034: errors (US2, contracts/ui.md "Playback errors") ----------

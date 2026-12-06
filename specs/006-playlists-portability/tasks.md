@@ -202,27 +202,27 @@
 
 ### Tests for User Story 3
 
-- [ ] T032 [P] [US3] Write `src-tauri/tests/playlists.rs::order_survives_source_changes_and_scans` (SC-004). This and T033 confirm the US1 connection logic (T018) under source changes, so they may pass as soon as they are written; a failure means T018 needs fixing. With entries from two sources:
+- [X] T032 [P] [US3] Write `src-tauri/tests/playlists.rs::order_survives_source_changes_and_scans` (SC-004). This and T033 confirm the US1 connection logic (T018) under source changes, so they may pass as soon as they are written; a failure means T018 needs fixing. With entries from two sources:
   - a full scan (`ScanService` with local `wiremock` streams), a re-import of a source, turning a source off and on, and removing a source change no data-model.md `PlaylistEntry.position` and no membership;
   - entries of the turned-off or removed source read as not connected, with snapshot names.
-- [ ] T033 [P] [US3] Write `src-tauri/tests/playlists.rs::entries_reconnect_when_a_source_lists_the_stream_again`:
+- [X] T033 [P] [US3] Write `src-tauri/tests/playlists.rs::entries_reconnect_when_a_source_lists_the_stream_again`:
   - re-adding the removed source's file reconnects its entries, with current names and health;
   - a stream listed by two sources stays connected when one source is turned off.
 
   Also write `snapshot_follows_the_channel`: renaming the channel through a re-import updates data-model.md `PlaylistEntry.name` on the next page read, without changing `Playlist.updatedAt`.
-- [ ] T034 [P] [US3] Add to `src-tauri/tests/playback.rs`:
+- [X] T034 [P] [US3] Add to `src-tauri/tests/playback.rs`:
   - `unconnected_entry_plays_from_saved_address`: a local `wiremock` HLS stream whose source was removed plays through `play_playlist_entry`, with `PlayerChannel.notInSources` true and history recorded under the stream key;
   - `unconnected_private_address_is_blocked`: a saved address on a private IP gives `blocked_address` with no connection.
-- [ ] T035 [P] [US3] Extend `src/features/playlists/PlaylistPage.test.tsx` with the entry states:
+- [X] T035 [P] [US3] Extend `src/features/playlists/PlaylistPage.test.tsx` with the entry states:
   - an unavailable entry shows the health chip and the "Not working — …" warning, still has Play, and keeps its place;
   - a not-connected entry shows "Not in your sources", initials and no health chip, and Enter opens the saved-details panel (contracts/ui.md "Open details") with Play and Remove;
   - a `channel-health-updated` event updates a row's chip.
-- [ ] T036 [P] [US3] Extend `src/features/player/PlayerView.test.tsx`: with `notInSources`, the player shows the "Not in your sources" chip instead of health, and failure panels don't offer Check again, and the Add to playlist button is not shown.
+- [X] T036 [P] [US3] Extend `src/features/player/PlayerView.test.tsx`: with `notInSources`, the player shows the "Not in your sources" chip instead of health, and failure panels don't offer Check again, and the Add to playlist button is not shown.
 
 ### Implementation for User Story 3
 
-- [ ] T037 [US3] Implement the unconnected path of `play_playlist_entry` in `src-tauri/src/state.rs` (research.md R12). Read data-model.md `PlaylistEntry.streamUrl` and `PlaylistEntry.streamKey` from the entry and start a Phase 5 session through `PlaybackService::start`. Adjust `src-tauri/src/playback/mod.rs` `StartRequest` so it needs no channel row: the channel ID becomes the entry ID, and history records the stream key. The `PlayerChannel` gets the snapshot name, `healthStatus: unknown`, `hasLogo: false` and `notInSources: true`. T034 passes.
-- [ ] T038 [US3] Show the entry states in `src/features/playlists/PlaylistPage.tsx`:
+- [X] T037 [US3] Implement the unconnected path of `play_playlist_entry` in `src-tauri/src/state.rs` (research.md R12). Read data-model.md `PlaylistEntry.streamUrl` and `PlaylistEntry.streamKey` from the entry and start a Phase 5 session through `PlaybackService::start`. Adjust `src-tauri/src/playback/mod.rs` `StartRequest` so it needs no channel row: the channel ID becomes the entry ID, and history records the stream key. The `PlayerChannel` gets the snapshot name, `healthStatus: unknown`, `hasLogo: false` and `notInSources: true`. T034 passes.
+- [X] T038 [US3] Show the entry states in `src/features/playlists/PlaylistPage.tsx`:
   - the warning line for unavailable entries;
   - the Not in your sources chip with "Saved from <source>";
   - initials only for unconnected rows (no logo request);
@@ -230,8 +230,8 @@
   - live health updates from the scan store.
 
   T035 passes.
-- [ ] T039 [US3] Show the Not in your sources chip and hide Check again and Add to playlist for `notInSources` in `src/features/player/PlayerView.tsx` and `src/features/player/failures.ts`. T036 passes.
-- [ ] T040 [US3] Change the removal wording in `src/features/settings/sources/SourceRow.tsx` to "Playlist entries that refer to them stay, marked Not in your sources." and update `SourceRow.test.tsx`.
+- [X] T039 [US3] Show the Not in your sources chip and hide Check again and Add to playlist for `notInSources` in `src/features/player/PlayerView.tsx` and `src/features/player/failures.ts`. T036 passes.
+- [X] T040 [US3] Change the removal wording in `src/features/settings/sources/SourceRow.tsx` to "Playlist entries that refer to them stay, marked Not in your sources." and update `SourceRow.test.tsx`.
 
 **Checkpoint**: Stories 1–3 work independently.
 

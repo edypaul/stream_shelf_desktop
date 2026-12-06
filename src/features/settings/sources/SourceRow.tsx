@@ -234,7 +234,7 @@ export function SourceRow({ source }: { source: SourceSummary }) {
               </AlertDialog.Title>
               <AlertDialog.Description className="mt-2 text-muted">
                 Its {channels} will be deleted from StreamShelf. Playlist entries that refer to them
-                are kept.
+                stay, marked Not in your sources.
               </AlertDialog.Description>
               <div className="mt-6 flex justify-end gap-3">
                 {/* Radix focuses Cancel first in an AlertDialog. */}

@@ -5,9 +5,10 @@ mod common;
 
 use std::sync::Arc;
 
-use common::{env, fast_tuning, logs};
+use common::{Recording, env, fast_tuning, logs, streams};
 use streamshelf_lib::db::{history, sources};
 use streamshelf_lib::models::playlist::AddToPlaylistResult;
+use streamshelf_lib::models::scan::ScanTrigger;
 use streamshelf_lib::state::AppState;
 
 fn entry_names(env: &common::Env, playlist_id: &str) -> Vec<String> {
@@ -163,4 +164,150 @@ fn order_survives_restart() {
         .collect();
     assert_eq!(names, before);
     reopened.close();
+}
+
+// ---------- 006 T032, T033: source changes (Story 3, SC-004) ----------
+
+/// `(entry ID, connected, name)` in playlist order.
+fn shape(env: &common::Env, playlist_id: &str) -> Vec<(String, bool, String)> {
+    env.state
+        .list_playlist_entries(playlist_id, 0, 200)
+        .unwrap()
+        .items
+        .into_iter()
+        .map(|e| (e.entry_id, e.channel_id.is_some(), e.name))
+        .collect()
+}
+
+fn ids(shape: &[(String, bool, String)]) -> Vec<String> {
+    shape.iter().map(|(id, _, _)| id.clone()).collect()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn order_survives_source_changes_and_scans() {
+    let env = env();
+    let library = env.playlist_library();
+    let p = env.playlist_with(
+        "Mix",
+        &["Gamma Kids", "Alpha News", "Beta Sport", "Shared News"],
+    );
+    let order = ids(&shape(&env, &p.id));
+    assert!(
+        shape(&env, &p.id)
+            .iter()
+            .all(|(_, connected, _)| *connected)
+    );
+
+    // A full scan (the *.test library hosts do not resolve: local failures only).
+    env.state
+        .scans()
+        .start(ScanTrigger::Manual, true, Recording::new())
+        .unwrap();
+    env.state.scans().wait_idle().await;
+    assert_eq!(ids(&shape(&env, &p.id)), order, "after a scan");
+
+    // Re-importing a source.
+    env.update_playlist(
+        &library.kids.id,
+        "kids.m3u",
+        &[
+            ("Gamma Kids", streams::GAMMA),
+            ("Delta Music", streams::DELTA),
+        ],
+    );
+    assert_eq!(ids(&shape(&env, &p.id)), order, "after a re-import");
+
+    // Turning a source off and on.
+    env.sql(|c| sources::set_enabled(c, &library.kids.id, false))
+        .unwrap();
+    let off = shape(&env, &p.id);
+    assert_eq!(ids(&off), order);
+    assert_eq!(off[0], (order[0].clone(), false, "Gamma Kids".to_owned()));
+    assert!(off[1..].iter().all(|(_, connected, _)| *connected));
+    env.sql(|c| sources::set_enabled(c, &library.kids.id, true))
+        .unwrap();
+    assert!(
+        shape(&env, &p.id)
+            .iter()
+            .all(|(_, connected, _)| *connected)
+    );
+
+    // Removing a source: its own stream is no longer connected; the shared one still is.
+    env.sql(|c| sources::remove(c, &library.news.id)).unwrap();
+    let removed = shape(&env, &p.id);
+    assert_eq!(ids(&removed), order, "after a removal");
+    assert_eq!(
+        removed[1],
+        (order[1].clone(), false, "Alpha News".to_owned())
+    );
+    assert!(removed[3].1, "Shared News is still listed by `more`");
+    assert_eq!(env.state.get_playlist(&p.id).unwrap().entry_count, 4);
+}
+
+#[test]
+fn entries_reconnect_when_a_source_lists_the_stream_again() {
+    let env = env();
+    let library = env.playlist_library();
+    let p = env.playlist_with("Mix", &["Alpha News", "Shared News"]);
+    env.sql(|c| sources::remove(c, &library.news.id)).unwrap();
+    assert!(!shape(&env, &p.id)[0].1);
+
+    // Re-adding the file (with a new name) reconnects the entry, with current details.
+    env.add_playlist(
+        "news-again.m3u",
+        &[
+            ("Alpha Info", streams::ALPHA),
+            ("Shared News", streams::SHARED),
+        ],
+    );
+    let page = env.state.list_playlist_entries(&p.id, 0, 200).unwrap();
+    let alpha = &page.items[0];
+    assert_eq!(
+        alpha.channel_id.as_deref(),
+        Some(env.id_of("Alpha Info").as_str())
+    );
+    assert_eq!(alpha.name, "Alpha Info");
+    assert!(alpha.health_status.is_some());
+
+    // A stream listed by two sources stays connected when one is turned off.
+    env.sql(|c| sources::set_enabled(c, &library.more.id, false))
+        .unwrap();
+    assert!(shape(&env, &p.id)[1].1);
+}
+
+#[test]
+fn snapshot_follows_the_channel() {
+    let env = env();
+    let library = env.playlist_library();
+    let p = env.playlist_with("Mix", &["Gamma Kids"]);
+    env.sql(|c| {
+        c.execute(
+            "UPDATE playlists SET updated_at = '2000-01-01T00:00:00.000Z' WHERE id = ?1",
+            [&p.id],
+        )
+    })
+    .unwrap();
+    env.update_playlist(
+        &library.kids.id,
+        "kids.m3u",
+        &[
+            ("Gamma Junior", streams::GAMMA),
+            ("Delta Music", streams::DELTA),
+        ],
+    );
+    assert_eq!(shape(&env, &p.id)[0].2, "Gamma Junior");
+    let saved: String = env.sql(|c| {
+        c.query_row(
+            "SELECT name FROM playlist_entries WHERE playlist_id = ?1",
+            [&p.id],
+            |r| r.get(0),
+        )
+        .unwrap()
+    });
+    assert_eq!(saved, "Gamma Junior");
+    assert_eq!(
+        env.state.get_playlist(&p.id).unwrap().updated_at,
+        "2000-01-01T00:00:00.000Z",
+        "a refresh is not a user change"
+    );
 }

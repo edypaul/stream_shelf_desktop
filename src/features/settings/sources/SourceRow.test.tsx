@@ -135,7 +135,7 @@ describe("SourceRow", () => {
 
     const dialog = await screen.findByRole("alertdialog", { name: "Remove Home?" });
     expect(dialog).toHaveTextContent(
-      "Its 11 channels will be deleted from StreamShelf. Playlist entries that refer to them are kept.",
+      "Its 11 channels will be deleted from StreamShelf. Playlist entries that refer to them stay, marked Not in your sources.",
     );
     expect(within(dialog).getByRole("button", { name: "Cancel" })).toHaveFocus();
     await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
