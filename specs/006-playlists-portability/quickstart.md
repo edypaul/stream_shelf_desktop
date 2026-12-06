@@ -23,11 +23,11 @@ git status --short src/lib/bindings     # must be empty after cargo test
 |---|---|
 | FR-001, FR-002, FR-003 (create, rename, describe, delete; names unique ignoring case) | `db/playlists.rs` unit tests; `tests/playlists.rs::delete_keeps_channels_history_and_other_playlists` |
 | FR-005, FR-006 (add, no duplicates, several playlists) | `tests/playlists.rs::same_stream_once_per_playlist`, `two_sources_same_stream_is_one_entry`; Vitest `AddToPlaylistMenu.test.tsx` |
-| FR-010 limits | `db/playlists.rs::limits_500_playlists_5000_entries` |
+| FR-010 limits | `db/playlists.rs::the_501st_playlist_is_refused`, `the_5001st_entry_is_refused` |
 | FR-011 reorder; announcements | `db/playlists.rs::positions_stay_dense` (property-style); Vitest `PlaylistPage.test.tsx` keys, menu moves, drag with pointer events, live region |
 | FR-012, SC-004 (order survives scans, re-import, toggles, removal) | `tests/playlists.rs::order_survives_source_changes_and_scans` |
 | FR-013–FR-017 (connection, Not in your sources, reconnection, warnings, snapshot refresh) | `tests/playlists.rs::entries_reconnect_when_a_source_lists_the_stream_again`, `snapshot_follows_the_channel` |
-| FR-018, FR-019, FR-021, SC-009 (export contents, atomic write) | `portability/export.rs` unit tests; `tests/portability.rs::export_has_no_settings_or_health`, `failed_write_leaves_no_file` |
+| FR-018, FR-019, FR-021, SC-009 (export contents, atomic write) | `portability/export.rs` unit tests; `portability/write.rs` tests (a missing folder, a read-only file or folder leaves nothing); `tests/portability.rs::export_has_no_settings_or_health`, `a_missing_playlist_or_folder_is_an_error` |
 | FR-020 M3U | `portability/m3u_export.rs` tests; `tests/portability.rs::m3u_export_reimports_as_a_source_with_the_same_keys` |
 | FR-022–FR-030, SC-006 (checks, preview, merge, new, skips, all-or-nothing) | `portability/import.rs` unit tests over `tests/fixtures/playlists/*.json` (valid, empty, huge, wrong format, version 2, bad JSON, wrong types, missing fields, bad URLs, credentials, duplicates, long text, control characters); `tests/portability.rs::merge_appends_missing_in_file_order`, `import_as_new_picks_a_free_name`, `failed_apply_changes_nothing` |
 | SC-001 round trip (500 channels) | `tests/portability.rs::export_then_import_restores_name_order_and_details` |
@@ -36,7 +36,7 @@ git status --short src/lib/bindings     # must be empty after cargo test
 | FR-031, SC-008 (keyboard, names) | Vitest `PlaylistsPage.test.tsx`, `PlaylistPage.test.tsx`, `ImportPreviewDialog.test.tsx` |
 | FR-032 logs | `tests/portability.rs::logs_have_no_names_addresses_or_folders` |
 | v5 → v6 upgrade | `tests/migrations.rs::phase5_database_upgrades_to_v6` |
-| SC-003, SC-007 timing | `tests/playlists.rs::page_of_5000_entry_playlist_is_fast` (< 100 ms per 200-row page in release-like settings), `tests/portability.rs::preview_of_10_mb_file_is_fast` (< 3 s) |
+| SC-003, SC-007 timing | `tests/playlists.rs::page_of_5000_entry_playlist_is_fast` (< 100 ms per 200-row page in release-like settings), `tests/portability.rs::preview_of_10_mb_file_is_fast` (< 3 s), `export_of_20000_entries_is_fast` (< 3 s) |
 
 Drag feel, screen-reader announcements and the system dialogs are manual only (M1–M9 below).
 

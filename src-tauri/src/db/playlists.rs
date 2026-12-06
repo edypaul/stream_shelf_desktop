@@ -351,7 +351,7 @@ pub fn refresh_snapshots(
         "SELECT {SNAPSHOT_COLUMNS}, e.name, e.stream_url, e.logo_url, e.country_code,
                 e.languages, e.genres, e.source_name, e.channel_id
          FROM playlist_entries e
-         JOIN channels c ON c.stream_key = e.stream_key AND c.is_primary = 1
+         JOIN channels c ON c.stream_key = e.stream_key AND +c.is_primary = 1
          JOIN sources s ON s.id = c.source_id
          WHERE e.playlist_id = ?1
          ORDER BY e.position
@@ -375,27 +375,40 @@ pub fn refresh_snapshots(
         })?
         .filter_map(Result::transpose)
         .collect::<rusqlite::Result<_>>()?;
-    let mut update = conn.prepare(
-        "UPDATE playlist_entries
-         SET name = ?3, stream_url = ?4, logo_url = ?5, country_code = ?6, languages = ?7,
-             genres = ?8, source_name = ?9, channel_id = ?10
-         WHERE playlist_id = ?1 AND stream_key = ?2",
-    )?;
-    for s in stale {
-        update.execute(params![
-            playlist_id,
-            s.stream_key,
-            s.name,
-            s.stream_url,
-            s.logo_url,
-            s.country_code,
-            s.languages,
-            s.genres,
-            s.source_name,
-            s.channel_id
-        ])?;
+    if stale.is_empty() {
+        return Ok(());
     }
-    Ok(())
+    // One savepoint for all rows: outside a transaction each UPDATE would otherwise commit
+    // (and flush to disk) on its own. A savepoint also nests inside a caller's transaction.
+    conn.execute_batch("SAVEPOINT refresh_snapshots")?;
+    let result = (|| -> Result<(), AppError> {
+        let mut update = conn.prepare_cached(
+            "UPDATE playlist_entries
+             SET name = ?3, stream_url = ?4, logo_url = ?5, country_code = ?6, languages = ?7,
+                 genres = ?8, source_name = ?9, channel_id = ?10
+             WHERE playlist_id = ?1 AND stream_key = ?2",
+        )?;
+        for s in stale {
+            update.execute(params![
+                playlist_id,
+                s.stream_key,
+                s.name,
+                s.stream_url,
+                s.logo_url,
+                s.country_code,
+                s.languages,
+                s.genres,
+                s.source_name,
+                s.channel_id
+            ])?;
+        }
+        Ok(())
+    })();
+    match result {
+        Ok(()) => conn.execute_batch("RELEASE refresh_snapshots")?,
+        Err(_) => conn.execute_batch("ROLLBACK TO refresh_snapshots; RELEASE refresh_snapshots")?,
+    }
+    result
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -682,13 +695,15 @@ pub fn entries_page(
     get(conn, playlist_id)?;
     refresh_snapshots(conn, playlist_id, offset, i64::from(limit))?;
     let total = count_entries(conn, playlist_id)?;
-    // `is_primary` is set only on channels of turned-on sources, one per stream.
+    // `is_primary` is set only on channels of turned-on sources, one per stream. The unary `+`
+    // keeps SQLite on `idx_channels_stream_key` instead of scanning an `is_primary` index for
+    // every entry (006 T064).
     let mut stmt = conn.prepare(
         "SELECT e.entry_id, e.position, e.name, c.id, c.country_name, e.country_code,
                 c.logo_url IS NOT NULL, c.health_status, c.last_checked_at, c.last_error,
                 e.source_name
          FROM playlist_entries e
-         LEFT JOIN channels c ON c.stream_key = e.stream_key AND c.is_primary = 1
+         LEFT JOIN channels c ON c.stream_key = e.stream_key AND +c.is_primary = 1
          WHERE e.playlist_id = ?1
          ORDER BY e.position
          LIMIT ?2 OFFSET ?3",
@@ -752,7 +767,7 @@ pub fn entry_target(
     conn.query_row(
         "SELECT c.id, e.stream_key, e.stream_url, e.name
          FROM playlist_entries e
-         LEFT JOIN channels c ON c.stream_key = e.stream_key AND c.is_primary = 1
+         LEFT JOIN channels c ON c.stream_key = e.stream_key AND +c.is_primary = 1
          WHERE e.playlist_id = ?1 AND e.entry_id = ?2",
         params![playlist_id, entry_id],
         |r| {
@@ -851,11 +866,11 @@ impl ImportTargets {
 /// Match each entry of `p` against primary channels: by stream key, then by `channelId`.
 pub fn import_targets(conn: &Connection, p: &CleanPlaylist) -> Result<ImportTargets, AppError> {
     let mut by_key = conn.prepare_cached(
-        "SELECT EXISTS (SELECT 1 FROM channels WHERE stream_key = ?1 AND is_primary = 1)",
+        "SELECT EXISTS (SELECT 1 FROM channels WHERE stream_key = ?1 AND +is_primary = 1)",
     )?;
     let mut by_id = conn.prepare_cached(
         "SELECT p.id, p.stream_key FROM channels c
-         JOIN channels p ON p.stream_key = c.stream_key AND p.is_primary = 1
+         JOIN channels p ON p.stream_key = c.stream_key AND +p.is_primary = 1
          WHERE c.id = ?1",
     )?;
     let mut out = ImportTargets::default();

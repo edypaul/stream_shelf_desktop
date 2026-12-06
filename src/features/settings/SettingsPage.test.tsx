@@ -38,6 +38,8 @@ function mockBackend(overrides: Partial<Record<string, Handler>> = {}) {
       case "reset_settings":
         current = { ...DEFAULTS };
         return current;
+      case "list_playlists":
+        return [];
       default:
         return null;
     }
@@ -254,5 +256,58 @@ describe("SettingsPage", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Your local data could not be opened.",
     );
+  });
+});
+
+// 006 T063 — Settings → Playlists (contracts/ui.md "Settings").
+describe("Settings → Playlists", () => {
+  beforeEach(() => {
+    useSettingsStore.setState(initialSettingsState);
+    useAppStatusStore.setState(initialAppStatusState);
+  });
+
+  const section = () => screen.getByRole("region", { name: "Playlists" });
+
+  it("comes after Sources and disables Export all… without playlists", async () => {
+    mockBackend();
+    renderRoute("/settings");
+    await screen.findByRole("region", { name: "Playlists" });
+    const regions = screen.getAllByRole("region").map((r) => r.getAttribute("aria-labelledby"));
+    expect(regions.indexOf("settings-playlists")).toBe(regions.indexOf("settings-sources") + 1);
+    expect(section()).toHaveTextContent("Back up your playlists or move them to another device.");
+    expect(within(section()).getByRole("button", { name: "Import playlists…" })).toBeEnabled();
+    expect(within(section()).getByRole("button", { name: "Export all…" })).toBeDisabled();
+  });
+
+  it("Export all… and Import playlists… use the same commands as My Playlists", async () => {
+    const calls = mockBackend({
+      list_playlists: () => [
+        {
+          id: "pl_1",
+          name: "Morning News",
+          description: "",
+          entryCount: 3,
+          createdAt: "2026-12-01T08:00:00.000Z",
+          updatedAt: "2026-12-01T08:00:00.000Z",
+        },
+      ],
+      export_playlists: () => ({ status: "cancelled" }),
+      preview_playlist_import: () => {
+        throw { code: "importRejected", message: "This file is larger than 10 MB." };
+      },
+    });
+    const { user } = renderRoute("/settings");
+    const exportAll = await within(
+      await screen.findByRole("region", { name: "Playlists" }),
+    ).findByRole("button", { name: "Export all…" });
+    await waitFor(() => expect(exportAll).toBeEnabled());
+    await user.click(exportAll);
+    await waitFor(() => expect(called(calls, "export_playlists")).toHaveLength(1));
+    expect(called(calls, "export_playlists")[0].args).toEqual({ playlistIds: null });
+
+    await user.click(within(section()).getByRole("button", { name: "Import playlists…" }));
+    const alert = await screen.findByRole("alertdialog", { name: "This file can't be imported" });
+    expect(alert).toHaveTextContent("This file is larger than 10 MB.");
+    expect(called(calls, "preview_playlist_import")).toHaveLength(1);
   });
 });

@@ -194,6 +194,43 @@ history** empties the list; channels are not affected.
 History is kept while **Settings → Keep playback history** is on (the default). Turning it off
 stops recording and asks whether to delete the existing history too.
 
+## Playlists
+
+**My Playlists** holds your own lists of channels, up to 500 playlists of up to 5,000 channels
+each, listed A to Z. Playlist names are unique, ignoring case.
+
+- **Making**: **New playlist** creates one with a name and an optional description. To add a
+  channel, choose **Add to playlist** in its details or in the player; the menu shows which
+  playlists already hold it and offers **New playlist…**. A channel is in a playlist once, even
+  when two sources list the same stream. **Rename**, **Delete…** and the other actions are in
+  each playlist's **More actions** menu. Deleting a playlist never deletes channels.
+- **Playing and removing**: choose a channel in a playlist to open its details and play it.
+  **Remove from playlist** shows a toast with **Undo**.
+- **Reordering**: drag a channel by its handle, or press **Alt** with **Up**, **Down**, **Home** or
+  **End**, or use the row's **More actions** menu (Move up, Move down, Move to top, Move to
+  bottom). The new place is announced ("Moved to 3 of 24"). The order stays as you left it
+  through scans, source updates and restarts.
+- **Not in your sources**: when no turned-on source lists a channel any more (its source was
+  turned off or removed, or the channel left it), the channel stays in place, marked **Not in
+  your sources**, with the details saved when it was last seen. It can still be played from its
+  saved address and removed. It reconnects by itself when a source lists the stream again.
+  Channels that failed their last check stay too, with a "Not working" warning.
+- **Export**: **Export…** (one playlist) and **Export all…** save a StreamShelf playlist file
+  (`.streamshelf.json`): names, descriptions, order and each channel's details, without health
+  results, history or settings. **Export as M3U…** saves one playlist as an M3U file that other
+  players, and StreamShelf itself as a source, can read; channels without a usable address are
+  left out. Files are written completely or not at all.
+- **Import**: **Import playlists…** (on My Playlists or in **Settings → Playlists**) reads a
+  StreamShelf playlist file of up to 10 MB and shows a preview before changing anything: each
+  playlist's channels, how many are in your sources, and what was skipped and why. A playlist
+  with the same name as one of yours can be **merged** into it (only missing channels are added,
+  at the end) or **imported as a new playlist** ("Name (2)"). The import happens completely or
+  not at all.
+- **Privacy**: playlist files contain the channels' stream addresses, so share them only with
+  people you trust. Addresses in a file you import may be unsafe, unavailable or not allowed for
+  you to use: importing never contacts them, checks them or plays them until you ask. Logs
+  record counts and file names only, never playlist names, channel names, addresses or folders.
+
 ## Spec Kit scripts
 
 The Spec Kit commands run PowerShell scripts in `.specify/scripts/powershell/`. If Windows blocks
@@ -205,8 +242,8 @@ which affects only that one process.
 
 All data is stored locally:
 
-- Database: `%APPDATA%\dev.streamshelf.desktop\streamshelf.db` (schema version 5, which adds
-  playback history; older databases are upgraded at launch and keep their data)
+- Database: `%APPDATA%\dev.streamshelf.desktop\streamshelf.db` (schema version 6, which adds
+  playlists; older databases are upgraded at launch and keep their data)
 - Logs: `%LOCALAPPDATA%\dev.streamshelf.desktop\logs\`. `StreamShelf.log` is the current file;
   when it reaches 1 MB it is renamed with the date and a new one starts. The 5 most recent older
   files are kept (about 6 MB in all). Logs name servers by host only, never full addresses.

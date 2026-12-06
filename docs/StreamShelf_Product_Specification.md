@@ -652,6 +652,10 @@ Do not make unsupported promises about scan completion time; it depends on sourc
 
 **Acceptance:** A playlist can be exported and re-imported without losing its name, order, or channel metadata.
 
+*(Phase 6 decisions, specs/006-playlists-portability: up to 500 playlists of up to 5,000 channels, names unique ignoring case, listed A to Z. A playlist holds streams, not channel rows, so a channel is in it once whichever source lists it, and the order survives scans, source updates and restarts. A channel no turned-on source lists stays in place as "Not in your sources" with the details saved when it was last seen, can still be played from its saved address, and reconnects when a source lists the stream again; channels that failed their last check stay with a warning. Reordering by drag, Alt+arrow keys or a menu, with announcements. Export writes the versioned StreamShelf playlist file (`streamshelf-playlists`, version 1) for one or all playlists, without health, history or settings; M3U export of one playlist is included (export only). Import shows a preview with counts, skip reasons and Merge or Import as new for matching names, applies completely or not at all, and never contacts the imported addresses. Dialogs open from the Rust side, so the webview gets no file-system or dialog permission.)*
+
+*(Follow-up for Phase 7, from specs/006 research.md R2: Recently Played still sends each entry's stream key, which is an address, to the webview. It is never shown, but it should be replaced by an opaque ID like playlist entries use.)*
+
 ### Phase 7 — Polish and hardening
 - More approved source adapters.
 - Reliability tuning.
@@ -683,9 +687,9 @@ Use sensible defaults for the first implementation, but keep these decisions con
 1. **Default catalogs:** Which specific public catalogs are permitted and reliable enough to ship enabled? *(Phase 3: still open. Users add their own catalogs by file or web address; none ships enabled.)*
 2. **Player strategy:** Is an embedded player sufficient, or is an external-player fallback required? *(Decided in Phase 5: the built-in player only. No external-player fallback.)*
 3. **EPG:** Should electronic program guide data be part of the MVP or a later release?
-4. **M3U export:** Include it in the first release or only JSON import/export?
-5. **Unavailable channels:** Keep them visible in playlists with a warning (recommended), rather than deleting them.
-6. **Privacy:** Keep all scanning, history, and playlists local by default (recommended).
+4. **M3U export:** Include it in the first release or only JSON import/export? *(Decided in Phase 6: included, for one playlist at a time, export only. M3U files are imported as sources, not as playlists.)*
+5. **Unavailable channels:** Keep them visible in playlists with a warning (recommended), rather than deleting them. *(Decided in Phase 6: kept. Channels that failed their last check show a "Not working" warning; channels no source lists any more stay as "Not in your sources".)*
+6. **Privacy:** Keep all scanning, history, and playlists local by default (recommended). *(Decided in Phase 6: local. Playlists live in the local database and leave the device only in files the user exports.)*
 
 ## 16. Claude Code implementation instructions
 

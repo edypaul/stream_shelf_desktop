@@ -27,9 +27,17 @@ export default defineConfig(() => ({
 
   build: {
     // The app loads its files from disk, not a network. hls.js is one library (about
-    // 580 kB) loaded only when an HLS stream first plays (005 Phase 6); the main bundle is
-    // about 520 kB. Warn above 600 kB so real growth still shows.
+    // 580 kB) loaded only when an HLS stream first plays (005 Phase 6). The other libraries
+    // go in a "vendor" chunk (006 Phase 8) so the app's own code is measured on its own.
+    // Warn above 600 kB so real growth still shows.
     chunkSizeWarningLimit: 600,
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [{ name: "vendor", test: /node_modules[\\/](?!hls\.js[\\/])/ }],
+        },
+      },
+    },
   },
 
   test: {

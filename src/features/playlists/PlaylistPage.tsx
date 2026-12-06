@@ -537,7 +537,7 @@ export function PlaylistPage() {
                   role="listitem"
                   onKeyDown={entry ? (e) => onRowKeyDown(e, entry, item.index) : undefined}
                   className={`absolute left-0 top-0 flex w-full items-center gap-1 border-b border-border pr-2 hover:bg-surface-2 motion-safe:transition-colors ${
-                    dragged ? "bg-surface-2 opacity-60" : ""
+                    dragged ? "bg-surface-2 outline outline-1 -outline-offset-1 outline-accent" : ""
                   }`}
                   style={{ height: item.size, transform: `translateY(${item.start}px)` }}
                 >

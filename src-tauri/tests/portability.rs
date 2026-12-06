@@ -756,3 +756,33 @@ async fn import_and_export_during_a_scan() {
 fn pairs(v: &[(String, String)]) -> Vec<(&str, &str)> {
     v.iter().map(|(n, u)| (n.as_str(), u.as_str())).collect()
 }
+
+/// plan.md Performance Goals: exporting 20,000 entries (4 playlists of 5,000, half connected)
+/// takes under 3 s (006 T064). Debug builds get three times the budget, as in
+/// `catalog_import.rs`: unoptimised, this takes 2.1-3.0 s on the reference machine.
+#[test]
+fn export_of_20000_entries_is_fast() {
+    let env = env();
+    env.bulk_library(2_500);
+    for name in ["One", "Two", "Three", "Four"] {
+        env.big_playlist(name, 5_000);
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("all.streamshelf.json");
+    let started = Instant::now();
+    let export = env.state.prepare_json_export(None).unwrap();
+    let outcome = env.state.write_json_export(&export, &path).unwrap();
+    let took = started.elapsed();
+    eprintln!("export of 20,000 entries took {took:?}");
+    assert_eq!(
+        outcome,
+        ExportOutcome::Saved {
+            file_name: "all.streamshelf.json".to_owned(),
+            playlists: 4,
+            entries: 20_000,
+            left_out: 0,
+        }
+    );
+    let budget = Duration::from_secs(if cfg!(debug_assertions) { 9 } else { 3 });
+    assert!(took < budget, "export took {took:?} (budget {budget:?})");
+}

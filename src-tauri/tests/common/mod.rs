@@ -646,6 +646,64 @@ impl Env {
     }
 }
 
+impl Env {
+    /// A playlist of `n` entries written straight to the database (006 timing tests): even
+    /// positions are bulk channels `bulk-00001`, … from [`Env::bulk_library`] (connected), odd
+    /// ones are streams no source lists. Needs a bulk library of at least `n / 2` channels.
+    pub fn big_playlist(&self, name: &str, n: usize) -> PlaylistSummary {
+        let playlist = self.state.create_playlist(name, None).unwrap();
+        let now = streamshelf_lib::db::now();
+        self.sql(|c| {
+            c.execute(
+                "UPDATE channels SET is_primary = 1 WHERE id LIKE 'bulk-%'",
+                [],
+            )
+            .unwrap();
+            let tx = c.transaction().unwrap();
+            {
+                let mut insert = tx
+                    .prepare(
+                        "INSERT INTO playlist_entries (playlist_id, stream_key, entry_id, position,
+                             name, stream_url, logo_url, country_code, languages, genres,
+                             source_name, channel_id, added_at)
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?2, NULL, 'FR', '[\"fr\"]', '[\"news\"]',
+                                 'Old list', ?6, ?7)",
+                    )
+                    .unwrap();
+                for i in 0..n {
+                    let (key, name, channel) = if i % 2 == 0 {
+                        let k = i / 2 + 1;
+                        (
+                            format!("https://ch{k:05}.invalid/live.m3u8"),
+                            format!("Saved {k:05}"),
+                            Some(format!("bulk-{k:05}")),
+                        )
+                    } else {
+                        (
+                            format!("https://gone{i:05}.invalid/live.m3u8"),
+                            format!("Gone {i:05}"),
+                            None,
+                        )
+                    };
+                    insert
+                        .execute(rusqlite::params![
+                            playlist.id,
+                            key,
+                            streamshelf_lib::portability::entry_id(&key),
+                            i as i64,
+                            name,
+                            channel,
+                            now
+                        ])
+                        .unwrap();
+                }
+            }
+            tx.commit().unwrap();
+        });
+        self.state.get_playlist(&playlist.id).unwrap()
+    }
+}
+
 // ---------------------------------------------------------------------------------------
 // Playback (005 T003): an HLS chain and a range-capable MP4 on the local mock server.
 // ---------------------------------------------------------------------------------------

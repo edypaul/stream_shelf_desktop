@@ -374,13 +374,13 @@
 
 ## Phase 8: Polish & Cross-Cutting Concerns
 
-- [ ] T063 [P] Add the **Playlists** section to `src/features/settings/SettingsPage.tsx` (contracts/ui.md "Settings": Import playlists… and Export all… reusing the US4/US5 flows) with a test in `SettingsPage.test.tsx`.
-- [ ] T064 [P] Add `page_of_5000_entry_playlist_is_fast` (each 200-row page < 100 ms, and a move < 100 ms, release-like settings as in Phase 4's timing tests) to `src-tauri/tests/playlists.rs` (SC-003), and `export_of_20000_entries_is_fast` (< 3 s, plan.md Performance Goals) to `src-tauri/tests/portability.rs`.
-- [ ] T065 [P] Accessibility and wording review (FR-031, SC-008). Check contrast of the new chips, warning line, drop line, toasts and preview notice against `src/styles/index.css` tokens. Confirm every icon has text and reduced motion is respected. Confirm no new text says "guaranteed", "broken" or "dead". Record the results in `specs/006-playlists-portability/validation.md`.
-- [ ] T066 [P] Update `README.md` with a "Playlists" section covering making, reordering, export (JSON and M3U), import and preview, Not in your sources, and the privacy note about addresses in files. Add the schema v6 note.
-- [ ] T067 [P] Update `docs/StreamShelf_Product_Specification.md` with Phase 6 notes under §13. Mark §15 items 4 (M3U export: included, export only), 5 (kept with a warning) and 6 (local) as decided, and add the Phase 7 follow-up "Recently Played sends stream keys to the webview" (research.md R2).
-- [ ] T068 Run the full quality gate from `specs/006-playlists-portability/quickstart.md`: fmt, clippy, cargo test, prettier, `npm run check`, build, bindings clean, capabilities unchanged. Record the results in `specs/006-playlists-portability/validation.md`.
-- [ ] T069 Create the manual scenario table M1–M9 in `specs/006-playlists-portability/validation.md` from quickstart.md, ready to be run with the user (results recorded during the run).
+- [X] T063 [P] Add the **Playlists** section to `src/features/settings/SettingsPage.tsx` (contracts/ui.md "Settings": Import playlists… and Export all… reusing the US4/US5 flows) with a test in `SettingsPage.test.tsx`.
+- [X] T064 [P] Add `page_of_5000_entry_playlist_is_fast` (each 200-row page < 100 ms, and a move < 100 ms, release-like settings as in Phase 4's timing tests) to `src-tauri/tests/playlists.rs` (SC-003), and `export_of_20000_entries_is_fast` (< 3 s, plan.md Performance Goals) to `src-tauri/tests/portability.rs`.
+- [X] T065 [P] Accessibility and wording review (FR-031, SC-008). Check contrast of the new chips, warning line, drop line, toasts and preview notice against `src/styles/index.css` tokens. Confirm every icon has text and reduced motion is respected. Confirm no new text says "guaranteed", "broken" or "dead". Record the results in `specs/006-playlists-portability/validation.md`.
+- [X] T066 [P] Update `README.md` with a "Playlists" section covering making, reordering, export (JSON and M3U), import and preview, Not in your sources, and the privacy note about addresses in files. Add the schema v6 note.
+- [X] T067 [P] Update `docs/StreamShelf_Product_Specification.md` with Phase 6 notes under §13. Mark §15 items 4 (M3U export: included, export only), 5 (kept with a warning) and 6 (local) as decided, and add the Phase 7 follow-up "Recently Played sends stream keys to the webview" (research.md R2).
+- [X] T068 Run the full quality gate from `specs/006-playlists-portability/quickstart.md`: fmt, clippy, cargo test, prettier, `npm run check`, build, bindings clean, capabilities unchanged. Record the results in `specs/006-playlists-portability/validation.md`.
+- [X] T069 Create the manual scenario table M1–M9 in `specs/006-playlists-portability/validation.md` from quickstart.md, ready to be run with the user (results recorded during the run).
 
 ---
 

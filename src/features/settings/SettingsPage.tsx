@@ -4,6 +4,7 @@ import { clearPlaybackHistory, listRecent } from "../../lib/tauri";
 import { useAppStatusStore } from "../../stores/appStatusStore";
 import { useSettingsStore } from "../../stores/settingsStore";
 import { AboutDiagnostics } from "./AboutDiagnostics";
+import { PlaylistsSection } from "./PlaylistsSection";
 import { ScanControls } from "./ScanControls";
 import { SettingField } from "./SettingField";
 import { SourcesSection } from "./sources/SourcesSection";
@@ -166,6 +167,8 @@ export function SettingsPage() {
       <DeleteHistoryDialog count={historyCount} onDone={closeHistoryDialog} />
 
       <SourcesSection />
+
+      <PlaylistsSection />
 
       {status && <AboutDiagnostics status={status} />}
     </div>

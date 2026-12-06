@@ -311,3 +311,46 @@ fn snapshot_follows_the_channel() {
         "a refresh is not a user change"
     );
 }
+
+/// SC-003: each 200-row page of a 5,000-entry playlist in under 100 ms, and a move in under
+/// 100 ms (SQLite optimized, Rust in debug, as Phase 4's timing tests; 006 T064).
+#[test]
+fn page_of_5000_entry_playlist_is_fast() {
+    use std::time::Instant;
+    let env = env();
+    env.bulk_library(2_500);
+    let p = env.big_playlist("Big", 5_000);
+    assert_eq!(p.entry_count, 5_000);
+    // Warm the statement and page caches once, as a running app would be.
+    env.state.list_playlist_entries(&p.id, 0, 200).unwrap();
+    let mut slowest = std::time::Duration::ZERO;
+    for offset in (0..5_000).step_by(200) {
+        let started = Instant::now();
+        let page = env.state.list_playlist_entries(&p.id, offset, 200).unwrap();
+        slowest = slowest.max(started.elapsed());
+        assert_eq!(page.items.len(), 200);
+        assert!(
+            page.items[0].channel_id.is_some(),
+            "even rows are connected"
+        );
+        assert!(page.items[1].channel_id.is_none(), "odd rows are not");
+    }
+    eprintln!("slowest page {slowest:?}");
+    assert!(
+        slowest.as_millis() < 100,
+        "a page took {slowest:?} (SC-003 budget 100 ms)"
+    );
+
+    let first = env.state.list_playlist_entries(&p.id, 0, 1).unwrap().items[0]
+        .entry_id
+        .clone();
+    let started = Instant::now();
+    let moved = env.state.move_playlist_entry(&p.id, &first, 4_999).unwrap();
+    let took = started.elapsed();
+    eprintln!("move {took:?}");
+    assert_eq!((moved.position, moved.total), (4_999, 5_000));
+    assert!(
+        took.as_millis() < 100,
+        "the move took {took:?} (budget 100 ms)"
+    );
+}
