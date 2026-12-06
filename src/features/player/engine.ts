@@ -1,8 +1,10 @@
 // The media engine behind the player (specs/005-channel-playback research.md R1, R9): hls.js
 // on Media Source Extensions for HLS, the native <video> element for progressive MP4 and
 // WebM. Every URL it loads is a stream-scheme URL from the gateway; it never sees a stream
-// address. Tests mock this module (jsdom has no media pipeline).
-import Hls, { ErrorDetails, type LoadPolicy } from "hls.js";
+// address. Tests mock this module (jsdom has no media pipeline). hls.js is loaded on first
+// use, so it stays out of the app's main bundle.
+import type Hls from "hls.js";
+import type { LoadPolicy } from "hls.js";
 import type { PlaybackKind } from "../../lib/tauri";
 
 /** What a fatal engine error suggests; the backend's recorded reason wins when it has one. */
@@ -34,10 +36,11 @@ function policy(timeoutMs: number): LoadPolicy {
   };
 }
 
+/** hls.js error details that mean the stream's codecs cannot play here. */
 const UNSUPPORTED_DETAILS = new Set<string>([
-  ErrorDetails.MANIFEST_INCOMPATIBLE_CODECS_ERROR,
-  ErrorDetails.BUFFER_ADD_CODEC_ERROR,
-  ErrorDetails.BUFFER_INCOMPATIBLE_CODECS_ERROR,
+  "manifestIncompatibleCodecsError",
+  "bufferAddCodecError",
+  "bufferIncompatibleCodecsError",
 ]);
 
 /** Load `src` into `video` and report what happens. */
@@ -66,36 +69,58 @@ export function attachEngine(
   video.addEventListener("loadedmetadata", onMetadata);
 
   let hls: Hls | null = null;
-  if (kind === "hls" && Hls.isSupported()) {
-    hls = new Hls({
-      enableWorker: true,
-      lowLatencyMode: false,
-      manifestLoadPolicy: policy(10_000),
-      playlistLoadPolicy: policy(10_000),
-      keyLoadPolicy: policy(8_000),
-      fragLoadPolicy: policy(20_000),
+  let destroyed = false;
+  const play = () =>
+    void video.play().catch(() => {
+      // Autoplay refused or the source failed; errors arrive through the events above.
     });
-    hls.on(Hls.Events.ERROR, (_event, data) => {
-      if (!data.fatal) return;
-      if (UNSUPPORTED_DETAILS.has(data.details)) callbacks.onFatal("unsupported");
-      else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) callbacks.onFatal("media");
-      else callbacks.onFatal("network");
-    });
-    hls.loadSource(src);
-    hls.attachMedia(video);
-  } else if (kind === "hls" && !video.canPlayType("application/vnd.apple.mpegurl")) {
-    // No Media Source Extensions and no native HLS: nothing can play it.
-    queueMicrotask(() => callbacks.onFatal("unsupported"));
-  } else {
+  const playNatively = () => {
     video.addEventListener("error", onVideoError);
     video.src = src;
+    play();
+  };
+
+  if (kind === "hls") {
+    import("hls.js").then(
+      ({ default: HlsJs }) => {
+        if (destroyed) return;
+        if (!HlsJs.isSupported()) {
+          // No Media Source Extensions: native HLS, or nothing can play it.
+          if (video.canPlayType("application/vnd.apple.mpegurl")) playNatively();
+          else callbacks.onFatal("unsupported");
+          return;
+        }
+        const instance = new HlsJs({
+          enableWorker: true,
+          lowLatencyMode: false,
+          manifestLoadPolicy: policy(10_000),
+          playlistLoadPolicy: policy(10_000),
+          keyLoadPolicy: policy(8_000),
+          fragLoadPolicy: policy(20_000),
+        });
+        instance.on(HlsJs.Events.ERROR, (_event, data) => {
+          if (!data.fatal) return;
+          if (UNSUPPORTED_DETAILS.has(data.details)) callbacks.onFatal("unsupported");
+          else if (data.type === HlsJs.ErrorTypes.MEDIA_ERROR) callbacks.onFatal("media");
+          else callbacks.onFatal("network");
+        });
+        instance.loadSource(src);
+        instance.attachMedia(video);
+        hls = instance;
+        play();
+      },
+      () => {
+        // The player code itself failed to load.
+        if (!destroyed) callbacks.onFatal("unsupported");
+      },
+    );
+  } else {
+    playNatively();
   }
-  void video.play().catch(() => {
-    // Autoplay refused or the source failed; errors arrive through the events above.
-  });
 
   return {
     destroy() {
+      destroyed = true;
       video.removeEventListener("playing", onPlaying);
       video.removeEventListener("loadedmetadata", onMetadata);
       video.removeEventListener("error", onVideoError);

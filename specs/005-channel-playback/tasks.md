@@ -283,25 +283,27 @@
 
 ## Phase 6: Polish & Cross-Cutting Concerns
 
-- [ ] T050 [P] Update `README.md`:
+- [X] T050 [P] Update `README.md`:
   - a "Playing channels" section covering supported formats, why some streams can't play, and full screen and keys;
   - Recently Played and the Keep playback history setting;
   - a privacy note: playing contacts the stream's server, and addresses are never logged;
   - the local data section updated to schema v5.
-- [ ] T051 [P] Add Phase 5 decisions to `docs/StreamShelf_Product_Specification.md`:
+- [X] T051 [P] Add Phase 5 decisions to `docs/StreamShelf_Product_Specification.md`:
   - built-in player only, which closes §15 open decision 2;
   - playback doesn't change health;
   - the full player view;
   - history keyed by stream.
-- [ ] T052 Accessibility and wording review of the player, errors and Recently Played against FR-013, FR-022 and FR-023:
+- [X] T052 Accessibility and wording review of the player, errors and Recently Played against FR-013, FR-022 and FR-023:
   - contrast;
   - no state shown by color alone;
   - reduced motion;
   - no "guaranteed", "broken" or "dead" wording.
 
   Fix any issues in the touched components.
-- [ ] T053 Run the full automated gate in quickstart.md (fmt, clippy, cargo test, prettier, `npm run check`, `npm run build`, clean bindings). Fix any issues.
-- [ ] T054 Create `specs/005-channel-playback/validation.md` with manual scenarios M1–M10 from quickstart.md (including the minimize and source-removed steps of M5), ready for the user to record results.
+
+  (Done, see validation.md: Play in the detail panel now uses the accent-button tokens (5.09:1, was 3.95:1). Unavailable Recently Played rows dim only the logo and mute the name, because 60 % opacity on the whole row put the text near 3.4:1. hls.js is now loaded on first HLS playback, which removes the build's chunk-size warning.)
+- [X] T053 Run the full automated gate in quickstart.md (fmt, clippy, cargo test, prettier, `npm run check`, `npm run build`, clean bindings). Fix any issues. (Done: all pass; results in validation.md.)
+- [X] T054 Create `specs/005-channel-playback/validation.md` with manual scenarios M1–M10 from quickstart.md (including the minimize and source-removed steps of M5), ready for the user to record results.
 
 ---
 

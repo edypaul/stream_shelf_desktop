@@ -26,7 +26,7 @@ const smallButton =
   "inline-flex items-center gap-2 rounded-md border border-border px-3 py-1.5 text-sm font-semibold text-text hover:bg-surface-2 disabled:opacity-60";
 const formatDate = (iso: string) => new Date(iso).toLocaleString();
 const playButton =
-  "inline-flex items-center gap-2 rounded-md bg-accent px-4 py-2 text-sm font-semibold text-white hover:bg-accent/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-text";
+  "inline-flex items-center gap-2 rounded-md bg-accent-button px-4 py-2 text-sm font-semibold text-on-accent hover:bg-accent-button-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-text";
 
 /** Under Play for channels whose last check failed or that were never checked (US1-7). */
 export const MAY_NOT_PLAY = {

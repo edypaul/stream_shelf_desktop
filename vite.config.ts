@@ -25,6 +25,13 @@ export default defineConfig(() => ({
     },
   },
 
+  build: {
+    // The app loads its files from disk, not a network. hls.js is one library (about
+    // 580 kB) loaded only when an HLS stream first plays (005 Phase 6); the main bundle is
+    // about 520 kB. Warn above 600 kB so real growth still shows.
+    chunkSizeWarningLimit: 600,
+  },
+
   test: {
     environment: "jsdom",
     setupFiles: ["./src/test/setup.ts"],

@@ -641,6 +641,8 @@ Do not make unsupported promises about scan completion time; it depends on sourc
 
 **Acceptance:** A known-good test stream plays on the target Windows environment, and unsupported formats fail gracefully.
 
+*(Phase 5 decisions, specs/005-channel-playback: the built-in player only, with no external-player fallback: HLS through hls.js and MP4/WebM files with byte ranges, every request going through a local gateway with the same safety rules as checks. DASH, raw MPEG-TS and DRM-protected streams get a clear message instead. Playback never changes a channel's health; only checks do. The player is a full-window view with keyboard control, one automatic reconnect and eight plain failure reasons. Recently Played arrives with this phase: history is keyed by stream (not by channel), so it survives source changes, keeps the latest 200 entries, and is recorded only while Keep playback history is on.)*
+
 ### Phase 6 — Playlists and portability
 - Multiple named playlists.
 - Add/remove/reorder.
@@ -679,7 +681,7 @@ The MVP is ready when:
 Use sensible defaults for the first implementation, but keep these decisions configurable:
 
 1. **Default catalogs:** Which specific public catalogs are permitted and reliable enough to ship enabled? *(Phase 3: still open. Users add their own catalogs by file or web address; none ships enabled.)*
-2. **Player strategy:** Is an embedded player sufficient, or is an external-player fallback required?
+2. **Player strategy:** Is an embedded player sufficient, or is an external-player fallback required? *(Decided in Phase 5: the built-in player only. No external-player fallback.)*
 3. **EPG:** Should electronic program guide data be part of the MVP or a later release?
 4. **M3U export:** Include it in the first release or only JSON import/export?
 5. **Unavailable channels:** Keep them visible in playlists with a warning (recommended), rather than deleting them.

@@ -150,6 +150,50 @@ cards show the channel's initials and StreamShelf requests no logo at all.
 - Logos are kept for 7 days in a cache of at most 100 MB in the app's local cache folder.
 - Turning the setting off (or **Restore defaults**) stops downloads and deletes the cache at once.
 
+## Playing channels
+
+Choose **Play** in a channel's details (from Discover, a source's channel list or Recently
+Played). Play is offered for every channel of a turned-on source, whatever its health; a channel
+that is Not working or Not checked yet says it may not play.
+
+- **What plays**: HLS live streams (`.m3u8`, including AES-128 encrypted ones) and MP4 or WebM
+  video files served with byte ranges. One channel plays at a time; choosing another stops the
+  first.
+- **What can't play**, each with its own message: DASH and raw MPEG-TS streams and other formats;
+  DRM-protected streams; streams the server refuses (often limited to some countries); streams no
+  longer at their address; streams on your computer or local network; servers that don't answer
+  within 15 seconds; and no internet connection. **Try again** starts over; **Check again** checks
+  the channel and shows the result. Playing never changes a channel's health: only checks do.
+- **Interruptions**: if the picture stops for 8 seconds, StreamShelf reconnects once. If that
+  doesn't help, it says the stream stopped.
+- **Player**: the player fills the window with the channel name, its health, and a LIVE badge for
+  live streams. The controls hide after 3 seconds without mouse movement while playing. Volume and
+  mute are remembered between channels and launches. Escape leaves full screen, then closes the
+  player, and focus returns to the Play button.
+
+| Key | Action |
+|---|---|
+| Space or K | Pause / play |
+| M | Mute / unmute |
+| Up / Down | Volume up / down by 10 % |
+| F | Full screen on / off |
+| Escape | Leave full screen, then close the player |
+
+- **Privacy**: playing contacts the stream's server, which sees your IP address, as any player
+  would. All of the stream's requests go through StreamShelf, which applies the same safety rules
+  as checks (no local addresses, sizes capped). Stream addresses are never logged; logs name the
+  server's host only.
+
+## Recently Played
+
+**Recently Played** lists the channels you played on this device, newest first, each once (the
+latest 200). Choose one to open its details and play it again. A channel whose stream is no longer
+in a turned-on source stays listed as "No longer available" and cannot be played. **Clear
+history** empties the list; channels are not affected.
+
+History is kept while **Settings → Keep playback history** is on (the default). Turning it off
+stops recording and asks whether to delete the existing history too.
+
 ## Spec Kit scripts
 
 The Spec Kit commands run PowerShell scripts in `.specify/scripts/powershell/`. If Windows blocks
@@ -161,7 +205,8 @@ which affects only that one process.
 
 All data is stored locally:
 
-- Database: `%APPDATA%\dev.streamshelf.desktop\streamshelf.db`
+- Database: `%APPDATA%\dev.streamshelf.desktop\streamshelf.db` (schema version 5, which adds
+  playback history; older databases are upgraded at launch and keep their data)
 - Logs: `%LOCALAPPDATA%\dev.streamshelf.desktop\logs\`. `StreamShelf.log` is the current file;
   when it reaches 1 MB it is renamed with the date and a new one starts. The 5 most recent older
   files are kept (about 6 MB in all). Logs name servers by host only, never full addresses.

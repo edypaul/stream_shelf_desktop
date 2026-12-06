@@ -59,14 +59,21 @@ function RowContent({ entry }: { entry: RecentEntry }) {
   const available = entry.channelId !== null;
   return (
     <>
-      <ChannelLogo
-        name={entry.name}
-        channelId={entry.channelId ?? undefined}
-        hasLogo={available && entry.hasLogo}
-        className="h-10 w-10 shrink-0 text-sm"
-      />
+      {/* Unavailable rows are dimmed through the logo and muted text, not the row's opacity,
+          so their text keeps enough contrast (FR-023). */}
+      <span className={available ? "shrink-0" : "shrink-0 opacity-60"} data-testid="recent-logo">
+        <ChannelLogo
+          name={entry.name}
+          channelId={entry.channelId ?? undefined}
+          hasLogo={available && entry.hasLogo}
+          className="h-10 w-10 text-sm"
+        />
+      </span>
       <span className="min-w-0 flex-1">
-        <span dir="auto" className="block truncate font-semibold text-text">
+        <span
+          dir="auto"
+          className={`block truncate font-semibold ${available ? "text-text" : "text-muted"}`}
+        >
           {entry.name}
         </span>
         <span className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
@@ -217,7 +224,7 @@ export function RecentPage() {
                   </button>
                 ) : (
                   // Unavailable: shown, but it cannot be opened or played (FR-021).
-                  <div className="flex w-full items-center gap-3 px-4 py-3 opacity-60">
+                  <div className="flex w-full items-center gap-3 px-4 py-3" data-unavailable="true">
                     <RowContent entry={entry} />
                   </div>
                 )}

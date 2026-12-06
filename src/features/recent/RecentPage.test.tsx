@@ -119,7 +119,10 @@ describe("RecentPage", () => {
     expect(row).toHaveTextContent("No longer available");
     expect(within(row).queryByRole("button")).toBeNull();
     expect(row.querySelector("[data-health]")).toBeNull();
-    expect(row.firstElementChild).toHaveClass("opacity-60");
+    // Dimmed without lowering the text's contrast.
+    expect(row.firstElementChild).toHaveAttribute("data-unavailable", "true");
+    expect(within(row).getByTestId("recent-logo")).toHaveClass("opacity-60");
+    expect(row.firstElementChild).not.toHaveClass("opacity-60");
   });
 
   it("clears the history only after confirmation", async () => {
