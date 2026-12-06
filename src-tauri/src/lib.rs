@@ -179,6 +179,9 @@ pub fn run() {
             commands::scan::cancel_scan,
             commands::scan::get_scan_status,
             commands::scan::check_channel,
+            commands::playback::start_playback,
+            commands::playback::stop_playback,
+            commands::playback::set_player_fullscreen,
         ])
         .build(tauri::generate_context!())
         .expect("error while building StreamShelf")

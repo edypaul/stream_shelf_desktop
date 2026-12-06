@@ -1,9 +1,10 @@
 // Channel detail side panel (specs/004-discovery-experience contracts/ui.md "Channel detail
 // panel"), shared by Discover and the per-source channel list: every field, health with
 // Check again, and every turned-on source that lists the stream.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
-import { Loader2, RefreshCw, X } from "lucide-react";
+import { Loader2, Play, RefreshCw, X } from "lucide-react";
+import { usePlayerStore } from "../features/player/playerStore";
 import { GENRE_LABEL } from "../lib/genres";
 import { HEALTH_LABEL, REASON_TEXT, healthReasonText } from "../lib/health";
 import {
@@ -24,6 +25,14 @@ const pill = "inline-flex items-center rounded border px-1.5 py-0.5 text-xs lead
 const smallButton =
   "inline-flex items-center gap-2 rounded-md border border-border px-3 py-1.5 text-sm font-semibold text-text hover:bg-surface-2 disabled:opacity-60";
 const formatDate = (iso: string) => new Date(iso).toLocaleString();
+const playButton =
+  "inline-flex items-center gap-2 rounded-md bg-accent px-4 py-2 text-sm font-semibold text-white hover:bg-accent/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-text";
+
+/** Under Play for channels whose last check failed or that were never checked (US1-7). */
+export const MAY_NOT_PLAY = {
+  unavailable: "The last check failed: it may not play.",
+  unknown: "Not checked yet: it may not play.",
+} as const;
 
 type ChannelDetailPanelProps = {
   /** The channel shown; null when closed. */
@@ -50,6 +59,7 @@ export function ChannelDetailPanel({
   const [checking, setChecking] = useState(false);
   const [checkError, setCheckError] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState("");
+  const playRef = useRef<HTMLButtonElement>(null);
   const live = useScanStore((s) => s.live);
   const applyUpdates = useScanStore((s) => s.applyUpdates);
   const detail = loaded && patchChannel(loaded, live);
@@ -138,6 +148,12 @@ export function ChannelDetailPanel({
         ["Last updated", formatDate(detail.updatedAt)],
       ]
     : [];
+  // Play is offered for every channel of a turned-on source, whatever its health (FR-001).
+  const playable = detail ? detail.sources.some((s) => s.sourceId === detail.sourceId) : false;
+  const playHint =
+    detail && (detail.healthStatus === "unavailable" || detail.healthStatus === "unknown")
+      ? MAY_NOT_PLAY[detail.healthStatus]
+      : null;
   const reason = detail
     ? healthReasonText({
         status: detail.healthStatus,
@@ -204,6 +220,24 @@ export function ChannelDetailPanel({
           {!detail && !error && !missing && <p className="mt-4 text-muted">Loading…</p>}
           {detail && !missing && (
             <>
+              {playable && (
+                <div className="mt-4">
+                  <button
+                    ref={playRef}
+                    type="button"
+                    className={playButton}
+                    onClick={() =>
+                      void usePlayerStore
+                        .getState()
+                        .play({ id: detail.id, name: detail.name }, playRef.current)
+                    }
+                  >
+                    <Play aria-hidden="true" className="h-4 w-4" />
+                    Play
+                  </button>
+                  {playHint && <p className="mt-2 text-sm text-muted">{playHint}</p>}
+                </div>
+              )}
               <div className="mt-3 flex flex-wrap gap-2">
                 {detail.quality && (
                   <span className={`${pill} border-text/60 text-text`}>{detail.quality}</span>

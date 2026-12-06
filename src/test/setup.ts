@@ -10,6 +10,13 @@ globalThis.ResizeObserver ??= class {
   disconnect() {}
 };
 
+// jsdom has no media pipeline: playing and pausing do nothing.
+Object.assign(HTMLMediaElement.prototype, {
+  play: () => Promise.resolve(),
+  pause: () => {},
+  load: () => {},
+});
+
 afterEach(() => {
   cleanup();
   clearMocks();

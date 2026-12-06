@@ -4,6 +4,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use rusqlite::Connection;
 
@@ -11,9 +12,10 @@ use crate::db::{self, DB_FILE_NAME};
 use crate::errors::AppError;
 use crate::logos::{self, LogoService};
 use crate::models::app_status::{AppStatus, DataStoreErrorCode, DataStoreState};
+use crate::models::playback::PlaybackStart;
 use crate::models::settings::{Settings, SettingsPatch};
 use crate::net::Net;
-use crate::playback::PlaybackService;
+use crate::playback::{PlaybackService, StartError, StartRequest};
 use crate::scan::{ScanManager, ScanTuning};
 
 /// The shared connection. Cloned into the scan engine; every access is serialized.
@@ -207,15 +209,55 @@ impl AppState {
         &self.playback
     }
 
+    /// Start playing a channel (005 contracts/commands.md `start_playback`). A missing
+    /// channel is `not_found` and a turned-off source is `validation`; a stream that cannot
+    /// play is a `failed` result, not an error. Never writes health or history (FR-017).
+    pub async fn start_playback(&self, channel_id: &str) -> Result<PlaybackStart, AppError> {
+        let (target, settings) = self.with_db(|conn| {
+            Ok((
+                db::channels::playback_target(conn, channel_id)?,
+                db::settings::load(conn)?,
+            ))
+        })?;
+        if !target.source_enabled {
+            return Err(AppError::invalid(
+                "This channel's source is turned off. Turn it on in Settings to play it.",
+            ));
+        }
+        let Some(net) = self.net.clone() else {
+            return Err(AppError::internal("network client unavailable"));
+        };
+        let request = StartRequest {
+            channel_id: channel_id.to_owned(),
+            stream_key: target.stream_key,
+            address: target.stream_url,
+            timeout: Duration::from_secs(u64::from(settings.network_timeout_secs.unsigned_abs())),
+        };
+        let channel = target.channel;
+        match self.playback.start(&net, request).await {
+            Ok(session) => Ok(PlaybackStart::Ready {
+                src: format!("{}/0", session.prefix()),
+                session_id: session.id.clone(),
+                kind: session.kind,
+                channel,
+            }),
+            Err(StartError::Failed(failure)) => Ok(PlaybackStart::Failed { failure, channel }),
+            Err(StartError::Cancelled) => Err(AppError::replaced()),
+        }
+    }
+
+    /// Stop session `id` (contracts/commands.md `stop_playback`). Unknown IDs are ignored.
+    pub fn stop_playback_session(&self, id: &str) {
+        if let Some(session) = self.playback.stop(id) {
+            crate::playback::log_stopped(&session);
+        }
+    }
+
     /// Stop playback when the main window closes or the app exits (contracts/commands.md
     /// "App close"): in-flight stream requests end at once.
     pub fn stop_playback(&self) {
         if let Some(session) = self.playback.stop_current() {
-            log::info!(
-                "playback stopped host={} secs={}",
-                session.host,
-                session.started_at.elapsed().as_secs()
-            );
+            crate::playback::log_stopped(&session);
         }
     }
 

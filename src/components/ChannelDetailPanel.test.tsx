@@ -1,7 +1,8 @@
 // 004 T033 — the shared channel detail panel, opened from Discover
 // (contracts/ui.md "Channel detail panel").
 import { screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { resetPlayerStore } from "../features/player/playerStore";
 import type { ChannelCard, ChannelDetail, ChannelSummary } from "../lib/tauri";
 import { resetDiscoverStore } from "../stores/discoverStore";
 import { initialScanState, useScanStore } from "../stores/scanStore";
@@ -18,6 +19,9 @@ import {
 } from "../test/sourcesBackend";
 
 fakeLayout();
+
+// jsdom has no media pipeline.
+vi.mock("../features/player/engine", () => ({ attachEngine: () => ({ destroy: () => {} }) }));
 
 const SOURCE = makeSource();
 
@@ -49,9 +53,14 @@ const EURONEWS = makeChannel(1, {
 });
 const PLAIN = makeChannel(2, { name: "Plain TV", healthStatus: "healthy", lastCheckedAt: NOW });
 const GONE = makeChannel(3, { name: "Gone TV", healthStatus: "healthy", lastCheckedAt: NOW });
+const NEW = makeChannel(4, { name: "New TV" });
+/** Listed only through a source that is turned off. */
+const OFF = makeChannel(5, { name: "Off TV", healthStatus: "healthy", lastCheckedAt: NOW });
 
 function detailOf(channel: ChannelSummary): ChannelDetail {
   const base = makeDetail(channel, SOURCE);
+  if (channel.id === OFF.id) return { ...base, sources: [] };
+  if (channel.id === NEW.id) return base;
   if (channel.id === PLAIN.id) {
     return { ...base, originalName: channel.name, groupTitle: null, epgId: null };
   }
@@ -76,7 +85,7 @@ function detailOf(channel: ChannelSummary): ChannelDetail {
 }
 
 function backend() {
-  const channels = [EURONEWS, PLAIN, GONE];
+  const channels = [EURONEWS, PLAIN, GONE, NEW, OFF];
   return mockSourcesBackend({
     list_sources: () => [SOURCE],
     discover_channels: () => ({
@@ -95,6 +104,20 @@ function backend() {
       healthReason: "timeout",
       failureKind: "temporary",
       lastCheckedAt: NOW,
+    }),
+    start_playback: (a) => ({
+      status: "ready",
+      sessionId: "session_1",
+      kind: "hls",
+      src: "http://stream.localhost/session_1/0",
+      channel: {
+        id: a.channelId,
+        name: "Euronews",
+        healthStatus: "healthy",
+        lastCheckedAt: NOW,
+        healthReason: null,
+        hasLogo: false,
+      },
     }),
   });
 }
@@ -120,6 +143,7 @@ function fields(panel: HTMLElement): Record<string, string> {
 describe("ChannelDetailPanel", () => {
   beforeEach(() => {
     resetDiscoverStore();
+    resetPlayerStore();
     useScanStore.setState(initialScanState);
     useSourcesStore.setState(initialSourcesState);
   });
@@ -149,7 +173,13 @@ describe("ChannelDetailPanel", () => {
     ]);
     expect(within(sources[1]).getByText("User-provided")).toBeInTheDocument();
     expect(panel).not.toHaveTextContent(/Also in \d+ other/);
-    expect(within(panel).queryByRole("button", { name: /play/i })).toBeNull();
+    const play = within(panel).getByRole("button", { name: "Play" });
+    // Play comes first, before Check again.
+    expect(
+      play.compareDocumentPosition(within(panel).getByRole("button", { name: "Check again" })) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(panel).not.toHaveTextContent(/may not play/);
   });
 
   it("says Unknown for missing values and omits Originally when the name is unchanged", async () => {
@@ -202,6 +232,42 @@ describe("ChannelDetailPanel", () => {
     expect(cardButton("Euronews")).toHaveFocus();
   });
 
+  it("Play starts the channel in the player, and closing returns to Play", async () => {
+    const calls = backend();
+    const { user } = renderRoute("/discover");
+    const panel = await openCard(user, "Euronews");
+    await user.click(await within(panel).findByRole("button", { name: "Play" }));
+    const player = await screen.findByRole("dialog", { name: "Player: Euronews" });
+    expect(called(calls, "start_playback")[0].args).toEqual({ channelId: EURONEWS.id });
+    expect(called(calls, "check_channel")).toHaveLength(0);
+    await user.click(within(player).getByRole("button", { name: "Close player" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: /^Player/ })).toBeNull());
+    expect(within(panel).getByRole("button", { name: "Play" })).toHaveFocus();
+  });
+
+  it("says a channel may not play when it is Not working or Not checked yet", async () => {
+    backend();
+    const { user } = renderRoute("/discover");
+    let panel = await openCard(user, "New TV");
+    await within(panel).findByRole("button", { name: "Play" });
+    expect(within(panel).getByText("Not checked yet: it may not play.")).toBeVisible();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    panel = await openCard(user, "Euronews");
+    await user.click(await within(panel).findByRole("button", { name: "Check again" }));
+    expect(await within(panel).findByText("The last check failed: it may not play.")).toBeVisible();
+    expect(within(panel).getByRole("button", { name: "Play" })).toBeInTheDocument();
+  });
+
+  it("offers no Play when the channel's source is turned off", async () => {
+    backend();
+    const { user } = renderRoute("/discover");
+    const panel = await openCard(user, "Off TV");
+    await within(panel).findByRole("button", { name: "Check again" });
+    expect(within(panel).queryByRole("button", { name: "Play" })).toBeNull();
+  });
+
   it("says when the channel is no longer in the sources", async () => {
     backend();
     const { user } = renderRoute("/discover");
@@ -210,6 +276,7 @@ describe("ChannelDetailPanel", () => {
       await within(panel).findByText("This channel is no longer in your sources."),
     ).toBeInTheDocument();
     expect(within(panel).queryByRole("button", { name: "Check again" })).toBeNull();
+    expect(within(panel).queryByRole("button", { name: "Play" })).toBeNull();
     const closes = within(panel).getAllByRole("button", { name: "Close" });
     await user.click(closes[closes.length - 1]);
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());

@@ -72,10 +72,11 @@ type RecentPage = { total: number; offset: number; items: RecentEntry[] };
 
 Never changes health or history (FR-017).
 
-### `stop_playback(session_id: string) -> void`
+### `stop_playback(session_id: string | null) -> void`
 
 Cancels the session if it is the current one; in-flight upstream requests abort (research.md R5).
-Logs `playback stopped host=… secs=…`. Unknown IDs are ignored.
+Logs `playback stopped host=… secs=…`. Unknown IDs are ignored. `null` stops whatever plays and
+cancels a start still in progress (a Close while "Starting…", when no session ID exists yet).
 
 ### `playback_started(session_id: string) -> void`
 

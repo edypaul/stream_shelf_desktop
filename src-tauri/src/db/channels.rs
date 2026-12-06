@@ -583,3 +583,44 @@ fn stream_sources(conn: &Connection, stream_key: &str) -> Result<Vec<ChannelSour
         .collect::<rusqlite::Result<Vec<_>>>()?;
     Ok(rows)
 }
+
+/// What playback needs to know about a channel (005 contracts/commands.md
+/// `start_playback`). `stream_url` never leaves the backend.
+#[derive(Debug, Clone)]
+pub struct PlaybackTarget {
+    pub stream_url: String,
+    pub stream_key: String,
+    pub source_enabled: bool,
+    pub channel: crate::models::playback::PlayerChannel,
+}
+
+/// The channel to play, or `not_found`.
+pub fn playback_target(conn: &Connection, channel_id: &str) -> Result<PlaybackTarget, AppError> {
+    conn.query_row(
+        "SELECT c.name, c.stream_url, c.stream_key, c.health_status, c.last_checked_at,
+                c.last_error, c.logo_url IS NOT NULL, s.enabled
+         FROM channels c JOIN sources s ON s.id = c.source_id
+         WHERE c.id = ?1",
+        [channel_id],
+        |r| {
+            Ok(PlaybackTarget {
+                stream_url: r.get(1)?,
+                stream_key: r.get(2)?,
+                source_enabled: r.get::<_, i64>(7)? != 0,
+                channel: crate::models::playback::PlayerChannel {
+                    id: channel_id.to_owned(),
+                    name: r.get(0)?,
+                    health_status: HealthStatus::parse(&r.get::<_, String>(3)?),
+                    last_checked_at: r.get(4)?,
+                    health_reason: r
+                        .get::<_, Option<String>>(5)?
+                        .as_deref()
+                        .and_then(HealthReason::parse),
+                    has_logo: r.get(6)?,
+                },
+            })
+        },
+    )
+    .optional()?
+    .ok_or_else(|| AppError::not_found("channel"))
+}

@@ -93,7 +93,7 @@
 
 ### Tests for User Story 1
 
-- [ ] T016 [P] [US1] Write unit tests in `src-tauri/src/playback/rewrite.rs`:
+- [X] T016 [P] [US1] Write unit tests in `src-tauri/src/playback/rewrite.rs`:
   - master variants and `#EXT-X-MEDIA` `URI=` attributes are rewritten;
   - media segments, `EXT-X-KEY` `URI=` and `EXT-X-MAP` `URI=` are rewritten;
   - relative paths, `../` paths, absolute addresses and query strings resolve against the playlist's final address;
@@ -101,16 +101,16 @@
   - CRLF input is handled;
   - a playlist over 2 MB is refused;
   - each rewritten URI is `<base>/<session>/<n>`, with `n` taken from the session's resource table.
-- [ ] T017 [P] [US1] Write unit tests in `src-tauri/src/playback/detect.rs`. Inputs come from the Phase 3 fixtures in `src-tauri/tests/fixtures/`:
+- [X] T017 [P] [US1] Write unit tests in `src-tauri/src/playback/detect.rs`. Inputs come from the Phase 3 fixtures in `src-tauri/tests/fixtures/`:
   - an HLS master or media playlist is `hls`;
   - MP4 (`ftyp`) or WebM (EBML) with `Accept-Ranges: bytes` and a length is `progressive`;
   - MP4 without range support or length is `unsupported`.
-- [ ] T018 [P] [US1] Write unit tests in `src-tauri/src/playback/gateway.rs` for `Range` parsing and clamping (research.md R3):
+- [X] T018 [P] [US1] Write unit tests in `src-tauri/src/playback/gateway.rs` for `Range` parsing and clamping (research.md R3):
   - `bytes=0-` gives at most 4 MB;
   - `bytes=a-b` is clamped to 4 MB and to the total length;
   - a suffix range and a malformed header give the first chunk;
   - a range past the end gives `416`.
-- [ ] T019 [P] [US1] Create `src-tauri/tests/playback.rs` with US1 cases (quickstart.md table):
+- [X] T019 [P] [US1] Create `src-tauri/tests/playback.rs` with US1 cases (quickstart.md table):
   - `hls_chain_plays_through_the_gateway`: start, then fetch `0`, a variant, a segment, the key and the init map; bodies match upstream; content types are correct; `Cache-Control: no-store` and `X-Content-Type-Options: nosniff` are present.
   - `first_playlist_is_not_fetched_twice`: the upstream sees one request for the channel address.
   - `progressive_ranges_are_partial_chunks`: `206`, `Content-Range` and `Accept-Ranges` are correct; at most 4 MB per answer.
@@ -122,7 +122,9 @@
   - `scan_does_not_delay_segments`: segment requests answer while host-gate permits for the same host are held.
   - `playback_does_not_touch_scans`: starting and stopping playback during a running scan neither starts, stops nor delays it, and with no scan running starts none (FR-016).
   - `playback_never_changes_health`: no health or check-history rows change.
-- [ ] T020 [P] [US1] Write `src/features/player/PlayerView.test.tsx` with `mockIPC` and a mocked `engine.ts`:
+
+  (Done: written alongside T022–T026 rather than strictly before them. The tests call `gateway::serve` directly, the same function the `stream` scheme handler calls.)
+- [X] T020 [P] [US1] Write `src/features/player/PlayerView.test.tsx` with `mockIPC` and a mocked `engine.ts`:
   - **Opening**: Play opens a `dialog` named "Player: ‹name›" with the health chip and a LIVE badge for `hls`; focus starts on Play/Pause.
   - **Controls**: Pause/Play, Mute and the Volume slider (`aria-valuetext`) work.
   - **Volume and mute**: they are saved through `update_settings` and reused for the next channel.
@@ -134,22 +136,22 @@
   - **Hiding controls**: they hide after 3 s (fake timers) but not while focused or paused.
   - **Page underneath**: inert while the player is open.
   - **Reduced motion**: with `prefers-reduced-motion: reduce`, controls show and hide without a transition class and the spinner does not animate (FR-023).
-- [ ] T021 [P] [US1] Add tests to `src/components/ChannelDetailPanel.test.tsx`:
+- [X] T021 [P] [US1] Add tests to `src/components/ChannelDetailPanel.test.tsx`:
   - Play is shown for channels of turned-on sources and hidden for a missing channel;
   - the "may not play" line appears for Not working and Not checked yet (contracts/ui.md);
   - choosing Play calls `start_playback` with the channel ID.
 
 ### Implementation for User Story 1
 
-- [ ] T022 [US1] Implement HLS rewriting in `src-tauri/src/playback/rewrite.rs` (research.md R2), adding addresses to `PlaybackSession.resources` (data-model.md). Make T016 pass.
-- [ ] T023 [US1] Implement the success paths in `src-tauri/src/playback/detect.rs` with `validation::hls::is_hls` and `validation::sniff` (research.md R4). Make T017 pass.
-- [ ] T024 [US1] Implement `PlaybackService::start(channel, net)` in `src-tauri/src/playback/mod.rs`:
+- [X] T022 [US1] Implement HLS rewriting in `src-tauri/src/playback/rewrite.rs` (research.md R2), adding addresses to `PlaybackSession.resources` (data-model.md). Make T016 pass. (Done: resources keep their kind, so the gateway applies the right cap and content type.)
+- [X] T023 [US1] Implement the success paths in `src-tauri/src/playback/detect.rs` with `validation::hls::is_hls` and `validation::sniff` (research.md R4). Make T017 pass. (Done: `failure_for_status` and `failure_for_error` exist but return `no_answer` until T035 fills in the failure table.)
+- [X] T024 [US1] Implement `PlaybackService::start(channel, net)` in `src-tauri/src/playback/mod.rs`:
   - stop the current session;
   - make one ungated, capped fetch of the channel address and detect the kind;
   - for HLS, rewrite the body into `PlaybackSession.firstBody`;
   - create the session;
   - log `playback started host=… kind=…` (research.md R13).
-- [ ] T025 [US1] Implement `gateway::serve(session_id, n, method, range, origin)` in `src-tauri/src/playback/gateway.rs` (contracts/commands.md "Stream protocol", research.md R2, R3, R7):
+- [X] T025 [US1] Implement `gateway::serve(session_id, n, method, range, origin)` in `src-tauri/src/playback/gateway.rs` (contracts/commands.md "Stream protocol", research.md R2, R3, R7):
   - **Body**: serve `firstBody` for `0`; otherwise fetch ungated under the session token.
   - **Playlists**: playlist responses are rewritten.
   - **Caps**: 2 MB playlists, 32 MB segments, 1 KB keys.
@@ -160,21 +162,23 @@
   - **Unknown** sessions and resources give `404`.
 
   Wire it into the `stream` scheme in `src-tauri/src/lib.rs`. Make T018 and the success cases of T019 pass.
-- [ ] T026 [US1] Implement `start_playback`, `stop_playback` (logs `playback stopped host=… secs=…`) and `set_player_fullscreen` in `src-tauri/src/commands/playback.rs`, and register them in `src-tauri/src/lib.rs`. Regenerate bindings and add their wrappers to `src/lib/tauri.ts`. `start_playback` loads the channel and its source's state, returns `PlaybackStart` with `PlayerChannel`, and never writes health (FR-017).
-- [ ] T027 [US1] Implement `src/features/player/engine.ts` (research.md R1, R9):
+- [X] T026 [US1] Implement `start_playback`, `stop_playback` (logs `playback stopped host=… secs=…`) and `set_player_fullscreen` in `src-tauri/src/commands/playback.rs`, and register them in `src-tauri/src/lib.rs`. Regenerate bindings and add their wrappers to `src/lib/tauri.ts`. `start_playback` loads the channel and its source's state, returns `PlaybackStart` with `PlayerChannel`, and never writes health (FR-017). (Done: `stop_playback` takes `session_id: string | null`; `null` stops whatever is current, including a start still in progress, which has no session ID yet. contracts/commands.md updated. A start replaced by a newer one answers `busy`.)
+- [X] T027 [US1] Implement `src/features/player/engine.ts` (research.md R1, R9):
   - `attach(video, kind, src)` uses `hls.js` (worker enabled, 2 retries per fragment and playlist) for `hls`, and the native `src` for `progressive`;
   - events: first frame, fatal error (mapped to a hint), and no-video;
   - `destroy()`.
-- [ ] T028 [US1] Implement `src/features/player/playerStore.ts`. Statuses follow data-model.md "States": idle, starting, playing, paused, reconnecting and failed. It holds the session, channel and failure. Its actions are `play(channelId, opener)`, `close()`, `togglePause()`, `setVolume()` and `toggleMute()`. Volume and mute use data-model.md `Settings.playerVolume` and `Settings.playerMuted`.
-- [ ] T029 [US1] Implement `src/features/player/PlayerView.tsx` per contracts/ui.md "Player view" and "Player keyboard":
+- [X] T028 [US1] Implement `src/features/player/playerStore.ts`. Statuses follow data-model.md "States": idle, starting, playing, paused, reconnecting and failed. It holds the session, channel and failure. Its actions are `play(channelId, opener)`, `close()`, `togglePause()`, `setVolume()` and `toggleMute()`. Volume and mute use data-model.md `Settings.playerVolume` and `Settings.playerMuted`.
+- [X] T029 [US1] Implement `src/features/player/PlayerView.tsx` per contracts/ui.md "Player view" and "Player keyboard":
   - the top bar (health chip updated from `channel-health-updated`) and the control bar;
   - the starting spinner (motion-safe) and the "Sound only" notice;
   - auto-hide with reduced motion respected;
   - the focus trap, Escape handling and full screen through `set_player_fullscreen`.
 
   Make T020 pass.
-- [ ] T030 [US1] Render `PlayerView` in `src/components/AppShell.tsx` above the routes. While the player is open, set `inert` on the page container. On close, return focus to the opener (FR-006).
-- [ ] T031 [US1] Add the Play button and the "may not play" line to `src/components/ChannelDetailPanel.tsx` (contracts/ui.md "Play in the channel detail panel"). Make T021 pass.
+
+  (Done: the player is a nested modal Radix `Dialog`, because the detail panel it opens from is itself a modal dialog; Radix stacks focus, Escape and pointer handling. Only keyboard-visible focus (`:focus-visible`) keeps the controls up, so the programmatic focus on Play/Pause at open does not stop auto-hide for mouse users. The video has no caption track: subtitles are out of scope (spec.md "Live only").)
+- [X] T030 [US1] Render `PlayerView` in `src/components/AppShell.tsx` above the routes. While the player is open, set `inert` on the page container. On close, return focus to the opener (FR-006).
+- [X] T031 [US1] Add the Play button and the "may not play" line to `src/components/ChannelDetailPanel.tsx` (contracts/ui.md "Play in the channel detail panel"). Make T021 pass. (Done: the 004 test that asserted no Play control in the per-source list now asserts Play is there.)
 
 **Checkpoint**: a working stream plays and every control works; the whole of US1 can be checked manually (quickstart.md M2–M5).
 

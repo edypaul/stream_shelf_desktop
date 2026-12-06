@@ -22,6 +22,7 @@ import type { DiscoverPage } from "./bindings/DiscoverPage";
 import type { DiscoverQuery } from "./bindings/DiscoverQuery";
 import type { ImportOutcome } from "./bindings/ImportOutcome";
 import type { SourceSummary } from "./bindings/SourceSummary";
+import type { PlaybackStart } from "./bindings/PlaybackStart";
 
 export type { AppError, AppStatus, Settings, SettingsPatch };
 export type { SettingKey } from "./bindings/SettingKey";
@@ -166,11 +167,24 @@ export const listBrowseEntries = (kind: BrowseKind): Promise<BrowseEntry[]> =>
   call<BrowseEntry[]>("list_browse_entries", { kind });
 
 // --- Playback (005 contracts/commands.md) ------------------------------------------------
-// Command wrappers are added with the commands (005 tasks T026, T038, T046).
-
 export type { PlaybackFailure } from "./bindings/PlaybackFailure";
 export type { PlaybackKind } from "./bindings/PlaybackKind";
-export type { PlaybackStart } from "./bindings/PlaybackStart";
 export type { PlayerChannel } from "./bindings/PlayerChannel";
 export type { RecentEntry } from "./bindings/RecentEntry";
 export type { RecentPage } from "./bindings/RecentPage";
+export type { PlaybackStart };
+
+/** Start playing a channel (stops whatever plays). A stream that cannot play is a
+ *  `failed` result, not an error. */
+export const startPlayback = (channelId: string): Promise<PlaybackStart> =>
+  call<PlaybackStart>("start_playback", { channelId });
+
+/** Stop session `sessionId`; `null` also cancels a start still in progress. */
+export const stopPlayback = async (sessionId: string | null): Promise<void> => {
+  await call<null>("stop_playback", { sessionId });
+};
+
+/** Full screen is set from Rust, so the webview needs no window permission. */
+export const setPlayerFullscreen = async (on: boolean): Promise<void> => {
+  await call<null>("set_player_fullscreen", { on });
+};

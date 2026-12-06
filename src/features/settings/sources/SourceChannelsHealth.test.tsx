@@ -310,11 +310,12 @@ describe("Channel detail health (T043)", () => {
     expect(within(row).getByText("Working")).toBeInTheDocument();
   });
 
-  it("adds no Play control", async () => {
+  // 005 contracts/ui.md: the per-source list offers Play too.
+  it("offers Play in the detail panel", async () => {
     withDetail({});
     const { user } = renderRoute("/settings/sources/src_1");
     const panel = await openCharlie(user);
     await within(panel).findByRole("region", { name: "Health" });
-    expect(screen.queryByRole("button", { name: /play/i })).not.toBeInTheDocument();
+    expect(within(panel).getByRole("button", { name: "Play" })).toBeInTheDocument();
   });
 });

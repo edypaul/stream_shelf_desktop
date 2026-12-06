@@ -8,12 +8,25 @@ pub mod rewrite;
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
 
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 use url::Url;
 
 use crate::models::playback::{PlaybackFailure, PlaybackKind};
+use crate::net::Net;
+use crate::net::fetch::{self, FetchError, FetchOptions};
+use crate::validation::MANIFEST_CAP;
+use rewrite::ResourceKind;
+
+/// Origin of the `stream` scheme as the webview sees it: Windows (WebView2) serves custom
+/// schemes as `http://<scheme>.localhost`, other platforms as `<scheme>://localhost`.
+pub const STREAM_ORIGIN: &str = if cfg!(windows) {
+    "http://stream.localhost"
+} else {
+    "stream://localhost"
+};
 
 /// Most upstream addresses one session remembers (research.md R5). Live playlists keep
 /// adding segments, so the oldest are dropped; resource 0 (the channel address) is kept.
@@ -27,21 +40,21 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 /// the webview; the player only sees the numbers.
 #[derive(Debug, Default)]
 struct Resources {
-    by_index: HashMap<u64, Url>,
+    by_index: HashMap<u64, (Url, ResourceKind)>,
     by_url: HashMap<String, u64>,
     order: VecDeque<u64>,
     next: u64,
 }
 
 impl Resources {
-    fn add(&mut self, url: Url) -> u64 {
+    fn add(&mut self, url: Url, kind: ResourceKind) -> u64 {
         if let Some(&n) = self.by_url.get(url.as_str()) {
             return n;
         }
         let n = self.next;
         self.next += 1;
         self.by_url.insert(url.as_str().to_owned(), n);
-        self.by_index.insert(n, url);
+        self.by_index.insert(n, (url, kind));
         if n != 0 {
             self.order.push_back(n);
         }
@@ -49,7 +62,7 @@ impl Resources {
             let Some(old) = self.order.pop_front() else {
                 break;
             };
-            if let Some(url) = self.by_index.remove(&old) {
+            if let Some((url, _)) = self.by_index.remove(&old) {
                 self.by_url.remove(url.as_str());
             }
         }
@@ -65,8 +78,10 @@ pub struct NewSession {
     pub kind: PlaybackKind,
     /// The channel address after redirects; becomes resource 0.
     pub address: Url,
-    /// The first playlist, already rewritten, served once for resource 0.
-    pub first_body: Option<Vec<u8>>,
+    /// Content type of resource 0's answers.
+    pub media_type: &'static str,
+    /// Length of a progressive file.
+    pub total_len: Option<u64>,
 }
 
 /// data-model.md `PlaybackSession`: at most one exists (FR-005).
@@ -79,6 +94,10 @@ pub struct Session {
     pub kind: PlaybackKind,
     /// Host of the channel address, for log lines (never the full address).
     pub host: String,
+    /// Content type of resource 0's answers (a playlist type, or `video/mp4`/`video/webm`).
+    pub media_type: &'static str,
+    /// Length of a progressive file.
+    pub total_len: Option<u64>,
     pub cancel: CancellationToken,
     pub started_at: Instant,
     resources: Mutex<Resources>,
@@ -88,12 +107,21 @@ pub struct Session {
 
 impl Session {
     /// The number for `url`, adding it if new. The same address keeps its number.
-    pub fn add_resource(&self, url: Url) -> u64 {
-        lock(&self.resources).add(url)
+    pub fn add_resource(&self, url: Url, kind: ResourceKind) -> u64 {
+        lock(&self.resources).add(url, kind)
     }
 
-    pub fn resource(&self, n: u64) -> Option<Url> {
+    pub fn resource(&self, n: u64) -> Option<(Url, ResourceKind)> {
         lock(&self.resources).by_index.get(&n).cloned()
+    }
+
+    /// `<STREAM_ORIGIN>/<id>`: the base of every URL the player is given.
+    pub fn prefix(&self) -> String {
+        format!("{STREAM_ORIGIN}/{}", self.id)
+    }
+
+    pub fn set_first_body(&self, body: Vec<u8>) {
+        *lock(&self.first_body) = Some(body);
     }
 
     pub fn resource_count(&self) -> usize {
@@ -120,6 +148,8 @@ impl Session {
 #[derive(Debug, Clone)]
 pub struct StartTicket {
     number: u64,
+    /// The ID the session gets if the start succeeds.
+    pub id: String,
     pub token: CancellationToken,
 }
 
@@ -156,6 +186,7 @@ impl PlaybackService {
         inner.starts += 1;
         let ticket = StartTicket {
             number: inner.starts,
+            id: uuid::Uuid::new_v4().simple().to_string(),
             token: CancellationToken::new(),
         };
         inner.starting = Some(ticket.clone());
@@ -179,18 +210,24 @@ impl PlaybackService {
         }
         let host = new.address.host_str().unwrap_or_default().to_owned();
         let session = Arc::new(Session {
-            id: uuid::Uuid::new_v4().simple().to_string(),
+            id: ticket.id,
             channel_id: new.channel_id,
             stream_key: new.stream_key,
             kind: new.kind,
             host,
+            media_type: new.media_type,
+            total_len: new.total_len,
             cancel: ticket.token,
             started_at: Instant::now(),
             resources: Mutex::new(Resources::default()),
-            first_body: Mutex::new(new.first_body),
+            first_body: Mutex::new(None),
             last_failure: Mutex::new(None),
         });
-        session.add_resource(new.address);
+        let kind = match new.kind {
+            PlaybackKind::Hls => ResourceKind::Playlist,
+            PlaybackKind::Progressive => ResourceKind::Media,
+        };
+        session.add_resource(new.address, kind);
         inner.current = Some(Arc::clone(&session));
         Some(session)
     }
@@ -230,6 +267,75 @@ impl PlaybackService {
         Some(s)
     }
 
+    /// Start playing `req` (contracts/commands.md `start_playback`, research.md R4): stop
+    /// what plays, fetch the channel address once through the gateway rules, decide the
+    /// kind, and create the session. A playlist is rewritten and kept for the player's
+    /// first request.
+    pub async fn start(&self, net: &Net, req: StartRequest) -> Result<Arc<Session>, StartError> {
+        let (ticket, stopped) = self.prepare();
+        if let Some(old) = stopped {
+            log_stopped(&old);
+        }
+        let host = host_of(&req.address);
+        let result = self.start_inner(net, req, ticket.clone()).await;
+        match &result {
+            Ok(session) => log::info!(
+                "playback started host={} kind={}",
+                session.host,
+                session.kind.as_str()
+            ),
+            Err(StartError::Failed(failure)) => {
+                log::info!("playback failed host={host} reason={}", failure.as_str());
+            }
+            Err(StartError::Cancelled) => {}
+        }
+        self.abandon(&ticket);
+        result
+    }
+
+    async fn start_inner(
+        &self,
+        net: &Net,
+        req: StartRequest,
+        ticket: StartTicket,
+    ) -> Result<Arc<Session>, StartError> {
+        let url = Url::parse(&req.address)
+            .map_err(|_| StartError::Failed(PlaybackFailure::Unsupported))?;
+        let opts = FetchOptions {
+            stop_when: Some(detect::enough_to_decide),
+            ungated: true,
+            ..FetchOptions::new(MANIFEST_CAP, req.timeout)
+        };
+        let resp = match fetch::fetch_bounded(net, &url, &opts, &ticket.token).await {
+            Ok(resp) => resp,
+            Err(FetchError::Cancelled) => return Err(StartError::Cancelled),
+            Err(err) => return Err(StartError::Failed(detect::failure_for_error(err))),
+        };
+        let found = detect::detect(&resp).map_err(StartError::Failed)?;
+        let new = NewSession {
+            channel_id: req.channel_id,
+            stream_key: req.stream_key,
+            kind: found.kind,
+            address: resp.final_url.clone(),
+            media_type: found.media_type,
+            total_len: found.total_len,
+        };
+        let session = self.begin(ticket, new).ok_or(StartError::Cancelled)?;
+        if session.kind == PlaybackKind::Hls {
+            let prefix = session.prefix();
+            match rewrite::rewrite(&resp.body, &resp.final_url, &prefix, |u, k| {
+                session.add_resource(u, k)
+            }) {
+                Ok(body) => session.set_first_body(body),
+                Err(_) => {
+                    self.stop(&session.id);
+                    return Err(StartError::Failed(PlaybackFailure::Unsupported));
+                }
+            }
+        }
+        Ok(session)
+    }
+
     /// The current session, if its ID is `id`.
     pub fn current(&self, id: &str) -> Option<Arc<Session>> {
         lock(&self.inner)
@@ -238,6 +344,42 @@ impl PlaybackService {
             .filter(|s| s.id == id)
             .cloned()
     }
+}
+
+/// What `start` plays.
+#[derive(Debug, Clone)]
+pub struct StartRequest {
+    pub channel_id: String,
+    pub stream_key: String,
+    /// The channel's stream address. Never logged or sent to the webview.
+    pub address: String,
+    /// The Network timeout setting.
+    pub timeout: Duration,
+}
+
+/// Why `start` created no session.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StartError {
+    Failed(PlaybackFailure),
+    /// A newer Play, a stop or app close replaced this start.
+    Cancelled,
+}
+
+/// Host of `address` for log lines; never the path or query (FR-015).
+pub fn host_of(address: &str) -> String {
+    Url::parse(address)
+        .ok()
+        .and_then(|u| u.host_str().map(str::to_owned))
+        .unwrap_or_else(|| "(invalid)".to_owned())
+}
+
+/// The `playback stopped` log line (research.md R13).
+pub fn log_stopped(session: &Session) {
+    log::info!(
+        "playback stopped host={} secs={}",
+        session.host,
+        session.started_at.elapsed().as_secs()
+    );
 }
 
 // 005 T007 — the session table (research.md R5, data-model.md `PlaybackSession`).
@@ -251,7 +393,8 @@ mod tests {
             stream_key: format!("key-{n}"),
             kind: PlaybackKind::Hls,
             address: Url::parse(&format!("https://a.test/{n}/master.m3u8?token=x")).unwrap(),
-            first_body: Some(b"#EXTM3U\n".to_vec()),
+            media_type: detect::HLS_TYPE,
+            total_len: None,
         }
     }
 
@@ -271,7 +414,10 @@ mod tests {
         }
         assert_ne!(a.id, b.id);
         assert_eq!(b.host, "a.test");
-        assert_eq!(b.resource(0).unwrap().path(), "/1/master.m3u8");
+        let (url, kind) = b.resource(0).unwrap();
+        assert_eq!(url.path(), "/1/master.m3u8");
+        assert_eq!(kind, ResourceKind::Playlist);
+        assert_eq!(b.prefix(), format!("{STREAM_ORIGIN}/{}", b.id));
     }
 
     #[test]
@@ -319,6 +465,8 @@ mod tests {
     fn first_body_is_served_once() {
         let service = PlaybackService::new();
         let s = start(&service, "1");
+        assert!(s.take_first_body().is_none());
+        s.set_first_body(b"#EXTM3U\n".to_vec());
         assert!(s.take_first_body().is_some());
         assert!(s.take_first_body().is_none());
     }
@@ -328,11 +476,16 @@ mod tests {
         let service = PlaybackService::new();
         let s = start(&service, "1");
         let url = |i: usize| Url::parse(&format!("https://a.test/seg{i}.ts")).unwrap();
-        let first = s.add_resource(url(1));
+        let seg = ResourceKind::Segment;
+        let first = s.add_resource(url(1), seg);
         assert_eq!(first, 1);
-        assert_eq!(s.add_resource(url(1)), first, "same address, same number");
+        assert_eq!(
+            s.add_resource(url(1), seg),
+            first,
+            "same address, same number"
+        );
         for i in 2..=MAX_RESOURCES + 10 {
-            s.add_resource(url(i));
+            s.add_resource(url(i), seg);
         }
         assert_eq!(s.resource_count(), MAX_RESOURCES);
         assert!(s.resource(0).is_some(), "the channel address is kept");
@@ -340,10 +493,10 @@ mod tests {
             s.resource(first).is_none(),
             "the oldest segment was dropped"
         );
-        let newest = s.add_resource(url(MAX_RESOURCES + 10));
-        assert_eq!(s.resource(newest).unwrap(), url(MAX_RESOURCES + 10));
+        let newest = s.add_resource(url(MAX_RESOURCES + 10), seg);
+        assert_eq!(s.resource(newest).unwrap(), (url(MAX_RESOURCES + 10), seg));
         // A dropped address added again gets a new number.
-        assert!(s.add_resource(url(1)) > newest);
+        assert!(s.add_resource(url(1), seg) > newest);
     }
 
     #[test]

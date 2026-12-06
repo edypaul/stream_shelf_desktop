@@ -111,6 +111,15 @@ impl AppError {
         )
     }
 
+    /// A playback start that a newer Play, Close or app exit replaced (005). The player
+    /// ignores it: the newer request decides what is shown.
+    pub fn replaced() -> Self {
+        Self::plain(
+            ErrorCode::Busy,
+            "This playback was replaced by a newer one.",
+        )
+    }
+
     pub fn busy() -> Self {
         Self::plain(
             ErrorCode::Busy,
