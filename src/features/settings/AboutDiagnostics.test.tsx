@@ -33,7 +33,17 @@ describe("AboutDiagnostics", () => {
         status={{
           ...status,
           schemaVersion: null,
-          dataStore: { state: "error", code: "data_store_too_new", message: "x" },
+          dataStore: {
+            state: "error",
+            code: "data_store_too_new",
+            message: "x",
+            recovery: {
+              canRestore: false,
+              latestBackupAt: null,
+              canStartEmpty: false,
+              canOpenFolder: true,
+            },
+          },
         }}
       />,
     );

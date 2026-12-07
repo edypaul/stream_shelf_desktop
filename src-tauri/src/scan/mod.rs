@@ -10,9 +10,9 @@
 mod run;
 mod writer;
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use rusqlite::Connection;
 use tokio::sync::watch;
@@ -43,8 +43,57 @@ impl ScanReporter for NoopReporter {
     fn health(&self, _: &[ChannelHealthUpdate]) {}
 }
 
+/// The wall clock a scan uses to notice a suspend (007 research.md R6): system time, plus an
+/// offset that tests can advance. Unlike the monotonic clock, system time always moves on
+/// while the machine sleeps.
+#[derive(Debug, Clone, Default)]
+pub struct WallClock(Option<Arc<AtomicU64>>);
+
+impl WallClock {
+    /// A clock tests can move forward with [`WallClock::advance`].
+    pub fn adjustable() -> Self {
+        Self(Some(Arc::new(AtomicU64::new(0))))
+    }
+
+    /// Move the clock forward, as a sleep would. Does nothing on the system clock.
+    pub fn advance(&self, by: Duration) {
+        if let Some(offset) = &self.0 {
+            let ms = u64::try_from(by.as_millis()).unwrap_or(u64::MAX);
+            offset.fetch_add(ms, Ordering::SeqCst);
+        }
+    }
+
+    pub fn now(&self) -> SystemTime {
+        let offset = self.0.as_ref().map_or(0, |o| o.load(Ordering::SeqCst));
+        SystemTime::now() + Duration::from_millis(offset)
+    }
+
+    /// Time since `start` by this clock; zero if the clock went back.
+    pub fn since(&self, start: SystemTime) -> Duration {
+        self.now().duration_since(start).unwrap_or_default()
+    }
+}
+
+impl PartialEq for WallClock {
+    fn eq(&self, other: &Self) -> bool {
+        match (&self.0, &other.0) {
+            (None, None) => true,
+            (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+            _ => false,
+        }
+    }
+}
+
+impl Eq for WallClock {}
+
+/// A check that took this much longer than its timeout by the wall clock spanned a suspend
+/// (007 research.md R6).
+pub const SUSPEND_MARGIN: Duration = Duration::from_secs(30);
+/// Network failures in a row must come from at least this many hosts to suggest an outage.
+pub const STREAK_HOSTS: usize = 3;
+
 /// Timing knobs. Production uses [`ScanTuning::default`]; tests shorten the retry delay.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ScanTuning {
     pub retry_delay: Duration,
     /// `scan-status` progress events while running (FR-018).
@@ -56,6 +105,11 @@ pub struct ScanTuning {
     pub markers_every: Duration,
     /// Results held by the offline guard: min(this, total).
     pub offline_guard: usize,
+    /// 007: network failures in a row, on [`STREAK_HOSTS`] or more hosts, that pause the scan
+    /// for an offline check (research.md R6).
+    pub offline_streak: usize,
+    /// 007: the clock used to notice a suspend.
+    pub wall_clock: WallClock,
 }
 
 impl Default for ScanTuning {
@@ -67,6 +121,8 @@ impl Default for ScanTuning {
             flush_every: Duration::from_millis(500),
             markers_every: Duration::from_millis(250),
             offline_guard: 20,
+            offline_streak: 20,
+            wall_clock: WallClock::default(),
         }
     }
 }

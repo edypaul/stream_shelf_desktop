@@ -34,6 +34,7 @@ import type { MoveResult } from "./bindings/MoveResult";
 import type { PlaylistEntryPage } from "./bindings/PlaylistEntryPage";
 import type { PlaylistMembership } from "./bindings/PlaylistMembership";
 import type { PlaylistSummary } from "./bindings/PlaylistSummary";
+import type { RecoveryAction } from "./bindings/RecoveryAction";
 
 export type { AppError, AppStatus, Settings, SettingsPatch };
 export type { SettingKey } from "./bindings/SettingKey";
@@ -70,6 +71,25 @@ export const updateSettings = (patch: SettingsPatch): Promise<Settings> =>
   call<Settings>("update_settings", { patch });
 
 export const resetSettings = (): Promise<Settings> => call<Settings>("reset_settings");
+
+// ---- 007: recovery (specs/007-release-hardening/contracts/commands.md) ----
+
+export type { DataStoreErrorCode } from "./bindings/DataStoreErrorCode";
+export type { Recovery } from "./bindings/Recovery";
+export type { RecoveryAction };
+
+/** Moves the damaged data aside (and restores the newest readable backup), then restarts. */
+export const recoverDataStore = async (action: RecoveryAction): Promise<void> => {
+  await call<null>("recover_data_store", { action });
+};
+
+export const openDataFolder = async (): Promise<void> => {
+  await call<null>("open_data_folder");
+};
+
+export const quitApp = async (): Promise<void> => {
+  await call<null>("quit_app");
+};
 
 // ---- Phase 2: sources and channels (specs/002-catalog-ingestion/contracts/commands.md) ----
 

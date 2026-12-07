@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { RouterProvider } from "react-router";
-import { ErrorScreen } from "../components/ErrorScreen";
+import { RecoveryScreen } from "../components/RecoveryScreen";
 import { useAppStatusStore } from "../stores/appStatusStore";
 import { createAppRouter } from "./router";
 
@@ -12,7 +12,7 @@ function LoadingScreen() {
   );
 }
 
-/** Gate: error screen if local data is unusable, otherwise the routed shell. */
+/** Gate: recovery screen if local data is unusable, otherwise the routed shell. */
 export function App() {
   const { status, loadError, load } = useAppStatusStore();
   const [router] = useState(createAppRouter);
@@ -21,10 +21,12 @@ export function App() {
     void load();
   }, [load]);
 
-  if (loadError) return <ErrorScreen message={loadError} dataDir={null} />;
+  if (loadError) return <RecoveryScreen message={loadError} />;
   if (!status) return <LoadingScreen />;
   if (status.dataStore.state === "error") {
-    return <ErrorScreen message={status.dataStore.message} dataDir={status.dataDir} />;
+    return (
+      <RecoveryScreen message={status.dataStore.message} recovery={status.dataStore.recovery} />
+    );
   }
   return <RouterProvider router={router} />;
 }

@@ -4,7 +4,9 @@
 //! 1. create the file if missing
 //! 2. read `user_version`; reject if newer than supported
 //! 3. `PRAGMA quick_check`; reject if not `ok`
-//! 4. only then: WAL mode, foreign keys, pending migrations (each in a transaction)
+//! 4. an existing store with pending migrations: write and check a backup (007 research.md R4)
+//! 5. only then: WAL mode, foreign keys, pending migrations (each in a transaction); after a
+//!    successful upgrade, keep only the newest backups
 
 pub mod backup;
 pub mod channels;
@@ -199,7 +201,27 @@ pub fn open_verified_with(
         return Err(corrupt(format!("quick_check: {check}")));
     }
 
-    // 4. Verified: now it is safe to write.
+    // 4. 007 research.md R4: an existing store about to be upgraded is copied first. If the
+    //    copy can't be written or checked, nothing is changed.
+    let upgrading = version >= 1 && version < i64::from(target_version);
+    let data_dir = path.parent().unwrap_or(Path::new("."));
+    if upgrading {
+        let from = version as u32;
+        match backup::backup_before_upgrade(&conn, data_dir, from) {
+            Ok(backup) => log::info!(
+                "backup written before upgrade: {}",
+                backup.file_name().unwrap_or_default().to_string_lossy()
+            ),
+            Err(detail) => {
+                return Err(DataStoreError::new(
+                    DataStoreErrorCode::BackupFailed,
+                    detail,
+                ));
+            }
+        }
+    }
+
+    // 5. Verified: now it is safe to write.
     let _mode: String = conn
         .query_row("PRAGMA journal_mode = WAL", [], |r| r.get(0))
         .map_err(corrupt)?;
@@ -212,6 +234,12 @@ pub fn open_verified_with(
         .map_err(corrupt)?;
 
     run_migrations(&mut conn, extra)?;
+    if upgrading {
+        let removed = backup::prune(data_dir, backup::KEEP);
+        if removed > 0 {
+            log::info!("removed {removed} old backup(s)");
+        }
+    }
 
     let version: i64 = conn
         .pragma_query_value(None, "user_version", |r| r.get(0))

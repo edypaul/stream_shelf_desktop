@@ -11,7 +11,7 @@ The data folder is `%APPDATA%\dev.streamshelf.desktop`.
 |---|---|---|
 | `streamshelf.db` (+ `-wal`, `-shm`) | the app | Unchanged |
 | `backups/streamshelf-v<from>-<yyyyMMdd-HHmmss>.db` | `db::backup`, before a data upgrade (research.md R4) | A complete copy made with `VACUUM INTO`, checked with `quick_check` before the upgrade starts. `<from>` is the version it holds; the time is local time. At most **3** are kept, newest by name (FR-008). The app never writes to them after creating them |
-| `streamshelf.damaged-<yyyyMMdd-HHmmss>.db` (+ `-wal`, `-shm` if present) | `db::recovery`, when the user restores or starts empty (R5) | The user's unreadable file, moved aside unchanged. Never deleted by the app (FR-009) |
+| `streamshelf.damaged-<yyyyMMdd-HHmmss>.db` (+ `-wal`, `-shm`, `-journal` if present) | `db::recovery`, when the user restores or starts empty (R5) | The user's unreadable file, moved aside unchanged. Never deleted by the app (FR-009) |
 
 The log folder (`%LOCALAPPDATA%\dev.streamshelf.desktop\logs`) holds the active log plus at most
 4 rotated files of 1 MB (R8).
@@ -25,7 +25,9 @@ The log folder (`%LOCALAPPDATA%\dev.streamshelf.desktop\logs`) holds the active 
   - If writing it or checking it fails, the upgrade is not run. The store state becomes
     `error` with code `backup_failed` and the partial file is deleted.
   - Pruning runs only after the upgrade succeeds.
-- **Ordering**: newest first by name. The name format sorts correctly as text.
+- **Ordering**: newest first by the time in the name (then the counter), not by the name as
+  text, because `v10` sorts before `v9` as text and a restored older store can be upgraded
+  again later. Two backups made in the same second get a counter: `…-<yyyyMMdd-HHmmss>-1.db`.
 
 ## Data store state (changed `AppStatus.dataStore`)
 

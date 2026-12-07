@@ -1061,3 +1061,284 @@ fn recording_results_keeps_success_counters() {
     env.record_history(&env.id_of("Pruned"), &checks);
     assert_eq!(counters("Pruned"), (1, 20), "history is pruned to 20");
 }
+
+// ---------------------------------------------------------------- 007 T014 (US2)
+// Scans across network loss and sleep (007 research.md R6, data-model.md "Scan results across
+// gaps").
+
+const HOSTS: [&str; 5] = ["a.test", "b.test", "c.test", "d.test", "e.test"];
+
+/// `n` channels spread over the five test hosts, all on `server`.
+fn spread_channels(env: &Env, server: &MockServer, n: usize) {
+    let entries: Vec<(String, String)> = (0..n)
+        .map(|i| {
+            (
+                format!("Ch{i:03}"),
+                at(server, HOSTS[i % HOSTS.len()], &format!("/c{i}.ts")),
+            )
+        })
+        .collect();
+    let refs: Vec<(&str, &str)> = entries
+        .iter()
+        .map(|(n, u)| (n.as_str(), u.as_str()))
+        .collect();
+    env.add_playlist("p.m3u", &refs);
+}
+
+/// A forced scan of 80 channels whose server shuts down once 25 results are stored. A
+/// non-pooled server is used because dropping it really closes the port.
+async fn lose_network_mid_scan() -> (Env, Arc<Recording>) {
+    let server = MockServer::builder().start().await;
+    serve_stamped(&server, ts(), Duration::from_millis(300)).await;
+    let env = env();
+    spread_channels(&env, &server, 80);
+    let rec = Recording::new();
+    env.state
+        .scans()
+        .start(ScanTrigger::Manual, true, rec.clone())
+        .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while env.state.scans().status().checked < 25 {
+        assert!(Instant::now() < deadline, "25 results stored in time");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    drop(server);
+    wait(&env).await;
+    (env, rec)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn network_loss_mid_scan_ends_offline_without_failures() {
+    let (env, _rec) = lose_network_mid_scan().await;
+    let last = env.state.scans().status().last_scan.unwrap();
+    assert_eq!(last.outcome, ScanOutcome::Offline, "FR-011");
+    assert_eq!(
+        env.state.scans().status().notice.as_deref(),
+        Some(NOTICE_OFFLINE)
+    );
+    assert_eq!(
+        env.count("SELECT COUNT(*) FROM channels WHERE health_status = 'unavailable'"),
+        0,
+        "SC-007: no channel marked not working because the network went away"
+    );
+    let healthy = env.count("SELECT COUNT(*) FROM channels WHERE health_status = 'healthy'");
+    assert!(
+        healthy >= 25,
+        "results before the loss are kept ({healthy})"
+    );
+    assert_eq!(
+        env.count("SELECT COUNT(*) FROM health_checks"),
+        healthy,
+        "only the successes were stored"
+    );
+    assert_eq!(
+        env.count("SELECT COUNT(*) FROM channels WHERE health_status = 'unknown'"),
+        80 - healthy,
+        "the rest keep their stored health"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn no_channel_left_checking() {
+    let (env, rec) = lose_network_mid_scan().await;
+    let mut last: std::collections::HashMap<String, HealthStatus> = Default::default();
+    for u in rec.updates.lock().unwrap().iter() {
+        last.insert(u.channel_id.clone(), u.health);
+    }
+    assert!(!last.is_empty());
+    let stuck: Vec<_> = last
+        .iter()
+        .filter(|(_, h)| **h == HealthStatus::Checking)
+        .collect();
+    assert!(stuck.is_empty(), "left checking: {stuck:?}");
+    assert_eq!(
+        env.count("SELECT COUNT(*) FROM channels WHERE health_status = 'checking'"),
+        0
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn brief_failures_mid_scan_are_kept() {
+    let server = MockServer::start().await;
+    serve_stamped(&server, ts(), Duration::ZERO).await;
+
+    // Fewer than 20 failures in all, on many hosts: never a streak.
+    let env = env();
+    let working: Vec<(String, String)> = (0..30)
+        .map(|i| {
+            (
+                format!("Ok{i:02}"),
+                at(&server, HOSTS[i % 5], &format!("/c{i}.ts")),
+            )
+        })
+        .collect();
+    let dead: Vec<(String, String)> = (0..15)
+        .map(|i| {
+            (
+                format!("Dead{i:02}"),
+                format!("http://gone{i:02}.test/live.m3u8"),
+            )
+        })
+        .collect();
+    let refs: Vec<(&str, &str)> = working
+        .iter()
+        .chain(&dead)
+        .map(|(n, u)| (n.as_str(), u.as_str()))
+        .collect();
+    env.add_playlist("p.m3u", &refs);
+    let status = scan(&env, true).await;
+    assert_eq!(status.last_scan.unwrap().outcome, ScanOutcome::Finished);
+    assert_eq!(
+        env.count("SELECT COUNT(*) FROM channels WHERE health_status = 'unavailable'"),
+        15
+    );
+    assert_eq!(
+        server.received_requests().await.unwrap().len(),
+        30,
+        "no offline check ran"
+    );
+
+    // Many failures in a row, but all on one host: ordinary dead streams.
+    let server = MockServer::start().await;
+    serve_stamped(&server, ts(), Duration::ZERO).await;
+    let env = self::env();
+    let working: Vec<(String, String)> = (0..25)
+        .map(|i| {
+            (
+                format!("Ok{i:02}"),
+                at(&server, HOSTS[i % 5], &format!("/c{i}.ts")),
+            )
+        })
+        .collect();
+    let dead: Vec<(String, String)> = (0..40)
+        .map(|i| {
+            (
+                format!("Dead{i:02}"),
+                format!("http://gone.test/live{i}.m3u8"),
+            )
+        })
+        .collect();
+    let refs: Vec<(&str, &str)> = working
+        .iter()
+        .chain(&dead)
+        .map(|(n, u)| (n.as_str(), u.as_str()))
+        .collect();
+    env.add_playlist("p.m3u", &refs);
+    let status = scan(&env, true).await;
+    assert_eq!(status.last_scan.unwrap().outcome, ScanOutcome::Finished);
+    assert_eq!(
+        env.count("SELECT COUNT(*) FROM channels WHERE health_status = 'unavailable'"),
+        40
+    );
+    assert_eq!(server.received_requests().await.unwrap().len(), 25);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_suspended_check_is_dropped() {
+    let server = MockServer::start().await;
+    serve(&server, "/recent.ts", 200, ts()).await;
+    serve(&server, "/quick.ts", 200, ts()).await;
+    serve_delayed(&server, "/slow.ts", ts(), Duration::from_millis(1500)).await;
+    serve_delayed(&server, "/slow2.ts", ts(), Duration::from_millis(1500)).await;
+    serve_delayed(&server, "/slow3.ts", ts(), Duration::from_millis(1500)).await;
+    let clock = streamshelf_lib::scan::WallClock::adjustable();
+    let env = env_with(
+        test_net(Duration::ZERO),
+        streamshelf_lib::scan::ScanTuning {
+            wall_clock: clock.clone(),
+            ..fast_tuning()
+        },
+    );
+    env.add_playlist(
+        "p.m3u",
+        &[
+            ("Recent", &at(&server, "a.test", "/recent.ts")),
+            ("Quick", &at(&server, "b.test", "/quick.ts")),
+            ("Slow", &at(&server, "c.test", "/slow.ts")),
+            ("Slow2", &at(&server, "d.test", "/slow2.ts")),
+            ("Slow3", &at(&server, "e.test", "/slow3.ts")),
+        ],
+    );
+    let now = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+    env.sql(|c| {
+        c.execute(
+            "UPDATE channels SET health_status = 'healthy', last_checked_at = ?1
+             WHERE name = 'Recent'",
+            [now],
+        )
+        .unwrap()
+    });
+
+    env.state
+        .scans()
+        .start(ScanTrigger::Manual, false, Recording::new())
+        .unwrap();
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    // The machine "sleeps" for ten minutes while Slow is being checked.
+    clock.advance(Duration::from_secs(600));
+    let status = wait(&env).await;
+
+    assert_eq!(status.last_scan.unwrap().outcome, ScanOutcome::Finished);
+    assert_eq!(
+        env.health_of("Slow"),
+        ("unknown".to_owned(), None),
+        "the suspended check is dropped; the channel stays due"
+    );
+    assert_eq!(env.health_of("Quick").0, "healthy");
+    assert_eq!(
+        env.count(
+            "SELECT COUNT(*) FROM health_checks h JOIN channels c ON c.id = h.channel_id
+             WHERE c.name = 'Slow'"
+        ),
+        0
+    );
+    assert_eq!(
+        paths(&server)
+            .await
+            .iter()
+            .filter(|p| *p == "/recent.ts")
+            .count(),
+        1,
+        "the connection was checked once for all the checks that spanned the suspend"
+    );
+    for name in ["Slow2", "Slow3"] {
+        assert_eq!(env.health_of(name), ("unknown".to_owned(), None), "{name}");
+    }
+}
+
+/// 007: closing the app during a scan stops it and records its end before the data store
+/// closes, instead of failing its last writes.
+#[tokio::test(flavor = "multi_thread")]
+async fn closing_during_a_scan_records_it_as_stopped() {
+    let server = MockServer::start().await;
+    let (env, _id) = slow_scan(&server, 30).await;
+    assert!(env.state.scans().is_running());
+
+    let started = Instant::now();
+    env.state.close();
+    assert!(
+        !env.state.scans().is_running(),
+        "close waited for the scan to end"
+    );
+    assert!(started.elapsed() < Duration::from_secs(6));
+
+    let reopened = streamshelf_lib::state::AppState::initialize_with(
+        &env.dir.path().join("data"),
+        "0.1.0".into(),
+        Some(test_net(Duration::ZERO)),
+        fast_tuning(),
+    );
+    let (outcome, own_end): (String, bool) = reopened
+        .with_db(|c| {
+            Ok(c.query_row(
+                "SELECT outcome, ended_at > started_at FROM scans ORDER BY rowid DESC LIMIT 1",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )?)
+        })
+        .unwrap();
+    assert_eq!(outcome, "stopped");
+    // An interrupted scan is closed on the next start with ended_at = started_at.
+    assert!(own_end, "the scan recorded its own end");
+    reopened.close();
+}

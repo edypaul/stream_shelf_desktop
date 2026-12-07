@@ -9,7 +9,7 @@ use tokio::time::{Instant, MissedTickBehavior, interval_at};
 use tokio_util::sync::CancellationToken;
 
 use super::writer::{OnlineProbe, Writer, WriterMsg, WriterReport, looks_offline};
-use super::{Inner, ScanReporter, db_call};
+use super::{Inner, SUSPEND_MARGIN, ScanReporter, db_call};
 use crate::db::health::{self, CheckResult};
 use crate::db::scans::{self, ScanCounts};
 use crate::db::{self};
@@ -76,23 +76,37 @@ const PROBES: usize = 3;
 /// were Working most recently (outside the sample). Any answer other than a connection or
 /// name-lookup failure means the connection works. With none to ask, the sample alone decides.
 /// Probe results are not stored.
-async fn online_probe(a: &RunArgs, sample: &[health::Candidate]) -> Result<OnlineProbe, AppError> {
-    let exclude: std::collections::HashSet<String> =
-        sample.iter().map(|c| c.stream_key.clone()).collect();
-    let probes = db_call(&a.inner.db, move |conn| {
-        health::recent_working(conn, &exclude, PROBES)
-    })
-    .await?;
-    let probes = Arc::new(probes);
+///
+/// 007 research.md R6: the streams are looked up each time the probe runs, so a probe in the
+/// middle of a scan can use channels this scan has just found Working.
+fn online_probe(a: &RunArgs, sample: &[health::Candidate]) -> OnlineProbe {
+    let exclude: Arc<std::collections::HashSet<String>> =
+        Arc::new(sample.iter().map(|c| c.stream_key.clone()).collect());
+    let db = a.inner.db.clone();
     let net = Arc::clone(&a.net);
     let token = a.token.clone();
     let timeout = secs(a.settings.network_timeout_secs, 10);
     let retry_delay = a.inner.tuning.retry_delay;
-    Ok(Box::new(move || {
-        let probes = Arc::clone(&probes);
+    Box::new(move || {
+        let exclude = Arc::clone(&exclude);
+        let db = db.clone();
         let net = Arc::clone(&net);
         let token = token.clone();
         Box::pin(async move {
+            let probes = match db_call(&db, move |conn| {
+                health::recent_working(conn, &exclude, PROBES)
+            })
+            .await
+            {
+                Ok(probes) => probes,
+                Err(err) => {
+                    log::error!(
+                        "reading channels for the offline check failed: {}",
+                        err.message
+                    );
+                    Vec::new()
+                }
+            };
             let mut set = JoinSet::new();
             for c in probes.iter().cloned() {
                 let net = Arc::clone(&net);
@@ -117,7 +131,7 @@ async fn online_probe(a: &RunArgs, sample: &[health::Candidate]) -> Result<Onlin
             log::info!("offline check: {answered} of {asked} recently working channel(s) answered");
             answered > 0
         })
-    }))
+    })
 }
 
 async fn execute(a: &RunArgs) -> Result<Ended, AppError> {
@@ -158,7 +172,7 @@ async fn execute(a: &RunArgs) -> Result<Ended, AppError> {
     let due = candidates.due.len();
     let guard_size = a.inner.tuning.offline_guard.min(due);
     health::spread_hosts(&mut candidates.due, guard_size);
-    let probe = online_probe(a, &candidates.due[..guard_size]).await?;
+    let probe = online_probe(a, &candidates.due[..guard_size]);
     let status = a.inner.update_status(|s| {
         s.phase = Some(ScanPhase::Checking);
         s.due = u32::try_from(due).unwrap_or(u32::MAX);
@@ -222,6 +236,7 @@ async fn execute(a: &RunArgs) -> Result<Ended, AppError> {
         let token = a.token.clone();
         let tx = tx.clone();
         let retry_delay = a.inner.tuning.retry_delay;
+        let clock = a.inner.tuning.wall_clock.clone();
         tasks.spawn(async move {
             let _permit = permit;
             let ctx = CheckContext {
@@ -230,11 +245,20 @@ async fn execute(a: &RunArgs) -> Result<Ended, AppError> {
                 cancel: &token,
                 retry_delay,
             };
+            let host = stream_url::host_of(&candidate.stream_url).unwrap_or_default();
+            let wall_start = clock.now();
             let msg = match check_stream(&candidate.stream_url, &ctx).await {
+                // 007 research.md R6: far longer than the timeout by the wall clock means the
+                // machine slept during the check, so its result says nothing.
+                Ok(_) if clock.since(wall_start) > timeout + SUSPEND_MARGIN => {
+                    WriterMsg::Suspended {
+                        ids: candidate.channel_ids,
+                        sample,
+                    }
+                }
                 Ok(outcome) => {
                     log::debug!(
-                        "checked host={} result={:?} reason={} ms={}",
-                        stream_url::host_of(&candidate.stream_url).unwrap_or_default(),
+                        "checked host={host} result={:?} reason={} ms={}",
                         outcome.status,
                         outcome.reason.map_or("none", |r| r.as_db()),
                         outcome.duration_ms
@@ -246,6 +270,7 @@ async fn execute(a: &RunArgs) -> Result<Ended, AppError> {
                             checked_at: db::now(),
                         },
                         sample,
+                        host,
                     }
                 }
                 Err(_) => WriterMsg::Abandoned {

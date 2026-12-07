@@ -116,10 +116,15 @@ Several Phase 7 items were delivered by earlier phases. This feature keeps them 
     committing, and runs the existing online probe (recently working channels).
     - Offline: the held results are dropped, their channels keep their stored health, and the scan
       ends with outcome `offline` and the existing notice.
-    - Online: the held results are committed and the scan goes on.
+    - Online: the held results are committed and the scan goes on. The window then doubles
+      (up to 16×, so 320 results) and goes back to 20 after a success, so a catalog full of
+      dead hosts doesn't probe every 20 results (found in M6).
   - **Sleep**: each check records its wall-clock start. If a check took more than its timeout
     plus 30 s by the wall clock, the machine was suspended. That result is dropped (the channel
-    stays due) and the online probe runs at once, as above.
+    stays due) and the online probe runs, as above. One wake suspends every running check, so
+    a probe starts only if none ran in the last 30 s and none is already queued (found in M6).
+  - **Closing**: closing the app waits up to 5 s for a stopped scan to record itself before the
+    data store closes, so the scan ends as `stopped` and not as a failed write (found in M6).
   - "Checking" markers are already replaced by stored health whenever a scan stops; the same path
     runs on every new end (FR-011, SC-007).
 - **Rationale**:

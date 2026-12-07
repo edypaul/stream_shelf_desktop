@@ -1,6 +1,6 @@
-// T041 — status gate: error screen vs shell (spec US3, FR-017; contracts/ui-routes.md)
+// T041 — status gate: recovery screen vs shell (spec US3, FR-017; contracts/ui-routes.md;
+// 007 contracts/ui.md "Recovery screen")
 import { render, screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { AppStatus } from "../lib/tauri";
@@ -23,7 +23,13 @@ const corrupt: AppStatus = {
   dataStore: {
     state: "error",
     code: "data_store_corrupt",
-    message: "Your StreamShelf data file appears to be damaged and could not be opened.",
+    message: "StreamShelf can't read its data. The file may be damaged. Nothing has been deleted.",
+    recovery: {
+      canRestore: false,
+      latestBackupAt: null,
+      canStartEmpty: true,
+      canOpenFolder: true,
+    },
   },
 };
 
@@ -43,23 +49,26 @@ describe("App", () => {
     expect(await screen.findByRole("navigation", { name: "Primary" })).toBeVisible();
   });
 
-  it("renders the error screen with message and data folder, and no navigation", async () => {
+  it("renders the recovery screen with its message and actions, and no navigation", async () => {
     mockStatus(corrupt);
     render(<App />);
     expect(
-      await screen.findByRole("heading", { level: 1, name: "Your data could not be opened" }),
+      await screen.findByRole("heading", { level: 1, name: "StreamShelf can't read its data" }),
     ).toBeVisible();
-    expect(screen.getByText(/appears to be damaged/)).toBeVisible();
-    expect(screen.getByText(DATA_DIR)).toBeVisible();
+    expect(screen.getByText(/The file may be damaged/)).toBeVisible();
+    expect(screen.getByRole("button", { name: "Start with empty data" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Open the data folder" })).toBeVisible();
     expect(screen.queryByRole("navigation", { name: "Primary" })).not.toBeInTheDocument();
   });
 
-  it("copies the data folder path", async () => {
-    mockStatus(corrupt);
-    const user = userEvent.setup();
+  it("offers only Quit when the status itself can't be read", async () => {
+    mockIPC(() => {
+      throw new Error("bridge down");
+    });
     render(<App />);
-    await user.click(await screen.findByRole("button", { name: "Copy data folder path" }));
-    expect(await navigator.clipboard.readText()).toBe(DATA_DIR);
-    expect(await screen.findByText("Copied")).toBeVisible();
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "StreamShelf can't read its data" }),
+    ).toBeVisible();
+    expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Quit"]);
   });
 });

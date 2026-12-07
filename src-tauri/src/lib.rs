@@ -170,6 +170,9 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::app::get_app_status,
+            commands::app::recover_data_store,
+            commands::app::open_data_folder,
+            commands::app::quit_app,
             commands::settings::get_settings,
             commands::settings::update_settings,
             commands::settings::reset_settings,

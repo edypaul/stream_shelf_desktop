@@ -66,6 +66,17 @@ describe("SettingsPage", () => {
     expect(screen.getByRole("switch", { name: "Keep playback history" })).toBeChecked();
   });
 
+  it.each([
+    ["Check freshness", "Allowed: 1–168 hours"],
+    ["Maximum concurrent checks", "Allowed: 1–32 checks"],
+    ["Network timeout", "Allowed: 2–60 seconds"],
+  ])("shows the allowed range of %s, linked to its input (007 T016)", async (name, range) => {
+    mockBackend();
+    renderRoute("/settings");
+    const input = await screen.findByRole("spinbutton", { name });
+    expect(input).toHaveAccessibleDescription(expect.stringContaining(range));
+  });
+
   it("auto-saves a toggle and announces Saved", async () => {
     const calls = mockBackend();
     const { user } = renderRoute("/settings");

@@ -1,11 +1,14 @@
 //! T012 — data store creation, upgrade, and protection (spec FR-013..FR-017, SC-004, SC-007).
 
+mod common;
+
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use rusqlite::Connection;
 use rusqlite_migration::M;
 use sha2::{Digest, Sha256};
+use streamshelf_lib::db::backup::{self, BACKUP_FOLDER};
 use streamshelf_lib::db::{self, DB_FILE_NAME};
 use streamshelf_lib::models::app_status::DataStoreErrorCode;
 
@@ -939,4 +942,98 @@ fn phase5_database_upgrades_to_v6() {
         .query_row("SELECT count(*) FROM channels", [], |r| r.get(0))
         .unwrap();
     assert_eq!(channels, 2);
+}
+
+// ---------------------------------------------------------------------------------------------
+// 007 T012: a checked backup before every data upgrade (research.md R4, data-model.md "Backup").
+
+fn marker_count(path: &Path) -> i64 {
+    let conn =
+        Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
+    conn.query_row(
+        "SELECT COUNT(*) FROM settings WHERE key = 'test_marker'",
+        [],
+        |r| r.get(0),
+    )
+    .unwrap()
+}
+
+#[test]
+fn upgrade_makes_a_checked_backup_first() {
+    let (dir, path) = common::data_dir_at(0);
+    let opened = db::open_verified_with(&path, common::noop_migrations(1)).unwrap();
+    assert_eq!(opened.schema_version, 7);
+    db::close(opened.conn);
+
+    let backups = backup::list_backups(dir.path());
+    assert_eq!(backups.len(), 1);
+    let copy = &backups[0];
+    assert_eq!(copy.schema_version, 6, "the backup holds the old version");
+    assert!(
+        copy.file_name().starts_with("streamshelf-v6-"),
+        "{}",
+        copy.file_name()
+    );
+    assert!(
+        backup::is_readable(&copy.path),
+        "the backup passes quick_check"
+    );
+    assert_eq!(common::user_version(&copy.path), 6);
+    assert_eq!(marker_count(&copy.path), 1, "the backup holds the data");
+    assert_eq!(common::user_version(&path), 7);
+}
+
+#[test]
+fn failed_backup_leaves_data_unchanged() {
+    let (dir, path) = common::data_dir_at(0);
+    // A file where the backup folder should be makes the backup fail.
+    fs::write(dir.path().join(BACKUP_FOLDER), b"not a folder").unwrap();
+    let before = sha256(&path);
+
+    let err = db::open_verified_with(&path, common::noop_migrations(1)).unwrap_err();
+    assert_eq!(err.code, DataStoreErrorCode::BackupFailed);
+    assert_eq!(common::user_version(&path), 6, "the upgrade did not run");
+    assert_eq!(sha256(&path), before, "the data file is unchanged");
+    assert_eq!(marker_count(&path), 1);
+}
+
+#[test]
+fn only_three_backups_are_kept() {
+    let (dir, path) = common::data_dir_at(0);
+    for n in 1..=5 {
+        let opened = db::open_verified_with(&path, common::noop_migrations(n)).unwrap();
+        assert_eq!(opened.schema_version, 6 + n as u32);
+        db::close(opened.conn);
+    }
+    let versions: Vec<u32> = backup::list_backups(dir.path())
+        .iter()
+        .map(|b| b.schema_version)
+        .collect();
+    assert_eq!(versions, [10, 9, 8], "the three newest are kept");
+    assert_eq!(
+        fs::read_dir(dir.path().join(BACKUP_FOLDER))
+            .unwrap()
+            .count(),
+        3
+    );
+}
+
+#[test]
+fn no_backup_for_a_new_or_current_store() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = db_path(&dir);
+    db::close(db::open_verified(&path).unwrap().conn);
+    db::close(db::open_verified(&path).unwrap().conn);
+    assert!(
+        !dir.path().join(BACKUP_FOLDER).exists(),
+        "new, then current"
+    );
+
+    let empty = tempfile::tempdir().unwrap();
+    fs::write(db_path(&empty), b"").unwrap();
+    db::close(db::open_verified(&db_path(&empty)).unwrap().conn);
+    assert!(
+        !empty.path().join(BACKUP_FOLDER).exists(),
+        "an empty file is new"
+    );
 }

@@ -3,4 +3,4 @@
 /**
  * Why the local data store is unavailable (data-model.md `AppStatus.dataStore`).
  */
-export type DataStoreErrorCode = "data_store_corrupt" | "data_store_too_new" | "data_dir_unwritable" | "migration_failed";
+export type DataStoreErrorCode = "data_store_corrupt" | "data_store_too_new" | "data_dir_unwritable" | "migration_failed" | "backup_failed";

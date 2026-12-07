@@ -88,6 +88,9 @@ impl ImportLock {
     }
 }
 
+/// How long closing waits for a stopped scan to end.
+const CLOSE_SCAN_WAIT: Duration = Duration::from_secs(5);
+
 /// The Network timeout setting as a start limit.
 pub(crate) fn start_timeout(settings: &Settings) -> Duration {
     Duration::from_secs(u64::from(settings.network_timeout_secs.unsigned_abs()))
@@ -187,8 +190,10 @@ impl AppState {
         }
     }
 
-    /// State with no usable data store.
+    /// State with no usable data store. `recovery` says what the recovery screen may offer
+    /// (007 research.md R5); with at most 3 backups to check, building it is cheap.
     pub fn failed(code: DataStoreErrorCode, data_dir: String, app_version: String) -> Self {
+        let recovery = db::recovery::recovery_for(code, Some(Path::new(&data_dir)));
         let db = Db::new(None);
         let imports = ImportLock::default();
         Self {
@@ -209,7 +214,7 @@ impl AppState {
                 app_version,
                 schema_version: None,
                 supported_schema_version: db::supported_schema_version(),
-                data_store: DataStoreState::error(code),
+                data_store: DataStoreState::error(code, recovery),
                 data_dir,
             },
         }
@@ -360,6 +365,16 @@ impl AppState {
         self.stop_playback();
         self.scans.cancel_quietly();
         self.logos.cancel_downloads();
+        // 007: let a stopped scan store what it has and record its end before the store
+        // closes; otherwise its last writes fail and log errors (found in M5/M6). A stop ends
+        // within 5 seconds (003 SC-005). The scan runs on the async workers, not this thread.
+        let deadline = std::time::Instant::now() + CLOSE_SCAN_WAIT;
+        while self.scans.is_running() && std::time::Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        if self.scans.is_running() {
+            log::warn!("closing while a scan is still stopping");
+        }
         self.db.close();
     }
 
@@ -411,6 +426,7 @@ impl AppState {
 mod tests {
     use super::*;
     use crate::errors::ErrorCode;
+    use crate::models::app_status::Recovery;
 
     #[test]
     fn initialize_creates_folder_and_reports_ready() {
@@ -507,7 +523,7 @@ mod tests {
         let state = AppState::initialize(&blocker.join("data"), "0.1.0".into());
         assert_eq!(
             state.status().data_store,
-            DataStoreState::error(DataStoreErrorCode::DataDirUnwritable)
+            DataStoreState::error(DataStoreErrorCode::DataDirUnwritable, Recovery::default())
         );
     }
 }

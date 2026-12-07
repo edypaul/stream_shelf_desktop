@@ -89,61 +89,61 @@
 
 ### Tests for User Story 2
 
-- [ ] T011 [P] [US2] Unit tests in `src-tauri/src/db/backup.rs`, following data-model.md "Backup":
+- [X] T011 [P] [US2] Unit tests in `src-tauri/src/db/backup.rs`, following data-model.md "Backup":
   - the file name is `streamshelf-v<from>-<yyyyMMdd-HHmmss>.db`;
   - names sort newest first;
   - pruning keeps 3;
   - a failed write removes the partial file.
-- [ ] T012 [P] [US2] Integration tests in `src-tauri/tests/migrations.rs`, using T003's helpers and an extra migration:
+- [X] T012 [P] [US2] Integration tests in `src-tauri/tests/migrations.rs`, using T003's helpers and an extra migration:
   - `upgrade_makes_a_checked_backup_first`: the backup holds the old version and passes `quick_check`;
   - `failed_backup_leaves_data_unchanged`: `backups` is a file, so the store is in error with data-model.md `DataStoreErrorCode.backup_failed` and the version is unchanged;
   - `only_three_backups_are_kept`;
   - `no_backup_for_a_new_or_current_store`.
-- [ ] T013 [P] [US2] Integration tests in new `src-tauri/tests/recovery.rs`, following data-model.md "Recovery actions":
+- [X] T013 [P] [US2] Integration tests in new `src-tauri/tests/recovery.rs`, following data-model.md "Recovery actions":
   - `restore_latest_moves_damaged_aside`: the kept file is named as in data-model.md "Files in the data folder", and the restored store opens;
   - `skips_a_damaged_backup`;
   - `no_readable_backup_changes_nothing`;
   - `start_empty_keeps_the_damaged_file`;
   - `too_new_is_not_changed`;
   - the recovery flags for each code: data-model.md `Recovery.canRestore`, `Recovery.latestBackupAt`, `Recovery.canStartEmpty`, `Recovery.canOpenFolder`.
-- [ ] T014 [P] [US2] Integration tests in `src-tauri/tests/scan_lifecycle.rs`, following data-model.md "Scan results across gaps" and using the local test servers:
+- [X] T014 [P] [US2] Integration tests in `src-tauri/tests/scan_lifecycle.rs`, following data-model.md "Scan results across gaps" and using the local test servers:
   - `network_loss_mid_scan_ends_offline_without_failures`: the servers stop answering mid-scan, so no new failures are stored and the outcome is `offline`;
   - `brief_failures_mid_scan_are_kept`: fewer than 20 in a row, or one host;
   - `a_suspended_check_is_dropped`: the wall clock is advanced through `ScanTuning`;
   - `no_channel_left_checking`.
-- [ ] T015 [P] [US2] Vitest `src/components/RecoveryScreen.test.tsx` (contracts/ui.md "Recovery screen"):
+- [X] T015 [P] [US2] Vitest `src/components/RecoveryScreen.test.tsx` (contracts/ui.md "Recovery screen"):
   - the buttons shown for each error code;
   - the heading is focused;
   - Start with empty data asks for confirmation;
   - Restore shows "Restoring…" and disables the buttons;
   - errors appear in an alert;
   - Quit and Open folder call their commands.
-- [ ] T016 [P] [US2] Vitest in `src/features/settings/SettingsPage.test.tsx`: each number setting shows "Allowed: <min>–<max> <unit>", linked through `aria-describedby` (FR-012, research.md R17).
+- [X] T016 [P] [US2] Vitest in `src/features/settings/SettingsPage.test.tsx`: each number setting shows "Allowed: <min>–<max> <unit>", linked through `aria-describedby` (FR-012, research.md R17).
 
 ### Implementation for User Story 2
 
-- [ ] T017 [US2] In `src-tauri/src/models/app_status.rs`, add data-model.md `DataStoreErrorCode.backup_failed` with its message from the data-model table. Add the `Recovery` struct (data-model.md `Recovery.canRestore`, `Recovery.latestBackupAt`, `Recovery.canStartEmpty`, `Recovery.canOpenFolder`) and the `recovery` field on `DataStoreState::Error`. Update the `data_store_corrupt` message to the data-model text.
-- [ ] T018 [US2] Implement `src-tauri/src/db/backup.rs` (research.md R4). The file name carries data-model.md `Backup.schemaVersion` and `Backup.createdAt`, and at most 3 backups are kept (data-model.md "Backup"):
+- [X] T017 [US2] In `src-tauri/src/models/app_status.rs`, add data-model.md `DataStoreErrorCode.backup_failed` with its message from the data-model table. Add the `Recovery` struct (data-model.md `Recovery.canRestore`, `Recovery.latestBackupAt`, `Recovery.canStartEmpty`, `Recovery.canOpenFolder`) and the `recovery` field on `DataStoreState::Error`. Update the `data_store_corrupt` message to the data-model text.
+- [X] T018 [US2] Implement `src-tauri/src/db/backup.rs` (research.md R4). The file name carries data-model.md `Backup.schemaVersion` and `Backup.createdAt`, and at most 3 backups are kept (data-model.md "Backup"):
   - `backup_before_upgrade(conn, data_dir, from_version)`: `VACUUM INTO` the dated file, reopen it read-only and run `quick_check`, and delete it on failure;
   - `list_backups(data_dir)`, newest first;
   - `prune(data_dir, keep = 3)`.
-- [ ] T019 [US2] In `src-tauri/src/db/mod.rs`, call the backup in `open_verified_with` after the integrity check when the store's version is ≥ 1 and below the target. On failure, return `backup_failed` without migrating. Prune after a successful upgrade. `open_verified_with` needs the data folder: derive it from `path.parent()`.
-- [ ] T020 [US2] Implement `src-tauri/src/db/recovery.rs` (research.md R5):
+- [X] T019 [US2] In `src-tauri/src/db/mod.rs`, call the backup in `open_verified_with` after the integrity check when the store's version is ≥ 1 and below the target. On failure, return `backup_failed` without migrating. Prune after a successful upgrade. `open_verified_with` needs the data folder: derive it from `path.parent()`.
+- [X] T020 [US2] Implement `src-tauri/src/db/recovery.rs` (research.md R5):
   - `move_aside(data_dir, now)`, which renames the db and its `-wal` and `-shm` files to the data-model.md "Kept damaged file" names;
   - `restore_latest(data_dir, now)`, which picks the newest backup that passes `quick_check`, moves the damaged file aside and copies the backup in, or fails with "No backup could be read." without moving anything;
   - `start_empty(data_dir, now)`;
   - `recovery_for(code, data_dir)`, which builds `Recovery`. data-model.md `Recovery.canRestore` is true only when a backup passes `quick_check` at this point; with at most 3 backups this is cheap. Restore still re-checks when chosen.
-- [ ] T021 [US2] In `src-tauri/src/state.rs`, fill `recovery` in every failed state through `recovery::recovery_for`.
-- [ ] T022 [US2] In `src-tauri/src/commands/app.rs`, add `recover_data_store(action)`, `open_data_folder` and `quit_app`, as in contracts/commands.md. Recovery runs in `spawn_blocking`, then `app.restart()`. Log the action and the backup version only. Register them in `src-tauri/src/lib.rs`.
-- [ ] T023 [US2] Scan guard (research.md R6):
+- [X] T021 [US2] In `src-tauri/src/state.rs`, fill `recovery` in every failed state through `recovery::recovery_for`.
+- [X] T022 [US2] In `src-tauri/src/commands/app.rs`, add `recover_data_store(action)`, `open_data_folder` and `quit_app`, as in contracts/commands.md. Recovery runs in `spawn_blocking`, then `app.restart()`. Log the action and the backup version only. Register them in `src-tauri/src/lib.rs`.
+- [X] T023 [US2] Scan guard (research.md R6):
   - in `src-tauri/src/scan/mod.rs`, add a wall-clock source to `ScanTuning` (system time by default; tests can advance it);
   - in `src-tauri/src/scan/writer.rs`, hold results once 20 network failures in a row have been seen on 3 or more hosts;
   - in `src-tauri/src/scan/run.rs`, probe when the hold fills or when a check overran its timeout by more than 30 s by the wall clock. If offline, drop the held results and end `offline`; otherwise commit them and continue.
 
   Reuse the existing probe and "checking" restore paths. Add writer unit tests for the streak.
-- [ ] T024 [US2] Add wrappers `recoverDataStore`, `openDataFolder` and `quitApp` in `src/lib/tauri.ts`.
-- [ ] T025 [US2] Implement `src/components/RecoveryScreen.tsx` as in contracts/ui.md "Recovery screen". Leave room for the Save diagnostics report… button, which T031 adds. Use it in `src/app/App.tsx` in place of `ErrorScreen`, delete `src/components/ErrorScreen.tsx`, and update `src/app/App.test.tsx`.
-- [ ] T026 [US2] Show the allowed range in `src/features/settings/SettingField.tsx` (`Hints`), from each field's `min` and `max`, with units.
+- [X] T024 [US2] Add wrappers `recoverDataStore`, `openDataFolder` and `quitApp` in `src/lib/tauri.ts`.
+- [X] T025 [US2] Implement `src/components/RecoveryScreen.tsx` as in contracts/ui.md "Recovery screen". Leave room for the Save diagnostics report… button, which T031 adds. Use it in `src/app/App.tsx` in place of `ErrorScreen`, delete `src/components/ErrorScreen.tsx`, and update `src/app/App.test.tsx`.
+- [X] T026 [US2] Show the allowed range in `src/features/settings/SettingField.tsx` (`Hints`), from each field's `min` and `max`, with units.
 
 **Checkpoint**: US1 + US2 = MVP. Data survives upgrades, damage and sleep.
 

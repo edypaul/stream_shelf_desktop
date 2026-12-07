@@ -1,8 +1,12 @@
 //! Opening folders and web pages in the system shell (specs/007-release-hardening research.md
 //! R8). Called from commands only: the webview has no opener permission. Logs never carry a
 //! path, and for a web page only its host.
+//!
+//! The shell call must not run on the main thread: a sync Tauri command runs there, and
+//! `ShellExecuteW` on the thread WebView2 draws on can stall the window (it went black in
+//! manual check M5). Commands use the `*_off_main` helpers, which run it on a blocking worker.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use tauri::{AppHandle, Runtime};
 use tauri_plugin_opener::OpenerExt;
@@ -27,6 +31,27 @@ pub fn open_folder<R: Runtime>(app: &AppHandle<R>, dir: &Path, what: &str) -> Re
         })?;
     log::info!("{what} folder opened");
     Ok(())
+}
+
+/// [`open_folder`] on a blocking worker thread, for async commands.
+pub async fn open_folder_off_main<R: Runtime>(
+    app: AppHandle<R>,
+    dir: PathBuf,
+    what: &'static str,
+) -> Result<(), AppError> {
+    tauri::async_runtime::spawn_blocking(move || open_folder(&app, &dir, what))
+        .await
+        .map_err(AppError::internal)?
+}
+
+/// [`open_web_page`] on a blocking worker thread, for async commands.
+pub async fn open_web_page_off_main<R: Runtime>(
+    app: AppHandle<R>,
+    raw: String,
+) -> Result<String, AppError> {
+    tauri::async_runtime::spawn_blocking(move || open_web_page(&app, &raw))
+        .await
+        .map_err(AppError::internal)?
 }
 
 /// `raw` as a web page address the shell may open: http or https with a host, nothing else.
