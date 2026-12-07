@@ -35,7 +35,7 @@ Build steps live in `docs/RELEASE.md`: `npm run tauri build`, then
 |---|---|---|
 | P1 | Installs without an administrator prompt on a standard account | Manual M1 |
 | P2 | Installing a newer version keeps `%APPDATA%\dev.streamshelf.desktop` unchanged | Manual M2 |
-| P3 | Installing an older version over a newer one is refused | Manual M2 |
+| P3 | Installing an older version over a newer one is warned about: the installer says a newer version is installed and goes on only by uninstalling it first ("Do not uninstall" is disabled). Data is kept, and the older app refuses data too new for it without changing it | Manual M2 |
 | P4 | Uninstall keeps data by default; "Delete the application data" removes `%APPDATA%\dev.streamshelf.desktop` and `%LOCALAPPDATA%\dev.streamshelf.desktop` | Manual M3 |
 | P5 | The installer asks to close a running StreamShelf | Manual M1 |
 | P6 | This release adds no network traffic. The app still contacts only what earlier phases allow: start-up checks after the first-run notice (which can be turned off), web sources the user added, streams the user plays, and logos when turned on. There is no update check and no telemetry | Manual M1 (log), existing tests |

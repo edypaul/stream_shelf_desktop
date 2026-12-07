@@ -33,7 +33,12 @@ Several Phase 7 items were delivered by earlier phases. This feature keeps them 
     script. The spec's wording "Also remove my StreamShelf data" describes the option; the label
     is the installer's own.
   - Tauri's NSIS template detects a running copy and asks the user to close it (edge case).
-  - `allowDowngrades: false` makes the installer refuse an older version over a newer one
+  - `allowDowngrades: false` makes the graphical installer warn that a newer version is
+    installed and offer only "Uninstall before installing"; "Do not uninstall" is disabled.
+    Silent, passive and update installs stop outright. Checked in M2 (2026-12-07): a strict
+    refusal in the graphical installer would need a forked NSIS template, and it is not needed
+    to protect data. The uninstall keeps the data folder, and an older app refuses data that is
+    too new for it without changing it. FR-002 allows "refused or warned about".
     (FR-002).
   - Changing the identifier would orphan existing data folders; keeping it costs nothing.
 - **Alternatives considered**: MSI (WiX) installs per machine and needs administrator rights;

@@ -57,25 +57,25 @@
 
 ## Phase 3: User Story 1 - Install, upgrade and uninstall safely (Priority: P1) 🎯 MVP
 
-**Goal**: A per-user installer that upgrades in place, refuses downgrades and keeps data on uninstall unless asked.
+**Goal**: A per-user installer that upgrades in place, warns before a downgrade and keeps data on uninstall unless asked.
 
 **Independent Test**: quickstart.md M1–M3 on a standard Windows account.
 
 ### Tests for User Story 1
 
-- [ ] T006 [P] [US1] Add a Rust unit test in `src-tauri/src/lib.rs` (or a new `src-tauri/tests/release_config.rs`) that reads `tauri.conf.json` and checks the values in contracts/release.md "Installer configuration": targets `["nsis"]`, `installMode` `"currentUser"`, `allowDowngrades` `false`. It also checks that the version equals `Cargo.toml`'s and `package.json`'s.
+- [X] T006 [P] [US1] Add a Rust unit test in `src-tauri/src/lib.rs` (or a new `src-tauri/tests/release_config.rs`) that reads `tauri.conf.json` and checks the values in contracts/release.md "Installer configuration": targets `["nsis"]`, `installMode` `"currentUser"`, `allowDowngrades` `false`. It also checks that the version equals `Cargo.toml`'s and `package.json`'s.
 
 ### Implementation for User Story 1
 
-- [ ] T007 [US1] Set the bundle configuration in `src-tauri/tauri.conf.json` as in contracts/release.md (research.md R1). Keep the identifier `dev.streamshelf.desktop`.
-- [ ] T008 [P] [US1] Write `docs/RELEASE.md`:
+- [X] T007 [US1] Set the bundle configuration in `src-tauri/tauri.conf.json` as in contracts/release.md (research.md R1). Keep the identifier `dev.streamshelf.desktop`.
+- [X] T008 [P] [US1] Write `docs/RELEASE.md`:
   - build with `npm run tauri build`;
   - where the installer is written;
   - make the checksum with `Get-FileHash -Algorithm SHA256`, in the `.sha256` format from contracts/release.md;
   - test M1–M3 before publishing;
   - signing later through `bundle.windows.signCommand` (research.md R2).
-- [ ] T009 [P] [US1] Create `RELEASE_NOTES.md` with an "Unreleased" section, a signing-status paragraph and SmartScreen instructions (More info → Run anyway; compare the checksum), and a note that the app has no update check and where new installers will be published (research.md R2, R3). The 1.0.0 contents are finished in T050.
-- [ ] T010 [US1] Build the installer once (`npm run tauri build`) and confirm it is produced with the expected name. Record the size and the build time in `specs/007-release-hardening/validation.md` (created here, completed in T053).
+- [X] T009 [P] [US1] Create `RELEASE_NOTES.md` with an "Unreleased" section, a signing-status paragraph and SmartScreen instructions (More info → Run anyway; compare the checksum), and a note that the app has no update check and where new installers will be published (research.md R2, R3). The 1.0.0 contents are finished in T050.
+- [X] T010 [US1] Build the installer once (`npm run tauri build`) and confirm it is produced with the expected name. Record the size and the build time in `specs/007-release-hardening/validation.md` (created here, completed in T053).
 
 **Checkpoint**: an installer exists; M1–M3 can be run.
 

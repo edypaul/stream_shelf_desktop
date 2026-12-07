@@ -11,7 +11,7 @@
 Make StreamShelf ready for a first Windows release, without changing the schema.
 
 - **Installer** ([research.md](research.md) R1–R3): a current-user NSIS installer.
-  - Upgrades keep data; downgrades are refused; uninstall keeps data unless the user ticks
+  - Upgrades keep data; downgrades are warned about and need an uninstall first; uninstall keeps data unless the user ticks
     the remove option.
   - The first release is unsigned, with a published SHA-256 and the SmartScreen behaviour
     explained.
