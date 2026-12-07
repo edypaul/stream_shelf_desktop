@@ -20,4 +20,5 @@ export const NAV_LABELS = [
   "My Playlists",
   "Recently Played",
   "Settings",
+  "Help",
 ] as const;

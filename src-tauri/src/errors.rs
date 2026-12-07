@@ -145,6 +145,11 @@ impl AppError {
         )
     }
 
+    /// A folder or web page that the system shell would not open (specs/007 contracts/commands.md).
+    pub fn open_failed(message: impl Into<String>) -> Self {
+        Self::plain(ErrorCode::Internal, message)
+    }
+
     pub fn busy() -> Self {
         Self::plain(
             ErrorCode::Busy,

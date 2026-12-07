@@ -25,12 +25,12 @@
 
 **Purpose**: Dependencies, module skeletons, test helpers.
 
-- [ ] T001 Add `tauri-plugin-opener` and, as a `[target.'cfg(windows)'.dependencies]` entry, `windows-registry` to `src-tauri/Cargo.toml` (research.md R7–R9). Register the opener plugin in `src-tauri/src/lib.rs` with a comment that it is used from Rust only. Confirm `src-tauri/capabilities/` is unchanged.
-- [ ] T002 Create empty module skeletons with doc comments (Tauri-free where plan.md says so) and declare them:
+- [X] T001 Add `tauri-plugin-opener` and, as a `[target.'cfg(windows)'.dependencies]` entry, `windows-registry` to `src-tauri/Cargo.toml` (research.md R7–R9). Register the opener plugin in `src-tauri/src/lib.rs` with a comment that it is used from Rust only. Confirm `src-tauri/capabilities/` is unchanged.
+- [X] T002 Create empty module skeletons with doc comments (Tauri-free where plan.md says so) and declare them:
   - `src-tauri/src/db/backup.rs` and `src-tauri/src/db/recovery.rs` (in `db/mod.rs`)
   - `src-tauri/src/diagnostics/mod.rs` with `report.rs` and `redact.rs`, and `src-tauri/src/display.rs` (in `lib.rs`)
   - `src/lib/shortcuts.ts`, `src/components/RecoveryScreen.tsx`, `src/components/ShortcutsDialog.tsx`, `src/features/help/HelpPage.tsx`
-- [ ] T003 [P] Extend `src-tauri/tests/common/mod.rs` with data-folder helpers:
+- [X] T003 [P] Extend `src-tauri/tests/common/mod.rs` with data-folder helpers:
   - a temp data folder holding a store at a chosen schema version (built through `db::open_verified_with` and an extra no-op migration);
   - `write_damaged_db(dir)` (a SQLite header followed by garbage);
   - `set_user_version(path, v)`;
@@ -44,12 +44,12 @@
 
 **⚠️ CRITICAL**: No user story work can begin until this phase is complete.
 
-- [ ] T004 Add `src-tauri/src/commands/shell.rs` (declared in `commands/mod.rs`) with helpers that:
+- [X] T004 Add `src-tauri/src/commands/shell.rs` (declared in `commands/mod.rs`) with helpers that:
   - open a folder through `tauri-plugin-opener`'s Rust API;
   - open an http(s) URL, refusing any other scheme.
 
   Errors are "The folder couldn't be opened." and "The page couldn't be opened." (contracts/commands.md). Logs carry no path, and for a URL only the host. Add a unit test for the scheme check.
-- [ ] T005 [P] Add the `#/help` route in `src/app/router.tsx` with a placeholder `HelpPage` (heading "Help", focusable `h1`). Add the **Help** item (question-mark icon) as the last entry in `src/components/NavSidebar.tsx`. Update `NAV_LABELS` in `src/test/renderRoute.tsx` and the sidebar tests in `src/components/NavSidebar.test.tsx`.
+- [X] T005 [P] Add the `#/help` route in `src/app/router.tsx` with a placeholder `HelpPage` (heading "Help", focusable `h1`). Add the **Help** item (question-mark icon) as the last entry in `src/components/NavSidebar.tsx`. Update `NAV_LABELS` in `src/test/renderRoute.tsx` and the sidebar tests in `src/components/NavSidebar.test.tsx`.
 
 **Checkpoint**: Foundation ready; user stories can start.
 

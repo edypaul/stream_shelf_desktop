@@ -834,3 +834,71 @@ pub async fn serve_mp4(server: &MockServer, p: &str, len: usize) -> Arc<Vec<u8>>
         .await;
     body
 }
+
+// ---------------------------------------------------------------------------------------------
+// 007 data-folder helpers (tasks T003): stores at a chosen version, damaged files, log folders.
+
+/// `n` migrations that change nothing but the version, for simulating future upgrades.
+pub fn noop_migrations(n: usize) -> Vec<rusqlite_migration::M<'static>> {
+    (0..n)
+        .map(|i| {
+            let sql: &'static str = Box::leak(
+                format!("CREATE TABLE test_noop_{i} (x INTEGER) STRICT;").into_boxed_str(),
+            );
+            rusqlite_migration::M::up(sql)
+        })
+        .collect()
+}
+
+/// A temp data folder holding `streamshelf.db` at the supported version plus `extra` no-op
+/// migrations, with one setting row so a copy can be told apart from an empty store.
+pub fn data_dir_at(extra: usize) -> (tempfile::TempDir, PathBuf) {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join(streamshelf_lib::db::DB_FILE_NAME);
+    let opened = streamshelf_lib::db::open_verified_with(&path, noop_migrations(extra)).unwrap();
+    opened
+        .conn
+        .execute(
+            "INSERT INTO settings (key, value, updated_at) VALUES ('test_marker', '1', '2026-12-07')",
+            [],
+        )
+        .unwrap();
+    streamshelf_lib::db::close(opened.conn);
+    (dir, path)
+}
+
+/// Replace the file at `path` with one that has a SQLite header and nothing readable after it.
+pub fn write_damaged_db(path: &Path) {
+    let mut bytes = b"SQLite format 3\0".to_vec();
+    bytes.extend(std::iter::repeat_n(0xA5u8, 8192));
+    std::fs::write(path, bytes).unwrap();
+    for suffix in ["-wal", "-shm"] {
+        let _ = std::fs::remove_file(format!("{}{suffix}", path.display()));
+    }
+}
+
+/// Set `PRAGMA user_version` of the store at `path`.
+pub fn set_user_version(path: &Path, version: i64) {
+    let conn = rusqlite::Connection::open(path).unwrap();
+    conn.pragma_update(None, "user_version", version).unwrap();
+}
+
+/// The `PRAGMA user_version` of the store at `path`, opened read-only.
+pub fn user_version(path: &Path) -> i64 {
+    let conn =
+        rusqlite::Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+            .unwrap();
+    conn.pragma_query_value(None, "user_version", |r| r.get(0))
+        .unwrap()
+}
+
+/// A temp log folder with the given files, oldest first, each holding its lines.
+pub fn log_dir_with(files: &[(&str, &[&str])]) -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    for (name, lines) in files {
+        let mut text = lines.join("\n");
+        text.push('\n');
+        std::fs::write(dir.path().join(name), text).unwrap();
+    }
+    dir
+}

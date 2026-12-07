@@ -9,10 +9,10 @@ function navLinks() {
 }
 
 describe("NavSidebar", () => {
-  it("lists the eight sections in the contract order", () => {
+  it("lists the nine sections in the contract order", () => {
     renderRoute("/");
     const links = navLinks();
-    expect(links).toHaveLength(8);
+    expect(links).toHaveLength(9);
     NAV_LABELS.forEach((label, i) => expect(links[i]).toHaveAccessibleName(label));
   });
 
@@ -34,7 +34,7 @@ describe("NavSidebar", () => {
     await user.keyboard("{ArrowDown}");
     expect(links[1]).toHaveFocus();
     await user.keyboard("{ArrowUp}{ArrowUp}");
-    expect(links[7]).toHaveFocus();
+    expect(links[links.length - 1]).toHaveFocus();
     await user.keyboard("{ArrowDown}");
     expect(links[0]).toHaveFocus();
   });

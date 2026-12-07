@@ -27,6 +27,8 @@ rusqlite_migration = "2.9.0"
 ts-rs = "12.0.1"
 rusqlite = { version = "0.43", features = ["bundled"] }
 tauri-plugin-dialog = "2"
+# 007 research.md R8: opens folders and terms pages from Rust only; no capability is granted.
+tauri-plugin-opener = "2"
 url = "2"
 unicode-normalization = "0.1.26"
 regex = "1"
@@ -41,6 +43,10 @@ tokio-util = "0.7"
 roxmltree = "0.20"
 # Phase 4 logos (research.md R7): image dimensions from headers only.
 imagesize = "0.15"
+
+# 007 research.md R7, R9: Windows version for the diagnostics report and the Text size setting.
+[target.'cfg(windows)'.dependencies]
+windows-registry = "0.6"
 
 [dev-dependencies]
 tempfile = "3"

@@ -1,6 +1,7 @@
 import type { KeyboardEvent } from "react";
 import { NavLink } from "react-router";
 import {
+  CircleHelp,
   Clapperboard,
   Compass,
   Globe,
@@ -25,6 +26,8 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { to: "/playlists", label: "My Playlists", icon: ListVideo },
   { to: "/recent", label: "Recently Played", icon: History },
   { to: "/settings", label: "Settings", icon: Settings },
+  // specs/007-release-hardening contracts/ui.md "Help"
+  { to: "/help", label: "Help", icon: CircleHelp },
 ];
 
 /** Arrow Up/Down (wrapping), Home and End move focus between nav links. */

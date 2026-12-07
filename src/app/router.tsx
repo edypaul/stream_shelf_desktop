@@ -3,6 +3,7 @@ import { AppShell } from "../components/AppShell";
 import { CountriesPage } from "../features/countries/CountriesPage";
 import { DiscoverPage } from "../features/discover/DiscoverPage";
 import { GenresPage } from "../features/genres/GenresPage";
+import { HelpPage } from "../features/help/HelpPage";
 import { HomePage } from "../features/home/HomePage";
 import { LanguagesPage } from "../features/languages/LanguagesPage";
 import { PlaylistPage } from "../features/playlists/PlaylistPage";
@@ -28,6 +29,8 @@ export const routes: RouteObject[] = [
       { path: "settings", element: <SettingsPage /> },
       // specs/002-catalog-ingestion/contracts/ui.md
       { path: "settings/sources/:sourceId", element: <SourceChannelsPage /> },
+      // specs/007-release-hardening contracts/ui.md "Help"
+      { path: "help", element: <HelpPage /> },
       { path: "*", element: <Navigate to="/" replace /> },
     ],
   },

@@ -8,4 +8,5 @@ pub mod playlists;
 pub mod portability;
 pub mod scan;
 pub mod settings;
+pub mod shell;
 pub mod sources;

@@ -144,8 +144,8 @@ describe("ScanStatusIndicator", () => {
 
   it("is reached after the navigation items", async () => {
     const { user } = await shown(makeScanStatus());
-    await user.click(screen.getByRole("link", { name: "Settings" }));
-    screen.getByRole("link", { name: "Settings" }).focus();
+    await user.click(screen.getByRole("link", { name: "Help" }));
+    screen.getByRole("link", { name: "Help" }).focus();
     await user.tab();
     expect(within(indicator()).getByRole("button", { name: "Check now" })).toHaveFocus();
   });

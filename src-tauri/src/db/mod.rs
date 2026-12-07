@@ -6,11 +6,13 @@
 //! 3. `PRAGMA quick_check`; reject if not `ok`
 //! 4. only then: WAL mode, foreign keys, pending migrations (each in a transaction)
 
+pub mod backup;
 pub mod channels;
 pub mod discover;
 pub mod health;
 pub mod history;
 pub mod playlists;
+pub mod recovery;
 pub mod scans;
 pub mod settings;
 pub mod sources;

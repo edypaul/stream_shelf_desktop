@@ -7,7 +7,9 @@
 pub mod catalog_fetch;
 pub mod commands;
 pub mod db;
+pub mod diagnostics;
 pub mod discovery;
+pub mod display;
 pub mod errors;
 pub mod ingest;
 pub mod logos;
@@ -63,6 +65,14 @@ pub fn run() {
         // Native file picker, used only from Rust commands; no dialog permission is
         // granted to the webview (research.md R2).
         .plugin(tauri_plugin_dialog::init())
+        // Opens folders and web pages in the system shell, called from Rust commands only; the
+        // webview gets no opener permission (007 research.md R8).
+        .plugin(
+            tauri_plugin_opener::Builder::new()
+                // No script in the webview: links there are never handed to the shell.
+                .open_js_links_on_click(false)
+                .build(),
+        )
         // Opt-in channel logos (004 research.md R6): `http://logo.localhost/<channel_id>`.
         // Answered by the Tauri-free `LogoService`; 404 at once while logos are off.
         .register_asynchronous_uri_scheme_protocol("logo", |ctx, request, responder| {
