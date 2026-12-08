@@ -43,7 +43,7 @@
 
 - [ ] T003 Add the types in `src-tauri/src/models/home.rs`, exported with ts-rs: data-model.md `HomeView` (`HomeView.state`, `HomeView.library`, `HomeView.hero`, `HomeView.rows`), `HomeState` (`no_sources | all_off | ready`), `LibrarySummary` (`LibrarySummary.sources`, `LibrarySummary.enabledSources`, `LibrarySummary.channels`, `LibrarySummary.checked`, `LibrarySummary.playable`, `LibrarySummary.lastCheckedAt`), `HomeHero` tagged by `kind` (`continue_watching` with `HomeHero.card` and `HomeHero.playedAt`; `featured` with `HomeHero.card`; `none`) and `HomeRow` tagged by `kind` (`recently_played`, `playlists`, `genre`, `recently_added`, with the fields in data-model.md "HomeRow"). Serialize in camelCase like the other models.
 - [ ] T004 [P] In `src-tauri/src/db/discover.rs`, make the Reliability `ORDER BY` expression, `CARD_COLUMNS` and the `card` row mapper available to `db::home` (`pub(crate)`), without changing Discover's behaviour.
-- [ ] T005 Unit tests first in `src-tauri/src/db/home.rs` for the library state: no sources → `no_sources`; sources all turned off → `all_off`; otherwise `ready`; data-model.md `LibrarySummary` counts (primary channels only, `checked`, `playable`, newest `lastCheckedAt`); `hero` null and `rows` empty when not `ready`.
+- [ ] T005 Unit tests first in `src-tauri/src/db/home.rs` for the library state: no sources → `no_sources`; sources all turned off → `all_off`; otherwise `ready`; data-model.md `LibrarySummary` counts (primary channels only, `checked`, `playable`, newest `lastCheckedAt`); `hero` null when not `ready`; data-model.md `HomeView.rows` empty for `no_sources` and holding at most the `playlists` row for `all_off`.
 - [ ] T006 Implement `db::home::home(conn) -> HomeView` in `src-tauri/src/db/home.rs` with the state and `LibrarySummary` (research.md R7), `hero` and `rows` left empty for the stories, and the constants data-model.md `HOME_ROW_ITEMS = 12` and `HOME_GENRES`. One `pub fn`, no Tauri types.
 - [ ] T007 Wire the command: `AppState::home()` in `src-tauri/src/state/home.rs` (under `with_db`), `get_home` in `src-tauri/src/commands/home.rs` with the debug log `home loaded state=<state> rows=<n> ms=<n>` (contracts/commands.md), registered in `src-tauri/src/lib.rs`; `getHome()` in `src/lib/tauri.ts`; `homeStore.ts` with `view`, `loading`, `error`, `load()` (data-model.md "Frontend state"). Run `cargo test` once to regenerate the bindings.
 
@@ -71,7 +71,7 @@
 
 ### Implementation for User Story 1
 
-- [ ] T010 [US1] In `src-tauri/src/db/home.rs`, fill data-model.md `HomeHero` kind `continue_watching` and the `recently_played` `HomeRow` from `history::list_recent(conn, 0, 200)` (research.md R4): the row is the first `HOME_ROW_ITEMS` entries plus `total`; the hero is the first entry with a `channelId`, turned into a `ChannelCard` by ID with the shared card mapper. Both absent when history is off or empty.
+- [ ] T010 [US1] In `src-tauri/src/db/home.rs`, fill data-model.md `HomeHero` kind `continue_watching` and the `recently_played` `HomeRow` from `history::list_recent(conn, 0, 200)` (research.md R4): the row's data-model.md `HomeRow.items` are the first `HOME_ROW_ITEMS` (12) entries and `HomeRow.total` the number of history rows; the hero is the first entry with a `channelId`, turned into a `ChannelCard` by ID with the shared card mapper. Both absent when history is off or empty.
 - [ ] T011 [US1] `src/features/home/HomeRow.tsx`: a `section` with an `h2`, a **See all** link named "See all <title>", and a list named by the title; items wrap (no sideways scrolling); roving `tabIndex` with arrow keys across wrapped lines, Home/End and Enter (research.md R9). Channel items reuse `ChannelCard` from `src/features/discover/ChannelCard.tsx`; Recently Played items reuse the Recently Played item content.
 - [ ] T012 [US1] `src/features/home/HomeHero.tsx` for `continue_watching` and `featured` (contracts/ui.md "Hero"): logo or initials, name, country, `HealthChip`, "checked … ago", "Played … ago" when present, **Play** (player store, opener = the button) and **Details** (`ChannelDetailPanel`, focus returns on close). The layout stacks at narrow widths and 200% text.
 - [ ] T013 [US1] Render the hero and the Recently Played row in `src/features/home/HomePage.tsx` from `homeStore`, loading on mount. Reload when the player store's `historyVersion` changes or history is cleared (research.md R8).
@@ -96,7 +96,7 @@
 
 ### Implementation for User Story 4
 
-- [ ] T015 [US4] Replace the placeholder in `src/features/home/HomePage.tsx` with the state switch from contracts/ui.md "States": the welcome panel, the all-off panel and the hero `none` panel. **Add a source** and **Manage sources** open `#/settings` with focus moved to the Sources heading; "How it works" opens `#/help` at Getting started. Keep the page `h1` "Home" for Ctrl+1.
+- [ ] T015 [US4] Replace the placeholder in `src/features/home/HomePage.tsx` with the state switch from contracts/ui.md "States": the welcome panel, the all-off panel and the hero `none` panel. **Add a source** and **Manage sources** open `#/settings` with focus moved to the Sources heading; "How it works" opens `#/help` at Getting started. Both pass the target section in the router's location state, and `src/features/settings/SettingsPage.tsx` and `src/features/help/HelpPage.tsx` gain a small effect that scrolls to that section and focuses its heading (as `DiscoverPage.tsx` does for its search), each with a Vitest case in its existing test file. Keep the page `h1` "Home", visually hidden, for Ctrl+1.
 - [ ] T016 [US4] In `src-tauri/src/db/home.rs`, return data-model.md `HomeHero` kind `none` when the state is `ready` and there is neither a continue-watching entry nor a Working channel, and extend T005's tests to cover it.
 
 **Checkpoint**: MVP: US1 + US4. Home is correct in every state.
@@ -115,17 +115,19 @@
   - `featured_is_the_most_reliable_working_channel` (Working only, Reliability order) and `no_working_channel_means_no_featured`;
   - `genre_rows_hold_only_playable_channels_once_per_stream`: rows in the order News, Movies, Sports, Music, Kids; only Working and Unstable; Discover's Reliability order; a stream in two sources once; at most 12 with `more` set when a 13th exists;
   - `empty_genre_has_no_row`; `general_channels_are_in_no_genre_row`;
-  - `recently_added_skips_not_working`: newest `created_at` first, Not checked yet included, Not working excluded.
+  - `recently_added_skips_not_working`: newest `created_at` first, Not checked yet included, Not working excluded;
+  - `rows_come_in_the_fr003_order`: with history, playlists and every genre, the row kinds are Recently Played, My Playlists, News, Movies, Sports, Music, Kids, Recently added.
 - [ ] T018 [P] [US2] Vitest in `src/features/home/HomePage.test.tsx`:
   - the Featured hero; each genre row's **See all** calls `showOnly("genre", <genre>)` and goes to `#/discover`; Recently added's **See all** calls `showSorted("recently_added")`;
-  - a `channel-health-updated` batch changes a card's chip on Home without changing row membership or order (FR-013).
+  - a `channel-health-updated` batch changes a card's chip on Home without changing row membership or order (FR-013);
+  - with Show channel logos off, Home's cards request no logo (FR-016, SC-005).
 
 ### Implementation for User Story 2
 
 - [ ] T019 [US2] In `src-tauri/src/db/home.rs`:
   - data-model.md `HomeHero` kind `featured`: the first primary `healthy` channel in the Reliability order, `LIMIT 1` (research.md R3);
-  - the five `genre` `HomeRow`s from one query ranked with `ROW_NUMBER() OVER (PARTITION BY genre ORDER BY <Reliability>)`, ranks 1–13, primary channels with health `healthy` or `degraded` (research.md R2);
-  - the `recently_added` `HomeRow`: primary, `health_status <> 'unavailable'`, `created_at DESC, sort_name, id`, `LIMIT 13` (research.md R5).
+  - the five `genre` `HomeRow`s from one query ranked with `ROW_NUMBER() OVER (PARTITION BY genre ORDER BY <Reliability>)`, ranks 1–13, primary channels with health `healthy` or `degraded`, giving each row's data-model.md `HomeRow.genre`, `HomeRow.items` (at most 12) and `HomeRow.more` (a 13th exists) (research.md R2);
+  - the `recently_added` `HomeRow`: primary, `health_status <> 'unavailable'`, `created_at DESC, sort_name, id`, `LIMIT 13`, giving `HomeRow.items` (at most 12) and `HomeRow.more` (research.md R5).
 - [ ] T020 [P] [US2] Add `showSorted(sort, health?)` to `src/stores/discoverStore.ts`: default query with that sort, and the health filter when given (research.md R10). Test it in the existing Discover store tests.
 - [ ] T021 [US2] Render the Featured hero, the genre rows and Recently added in `src/features/home/HomePage.tsx` with T011's `HomeRow`. Apply the scan store's live health to cards on Home with `patchChannel` (research.md R8); rows change only on `load()`.
 
@@ -145,12 +147,12 @@
 - [ ] T023 [P] [US3] Vitest in `src/features/home/HomePage.test.tsx`:
   - status line texts for checked, never checked, and running (contracts/ui.md "Status line"); **Check now** and **Stop** go through the scan store; the "nothing working" note links to Discover with health All;
   - the My Playlists row shows names and "N channels", opens a playlist, and **See all** goes to `#/playlists`;
-  - when a check ends, Home reloads once and announces "Home updated." politely (FR-020).
+  - when a check ends, and when history is cleared, Home reloads once and announces "Home updated." politely (FR-020).
 
 ### Implementation for User Story 3
 
-- [ ] T024 [US3] Add `recent(conn, limit)` to `src-tauri/src/db/playlists.rs` (ordered `updated_at DESC, name_key`, with entry counts and the total; unit test there), and fill the `playlists` `HomeRow` in `src-tauri/src/db/home.rs` for the `ready` and `all_off` states (research.md R6).
-- [ ] T025 [US3] `src/features/home/HomeStatus.tsx`: counts and "Last checked … ago" or "Not checked yet" from data-model.md `LibrarySummary`, the running state, **Check now** and **Stop** from the scan store (so the first-run notice still applies), and the FR-015 note with **Show all channels** (`showSorted` with health All).
+- [ ] T024 [US3] Add `recent(conn, limit)` to `src-tauri/src/db/playlists.rs` (ordered `updated_at DESC, name_key`, with entry counts and the total; unit test there), and fill the `playlists` `HomeRow` in `src-tauri/src/db/home.rs` for the `ready` and `all_off` states: data-model.md `HomeRow.items` (at most 12) and `HomeRow.total` (research.md R6).
+- [ ] T025 [US3] `src/features/home/HomeStatus.tsx`: counts and "Last checked … ago" or "Not checked yet" from data-model.md `LibrarySummary`, the running state, **Check now** and **Stop** from the scan store (so the first-run notice still applies), and the FR-015 note with **Show all channels** (`showSorted` with health All), shown only when the hero is not `none` so the sentence never appears twice (contracts/ui.md "Status line").
 - [ ] T026 [US3] In `src/features/home/HomePage.tsx`, render the status line and the My Playlists row; reload once when a check ends and when sources or playlists change through their stores, announcing "Home updated." in a polite live region (research.md R8).
 
 **Checkpoint**: all stories done.
@@ -188,7 +190,7 @@
 - Phase 1: T002 alongside T001.
 - Phase 2: T004 alongside T003.
 - US1: T008 and T009 together.
-- US4: T014 alongside US1's implementation.
+- US4: T014 alongside US1's implementation, after T009 (both edit `HomePage.test.tsx`).
 - US2: T017 and T018 together; T020 alongside T019.
 - US3: T022 and T023 together.
 - Polish: T028 alongside T027.

@@ -5,7 +5,7 @@ counts use the app's number format and "… ago" uses the existing relative time
 
 ## Page
 
-- `h1` "Home" (visually the hero's title area; Ctrl+1 focuses it, as on other pages).
+- `h1` "Home", visually hidden (the hero and the state panels carry the visible titles); Ctrl+1 focuses it, as on other pages.
 - Order, top to bottom: hero, status line, rows (FR-003). The sentences "No channel sources loaded
   yet" and "Channel discovery arrives in a future update" are removed for good (FR-001).
 
@@ -34,7 +34,7 @@ No hero text uses "guaranteed", "live" or "online" (SC-004).
 | Idle, some checked | "10,094 channels from 11 sources · Last checked 2 hours ago" · **Check now** |
 | Idle, none checked | "10,094 channels from 11 sources · Not checked yet" · **Check now** |
 | Check running | The sidebar's progress text · **Stop** |
-| `playable == 0` and `checked > 0` | Adds: "No channel worked at the last check." with link **Show all channels** (Discover, health All) (FR-015) |
+| `playable == 0` and `checked > 0`, hero not `none` | Adds: "No channel worked at the last check." with link **Show all channels** (Discover, health All) (FR-015). When the hero is `none` it already says this, so the status line keeps only the counts and **Check now**. |
 
 **Check now** and **Stop** call the scan store, so the first-run notice still guards the first
 check. Source count is turned-on sources.
