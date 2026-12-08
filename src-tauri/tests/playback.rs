@@ -15,7 +15,7 @@ use streamshelf_lib::models::playback::{PlaybackFailure, PlaybackKind, PlaybackS
 use streamshelf_lib::models::scan::{ScanOutcome, ScanState, ScanTrigger};
 use streamshelf_lib::playback::STREAM_ORIGIN;
 use streamshelf_lib::playback::gateway::{self, RANGE_CHUNK, StreamRequest, StreamResponse};
-use wiremock::matchers::{method, path};
+use wiremock::matchers::{header, method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 const UNKNOWN_SESSION: &str = "0123456789abcdef0123456789abcdef";
@@ -278,6 +278,70 @@ async fn unknown_resource_is_404() {
     assert_eq!(get(&env, &path).await.status, 404, "a stopped session");
     // Only the start request reached the server.
     assert_eq!(server.received_requests().await.unwrap().len(), 1);
+}
+
+// Byte-range HLS (found during 008 H3 with Apple's example streams): a media playlist that
+// points at ranges of one big file with `#EXT-X-BYTERANGE`. The player asks for each range
+// with a `Range` header; the gateway must pass it on instead of fetching the whole file,
+// which can be larger than the segment cap.
+#[tokio::test(flavor = "multi_thread")]
+async fn byte_range_segments_are_fetched_as_ranges() {
+    let server = MockServer::start().await;
+    let media_playlist = "#EXTM3U
+#EXT-X-VERSION:7
+#EXT-X-TARGETDURATION:6
+         #EXT-X-MAP:URI=\"main.mp4\",BYTERANGE=\"100@0\"
+         #EXTINF:6.0,
+#EXT-X-BYTERANGE:200@100
+main.mp4
+";
+    serve(&server, "/br/index.m3u8", 200, media_playlist.into()).await;
+    let file: Vec<u8> = (0..300u32).map(|i| (i % 251) as u8).collect();
+    for (range, from, to) in [("bytes=0-99", 0, 100), ("bytes=100-299", 100, 300)] {
+        Mock::given(method("GET"))
+            .and(path("/br/main.mp4"))
+            .and(header("Range", range))
+            .respond_with(
+                ResponseTemplate::new(206)
+                    .insert_header("Content-Range", format!("bytes {from}-{}/300", to - 1))
+                    .set_body_bytes(file[from..to].to_vec()),
+            )
+            .mount(&server)
+            .await;
+    }
+    // A request without the range would get the whole file, which a ranged request must
+    // never receive.
+    Mock::given(method("GET"))
+        .and(path("/br/main.mp4"))
+        .respond_with(ResponseTemplate::new(500))
+        .mount(&server)
+        .await;
+    let env = env();
+    let id = channel(&env, "Ranges", &at(&server, "a.test", "/br/index.m3u8"));
+    let (_, kind, playlist_path) = start(&env, &id).await;
+    assert_eq!(kind, PlaybackKind::Hls);
+    let rewritten = text(&get(&env, &playlist_path).await);
+    assert!(
+        rewritten.contains("#EXT-X-BYTERANGE:200@100"),
+        "{rewritten}"
+    );
+    let main = links(&rewritten)[0].clone();
+
+    let ranged = |range: &str| StreamRequest {
+        range: Some(range.to_owned()),
+        ..StreamRequest::get(main.clone())
+    };
+    let init = send(&env, ranged("bytes=0-99")).await;
+    assert_eq!(init.status, 206);
+    assert_eq!(init.body[..], file[..100]);
+    assert_eq!(init.header_value("Content-Range"), Some("bytes 0-99/*"));
+    let segment = send(&env, ranged("bytes=100-299")).await;
+    assert_eq!(segment.status, 206);
+    assert_eq!(segment.body[..], file[100..300]);
+    assert_eq!(
+        segment.header_value("Content-Range"),
+        Some("bytes 100-299/*")
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]

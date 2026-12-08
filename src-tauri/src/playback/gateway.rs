@@ -133,6 +133,16 @@ pub fn plan_range(header: Option<&str>, total: u64) -> Option<(u64, u64)> {
     Some((start, end))
 }
 
+/// A segment request's `Range` (`bytes=<start>-<end>`, both given, at most
+/// [`SEGMENT_CAP`] bytes), as hls.js sends for `#EXT-X-BYTERANGE` segments. Anything else
+/// is `None`, and the segment is fetched whole as before.
+pub fn segment_range(header: &str) -> Option<(u64, u64)> {
+    let (a, b) = header.trim().strip_prefix("bytes=")?.split_once('-')?;
+    let (start, end) = (a.trim().parse::<u64>().ok()?, b.trim().parse::<u64>().ok()?);
+    let len = end.checked_sub(start)?.checked_add(1)?;
+    (len <= SEGMENT_CAP as u64).then_some((start, end))
+}
+
 /// Parse `/<session>/<n>`.
 fn parse_path(path: &str) -> Option<(&str, u64)> {
     let mut parts = path.trim_start_matches('/').split('/');
@@ -220,6 +230,13 @@ async fn route(
                 Ok(body) => StreamResponse::with_body(200, HLS_TYPE, body),
                 Err(_) => refuse(&session, &url, PlaybackFailure::Unsupported, false, 502),
             }
+        }
+        // A byte range of one large file (`#EXT-X-BYTERANGE`, `EXT-X-MAP` with BYTERANGE):
+        // fetch only that range.
+        ResourceKind::Segment
+            if let Some((start, end)) = request.range.as_deref().and_then(segment_range) =>
+        {
+            serve_segment_range(net, &session, &url, start, end).await
         }
         ResourceKind::Segment | ResourceKind::Key => {
             let cap = if kind == ResourceKind::Key {
@@ -353,12 +370,70 @@ async fn serve_range(
         .header("Content-Range", format!("bytes {start}-{last}/{total}"))
 }
 
+/// One byte range of an HLS segment file as `206`. A server that ignores the range sends
+/// the file from its start: the cap keeps the first bytes, which is only right for a range
+/// that starts at 0. The total size isn't known, so `Content-Range` ends in `/*`.
+async fn serve_segment_range(
+    net: &Net,
+    session: &Session,
+    url: &url::Url,
+    start: u64,
+    end: u64,
+) -> StreamResponse {
+    let want = usize::try_from(end - start + 1).unwrap_or(usize::MAX);
+    let resp = match get(
+        net,
+        session,
+        url,
+        want,
+        Some(format!("bytes={start}-{end}")),
+    )
+    .await
+    {
+        Ok(resp) => resp,
+        Err(reply) => return reply,
+    };
+    if (resp.status != 206 && start != 0) || resp.body.is_empty() {
+        return StreamResponse::empty(502);
+    }
+    let last = start + resp.body.len() as u64 - 1;
+    StreamResponse::with_body(206, "application/octet-stream", resp.body)
+        .header("Content-Range", format!("bytes {start}-{last}/*"))
+}
+
 // 005 T018 — range planning.
 #[cfg(test)]
 mod tests {
     use super::*;
 
     const MB4: u64 = RANGE_CHUNK;
+
+    #[test]
+    fn segment_ranges_are_closed_and_capped() {
+        assert_eq!(segment_range("bytes=0-99"), Some((0, 99)));
+        assert_eq!(segment_range(" bytes=719-1508718 "), Some((719, 1_508_718)));
+        for refused in [
+            "bytes=100-",
+            "bytes=-500",
+            "bytes=10-5",
+            "bytes=0-99,200-299",
+            "items=0-99",
+            "bytes=a-b",
+            "",
+        ] {
+            assert_eq!(segment_range(refused), None, "{refused}");
+        }
+        let cap = SEGMENT_CAP as u64;
+        assert_eq!(
+            segment_range(&format!("bytes=0-{}", cap - 1)),
+            Some((0, cap - 1))
+        );
+        assert_eq!(
+            segment_range(&format!("bytes=0-{cap}")),
+            None,
+            "over the cap"
+        );
+    }
 
     #[test]
     fn open_ranges_give_at_most_one_chunk() {
