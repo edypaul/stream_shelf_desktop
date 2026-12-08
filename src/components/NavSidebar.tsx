@@ -101,6 +101,9 @@ export function NavSidebar() {
                 className={({ isActive }) =>
                   [
                     "group relative flex items-center gap-3 rounded-md py-2.5 text-[15px]",
+                    // The focus ring is drawn just inside the item, so it neither covers the
+                    // active bar nor is cut off at the sidebar's edges.
+                    "focus-visible:-outline-offset-2",
                     narrow ? "justify-center px-0" : "px-3",
                     // High contrast: the selected item gets a border as well as its marker.
                     "forced-colors:border",
@@ -116,7 +119,7 @@ export function NavSidebar() {
                     {/* Active indicator: a bar + bold weight, not color alone (FR-004). */}
                     <span
                       aria-hidden="true"
-                      className={`absolute inset-y-1.5 left-0 w-1 rounded-full ${
+                      className={`absolute inset-y-1.5 left-1 w-1 rounded-full ${
                         isActive ? "bg-accent forced-colors:bg-[Highlight]" : "bg-transparent"
                       }`}
                     />
