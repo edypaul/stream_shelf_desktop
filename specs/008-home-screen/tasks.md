@@ -25,11 +25,11 @@
 
 **Purpose**: Module skeletons and test helpers.
 
-- [ ] T001 Create module skeletons with doc comments and declare them:
+- [X] T001 Create module skeletons with doc comments and declare them:
   - `src-tauri/src/db/home.rs` (Tauri-free, in `db/mod.rs`), `src-tauri/src/models/home.rs` (in `models/mod.rs`), `src-tauri/src/state/home.rs` (in `state.rs`), `src-tauri/src/commands/home.rs` (in `commands/mod.rs`);
   - `src-tauri/tests/home.rs` using `tests/common`;
   - `src/features/home/homeStore.ts`, `HomeHero.tsx`, `HomeStatus.tsx`, `HomeRow.tsx` (empty exports); `HomePage.tsx` keeps its placeholder until T013 and T015 replace it.
-- [ ] T002 [P] Extend `src-tauri/tests/common/mod.rs` with Home helpers built on the existing ones (`add_library`, `Entry::group`, `mark`, `playlist_with`):
+- [X] T002 [P] Extend `src-tauri/tests/common/mod.rs` with Home helpers built on the existing ones (`add_library`, `Entry::group`, `mark`, `playlist_with`):
   - `played(&self, channel_name, minutes_ago)` writing a `playback_history` row for that channel's stream;
   - `genre_library(&self)`: one source with News, Movies, Sports, Music and Kids channels in Working, Unstable, Not working and Not checked yet states, plus channels of genre General.
 
@@ -41,11 +41,11 @@
 
 **⚠️ CRITICAL**: No user story work can begin until this phase is complete.
 
-- [ ] T003 Add the types in `src-tauri/src/models/home.rs`, exported with ts-rs: data-model.md `HomeView` (`HomeView.state`, `HomeView.library`, `HomeView.hero`, `HomeView.rows`), `HomeState` (`no_sources | all_off | ready`), `LibrarySummary` (`LibrarySummary.sources`, `LibrarySummary.enabledSources`, `LibrarySummary.channels`, `LibrarySummary.checked`, `LibrarySummary.playable`, `LibrarySummary.lastCheckedAt`), `HomeHero` tagged by `kind` (`continue_watching` with `HomeHero.card` and `HomeHero.playedAt`; `featured` with `HomeHero.card`; `none`) and `HomeRow` tagged by `kind` (`recently_played`, `playlists`, `genre`, `recently_added`, with the fields in data-model.md "HomeRow"). Serialize in camelCase like the other models.
-- [ ] T004 [P] In `src-tauri/src/db/discover.rs`, make the Reliability `ORDER BY` expression, `CARD_COLUMNS` and the `card` row mapper available to `db::home` (`pub(crate)`), without changing Discover's behaviour.
-- [ ] T005 Unit tests first in `src-tauri/src/db/home.rs` for the library state: no sources → `no_sources`; sources all turned off → `all_off`; otherwise `ready`; data-model.md `LibrarySummary` counts (primary channels only, `checked`, `playable`, newest `lastCheckedAt`); `hero` null when not `ready`; data-model.md `HomeView.rows` empty for `no_sources` and holding at most the `playlists` row for `all_off`.
-- [ ] T006 Implement `db::home::home(conn) -> HomeView` in `src-tauri/src/db/home.rs` with the state and `LibrarySummary` (research.md R7), `hero` and `rows` left empty for the stories, and the constants data-model.md `HOME_ROW_ITEMS = 12` and `HOME_GENRES`. One `pub fn`, no Tauri types.
-- [ ] T007 Wire the command: `AppState::home()` in `src-tauri/src/state/home.rs` (under `with_db`), `get_home` in `src-tauri/src/commands/home.rs` with the debug log `home loaded state=<state> rows=<n> ms=<n>` (contracts/commands.md), registered in `src-tauri/src/lib.rs`; `getHome()` in `src/lib/tauri.ts`; `homeStore.ts` with `view`, `loading`, `error`, `load()` (data-model.md "Frontend state"). Run `cargo test` once to regenerate the bindings.
+- [X] T003 Add the types in `src-tauri/src/models/home.rs`, exported with ts-rs: data-model.md `HomeView` (`HomeView.state`, `HomeView.library`, `HomeView.hero`, `HomeView.rows`), `HomeState` (`no_sources | all_off | ready`), `LibrarySummary` (`LibrarySummary.sources`, `LibrarySummary.enabledSources`, `LibrarySummary.channels`, `LibrarySummary.checked`, `LibrarySummary.playable`, `LibrarySummary.lastCheckedAt`), `HomeHero` tagged by `kind` (`continue_watching` with `HomeHero.card` and `HomeHero.playedAt`; `featured` with `HomeHero.card`; `none`) and `HomeRow` tagged by `kind` (`recently_played`, `playlists`, `genre`, `recently_added`, with the fields in data-model.md "HomeRow"). Serialize in camelCase like the other models.
+- [X] T004 [P] In `src-tauri/src/db/discover.rs`, make the Reliability `ORDER BY` expression, `CARD_COLUMNS` and the `card` row mapper available to `db::home` (`pub(crate)`), without changing Discover's behaviour.
+- [X] T005 Unit tests first in `src-tauri/src/db/home.rs` for the library state: no sources → `no_sources`; sources all turned off → `all_off`; otherwise `ready`; data-model.md `LibrarySummary` counts (primary channels only, `checked`, `playable`, newest `lastCheckedAt`); `hero` null when not `ready`; data-model.md `HomeView.rows` empty for `no_sources` and holding at most the `playlists` row for `all_off`.
+- [X] T006 Implement `db::home::home(conn) -> HomeView` in `src-tauri/src/db/home.rs` with the state and `LibrarySummary` (research.md R7), `hero` and `rows` left empty for the stories, and the constants data-model.md `HOME_ROW_ITEMS = 12` and `HOME_GENRES`. One `pub fn`, no Tauri types.
+- [X] T007 Wire the command: `AppState::home()` in `src-tauri/src/state/home.rs` (under `with_db`), `get_home` in `src-tauri/src/commands/home.rs` with the debug log `home loaded state=<state> rows=<n> ms=<n>` (contracts/commands.md), registered in `src-tauri/src/lib.rs`; `getHome()` in `src/lib/tauri.ts`; `homeStore.ts` with `view`, `loading`, `error`, `load()` (data-model.md "Frontend state"). Run `cargo test` once to regenerate the bindings.
 
 **Checkpoint**: `get_home` returns the state and counts; stories can start.
 

@@ -3,6 +3,7 @@
 pub mod app;
 pub mod channels;
 pub mod discover;
+pub mod home;
 pub mod playback;
 pub mod playlists;
 pub mod portability;

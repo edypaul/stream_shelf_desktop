@@ -13,6 +13,7 @@ pub mod channels;
 pub mod discover;
 pub mod health;
 pub mod history;
+pub mod home;
 pub mod playlists;
 pub mod recovery;
 pub mod scans;

@@ -19,6 +19,7 @@ use crate::playback::{PlaybackService, StartError, StartRequest};
 use crate::scan::{ScanManager, ScanTuning};
 
 mod diagnostics;
+mod home;
 mod playlists;
 
 pub use diagnostics::suggested_file_name as diagnostics_file_name;

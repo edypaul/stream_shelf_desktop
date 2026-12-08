@@ -209,6 +209,7 @@ pub fn run() {
             commands::settings::get_settings,
             commands::settings::update_settings,
             commands::settings::reset_settings,
+            commands::home::get_home,
             commands::sources::list_sources,
             commands::sources::open_source_terms,
             commands::sources::add_source_from_file,

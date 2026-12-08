@@ -160,6 +160,13 @@ pub fn where_clause(query: &DiscoverQuery, skip: Option<Facet>, with_health: boo
     w
 }
 
+/// The Reliability order: Working, Unstable, Not checked yet, Not working, then by recent
+/// success. Also Home's order for genre rows and Featured (specs/008 research.md R2, R3).
+pub(crate) const RELIABILITY_ORDER: &str =
+    "CASE c.health_status WHEN 'healthy' THEN 0 WHEN 'degraded' THEN 1
+                          WHEN 'unavailable' THEN 3 ELSE 2 END,
+     c.recent_ok * 1.0 / max(c.recent_total, 1) DESC, c.sort_name, c.id";
+
 /// `ORDER BY` for a sort, always ending with `c.id` so pages are stable (research.md R3).
 pub fn order_by(sort: DiscoverSort) -> &'static str {
     match sort {
@@ -168,18 +175,15 @@ pub fn order_by(sort: DiscoverSort) -> &'static str {
             "c.country_name IS NULL, c.country_name COLLATE NOCASE, c.sort_name, c.id"
         }
         DiscoverSort::RecentlyAdded => "c.created_at DESC, c.sort_name, c.id",
-        DiscoverSort::Reliability => {
-            "CASE c.health_status WHEN 'healthy' THEN 0 WHEN 'degraded' THEN 1
-                                  WHEN 'unavailable' THEN 3 ELSE 2 END,
-             c.recent_ok * 1.0 / max(c.recent_total, 1) DESC, c.sort_name, c.id"
-        }
+        DiscoverSort::Reliability => RELIABILITY_ORDER,
     }
 }
 
-const CARD_COLUMNS: &str = "c.id, c.name, c.country_code, c.country_name, c.quality,
+/// The columns [`card`] reads, in order, from a `channels c` row (also used by `db::home`).
+pub(crate) const CARD_COLUMNS: &str = "c.id, c.name, c.country_code, c.country_name, c.quality,
      c.health_status, c.last_checked_at, c.last_error, c.failure_kind, c.logo_url IS NOT NULL";
 
-fn card(row: &rusqlite::Row<'_>) -> rusqlite::Result<ChannelCard> {
+pub(crate) fn card(row: &rusqlite::Row<'_>) -> rusqlite::Result<ChannelCard> {
     Ok(ChannelCard {
         id: row.get(0)?,
         name: row.get(1)?,

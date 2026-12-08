@@ -582,6 +582,58 @@ impl Env {
         self.record_history(&id, &[check]);
     }
 
+    /// 008: record that the channel named `name` was played `minutes` ago, as Recently Played
+    /// stores it (keyed by its stream).
+    pub fn played(&self, name: &str, minutes: i64) {
+        let id = self.id_of(name);
+        self.sql(|c| {
+            let key: String = c
+                .query_row(
+                    "SELECT stream_key FROM channels WHERE id = ?1",
+                    [&id],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            streamshelf_lib::db::history::record(c, &key, name, &minutes_ago(minutes)).unwrap();
+        });
+    }
+
+    /// 008: one source with channels in each Home genre and health state:
+    ///
+    /// | Channel | Genre | Health |
+    /// |---|---|---|
+    /// | News Working, News Unstable, News Broken, News Unchecked | News | Working, Unstable, Not working, Not checked yet |
+    /// | Movies Working, Sports Working, Kids Working | Movies, Sports, Kids | Working |
+    /// | Music Unstable | Music | Unstable |
+    /// | General Working | General | Working |
+    pub fn genre_library(&self) -> SourceSummary {
+        let rows = [
+            ("News Working", "News", Some(Check::Ok)),
+            ("News Unstable", "News", Some(Check::Slow)),
+            ("News Broken", "News", Some(Check::Fail)),
+            ("News Unchecked", "News", None),
+            ("Movies Working", "Movies", Some(Check::Ok)),
+            ("Sports Working", "Sports", Some(Check::Ok)),
+            ("Kids Working", "Kids", Some(Check::Ok)),
+            ("Music Unstable", "Music", Some(Check::Slow)),
+            ("General Working", "General", Some(Check::Ok)),
+        ];
+        let entries: Vec<Entry> = rows
+            .iter()
+            .enumerate()
+            .map(|(i, (name, group, _))| {
+                entry(name, &format!("https://g{i}.example.com/live.m3u8")).group(group)
+            })
+            .collect();
+        let source = self.add_library("genres.m3u", &entries);
+        for (name, _, check) in rows {
+            if let Some(check) = check {
+                self.mark(name, check);
+            }
+        }
+        source
+    }
+
     /// Ids of a source's channels, by name.
     pub fn ids_by_name(&self, source_id: &str) -> HashMap<String, String> {
         self.sql(|c| {

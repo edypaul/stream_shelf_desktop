@@ -21,6 +21,7 @@ import type { BrowseKind } from "./bindings/BrowseKind";
 import type { DiscoverFacets } from "./bindings/DiscoverFacets";
 import type { DiscoverPage } from "./bindings/DiscoverPage";
 import type { DiscoverQuery } from "./bindings/DiscoverQuery";
+import type { HomeView } from "./bindings/HomeView";
 import type { ImportOutcome } from "./bindings/ImportOutcome";
 import type { SourceSummary } from "./bindings/SourceSummary";
 import type { PlaybackFailure } from "./bindings/PlaybackFailure";
@@ -214,6 +215,16 @@ export const discoverFacets = (query: DiscoverQuery): Promise<DiscoverFacets> =>
 /** Entries of a browse page with their number of Working and Unstable channels. */
 export const listBrowseEntries = (kind: BrowseKind): Promise<BrowseEntry[]> =>
   call<BrowseEntry[]>("list_browse_entries", { kind });
+
+// --- Home (008 contracts/commands.md) ------------------------------------------------------
+export type { HomeView } from "./bindings/HomeView";
+export type { HomeState } from "./bindings/HomeState";
+export type { HomeHero } from "./bindings/HomeHero";
+export type { HomeRow } from "./bindings/HomeRow";
+export type { LibrarySummary } from "./bindings/LibrarySummary";
+
+/** The Home view: library state, hero and rows, read in one go. Contacts nothing. */
+export const getHome = (): Promise<HomeView> => call<HomeView>("get_home");
 
 // --- Playback (005 contracts/commands.md) ------------------------------------------------
 export type { PlaybackFailure };
