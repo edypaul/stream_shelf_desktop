@@ -156,7 +156,8 @@ Several Phase 7 items were delivered by earlier phases. This feature keeps them 
   which the user may have typed.
 - **Redaction** (`diagnostics/redact.rs`), applied to every log line included (FR-014):
   - `scheme://…` up to whitespace becomes the host only;
-  - Windows paths (`X:\…`, `\\server\…`) become the last component;
+  - Windows paths (`X:\…`, `\\server\…`) become `*.<ext>`, or `[folder]` with no extension
+    (decided while building T030: the last component is often a source or playlist name);
   - `file=<name>.<ext>` becomes `file=*.<ext>`, because export names default to playlist names;
   - quoted text (`"…"`, `'…'`, `“…”`) becomes `"…"`;
   - lines over 500 characters are cut.

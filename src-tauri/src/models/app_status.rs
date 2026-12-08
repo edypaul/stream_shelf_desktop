@@ -78,6 +78,15 @@ impl RecoveryAction {
     }
 }
 
+/// Result of `save_diagnostics_report` (007 contracts/commands.md).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(tag = "status", rename_all = "snake_case")]
+#[ts(export)]
+pub enum DiagnosticsSaveOutcome {
+    Saved,
+    Cancelled,
+}
+
 /// `{ state: "ready" }` or `{ state: "error", code, message, recovery }`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(tag = "state", rename_all = "snake_case")]

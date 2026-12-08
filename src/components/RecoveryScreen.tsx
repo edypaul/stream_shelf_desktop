@@ -9,14 +9,19 @@ import {
   openDataFolder,
   quitApp,
   recoverDataStore,
+  saveDiagnosticsReport,
   type Recovery,
   type RecoveryAction,
 } from "../lib/tauri";
+import { DIAGNOSTICS_SAVED } from "../features/settings/AboutDiagnostics";
 import { buttonPrimary, buttonSecondary } from "../features/settings/sources/styles";
 
 type RecoveryScreenProps = {
   message: string;
-  /** What may be offered; absent when even the app status couldn't be read (Quit only). */
+  /**
+   * What may be offered; absent when even the app status couldn't be read. Then only Quit is
+   * offered, since no other command would get through either.
+   */
   recovery?: Recovery;
 };
 
@@ -40,11 +45,14 @@ function backupTime(iso: string): string {
   );
 }
 
-export function RecoveryScreen({ message, recovery = NO_RECOVERY }: RecoveryScreenProps) {
+export function RecoveryScreen({ message, recovery: offered }: RecoveryScreenProps) {
+  const recovery = offered ?? NO_RECOVERY;
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [busy, setBusy] = useState<RecoveryAction | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
+  /** A confirmation for the status line; there is no toast area on this screen. */
+  const [notice, setNotice] = useState("");
 
   useEffect(() => {
     headingRef.current?.focus();
@@ -53,6 +61,7 @@ export function RecoveryScreen({ message, recovery = NO_RECOVERY }: RecoveryScre
   const recover = async (action: RecoveryAction) => {
     setConfirming(false);
     setError(null);
+    setNotice("");
     setBusy(action);
     try {
       // On success the app restarts and this never settles.
@@ -65,11 +74,17 @@ export function RecoveryScreen({ message, recovery = NO_RECOVERY }: RecoveryScre
 
   const run = async (action: () => Promise<void>) => {
     setError(null);
+    setNotice("");
     try {
       await action();
     } catch (e: unknown) {
       setError(errorMessage(e));
     }
+  };
+
+  const saveReport = async () => {
+    const outcome = await saveDiagnosticsReport();
+    if (outcome.status === "saved") setNotice(DIAGNOSTICS_SAVED);
   };
 
   const disabled = busy !== null;
@@ -126,7 +141,16 @@ export function RecoveryScreen({ message, recovery = NO_RECOVERY }: RecoveryScre
               Open the data folder
             </button>
           )}
-          {/* T031 adds "Save diagnostics report…" here. */}
+          {offered && (
+            <button
+              type="button"
+              className={buttonSecondary}
+              disabled={disabled}
+              onClick={() => void run(saveReport)}
+            >
+              Save diagnostics report…
+            </button>
+          )}
           <button
             type="button"
             className={buttonSecondary}
@@ -138,7 +162,7 @@ export function RecoveryScreen({ message, recovery = NO_RECOVERY }: RecoveryScre
         </div>
 
         <p role="status" className="mt-4 min-h-5 text-sm text-muted">
-          {busy ? BUSY_TEXT[busy] : ""}
+          {busy ? BUSY_TEXT[busy] : notice}
         </p>
         {error && (
           <p role="alert" className="mt-1 text-sm text-danger">

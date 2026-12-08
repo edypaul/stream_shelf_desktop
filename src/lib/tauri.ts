@@ -11,6 +11,7 @@ import type { ScanStatusEvent } from "./bindings/ScanStatusEvent";
 import type { ScanTrigger } from "./bindings/ScanTrigger";
 import type { AppError } from "./bindings/AppError";
 import type { AppStatus } from "./bindings/AppStatus";
+import type { DiagnosticsSaveOutcome } from "./bindings/DiagnosticsSaveOutcome";
 import type { Settings } from "./bindings/Settings";
 import type { SettingsPatch } from "./bindings/SettingsPatch";
 import type { ChannelDetail } from "./bindings/ChannelDetail";
@@ -77,6 +78,7 @@ export const resetSettings = (): Promise<Settings> => call<Settings>("reset_sett
 export type { DataStoreErrorCode } from "./bindings/DataStoreErrorCode";
 export type { Recovery } from "./bindings/Recovery";
 export type { RecoveryAction };
+export type { DiagnosticsSaveOutcome };
 
 /** Moves the damaged data aside (and restores the newest readable backup), then restarts. */
 export const recoverDataStore = async (action: RecoveryAction): Promise<void> => {
@@ -89,6 +91,17 @@ export const openDataFolder = async (): Promise<void> => {
 
 export const quitApp = async (): Promise<void> => {
   await call<null>("quit_app");
+};
+
+/**
+ * Save a diagnostics report through the save dialog opened in Rust (007 contracts/commands.md).
+ * The report holds no names, addresses or folders.
+ */
+export const saveDiagnosticsReport = (): Promise<DiagnosticsSaveOutcome> =>
+  call<DiagnosticsSaveOutcome>("save_diagnostics_report");
+
+export const openLogFolder = async (): Promise<void> => {
+  await call<null>("open_log_folder");
 };
 
 // ---- Phase 2: sources and channels (specs/002-catalog-ingestion/contracts/commands.md) ----

@@ -18,7 +18,10 @@ use crate::net::Net;
 use crate::playback::{PlaybackService, StartError, StartRequest};
 use crate::scan::{ScanManager, ScanTuning};
 
+mod diagnostics;
 mod playlists;
+
+pub use diagnostics::suggested_file_name as diagnostics_file_name;
 
 use playlists::{PendingImport, Removals};
 

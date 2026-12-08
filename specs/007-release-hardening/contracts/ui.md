@@ -15,7 +15,8 @@ Shown instead of the app when `dataStore.state == "error"`.
     data folder under a new name. StreamShelf will start with no sources, channels or
     playlists." The buttons are Start with empty data and Cancel.
   - **Open the data folder**.
-  - **Save diagnostics report…**.
+  - **Save diagnostics report…**, whenever the app status could be read. After a save, the status
+    line shows the same text as the About toast (this screen has no toast area).
   - **Quit**.
 - **Busy**: while a restore runs, the buttons are disabled and a status line reads "Restoring…".
   On success the app restarts. Errors appear in a `role="alert"` line under the buttons.

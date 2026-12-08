@@ -1,7 +1,20 @@
-import type { AppStatus } from "../../lib/tauri";
+import { useState } from "react";
+import { showToast } from "../../components/toastStore";
+import {
+  errorMessage,
+  openLogFolder,
+  saveDiagnosticsReport,
+  type AppStatus,
+} from "../../lib/tauri";
+import { buttonSecondary } from "./sources/styles";
 
-/** About & diagnostics (spec FR-024). */
+/** Shown after a report is saved (007 contracts/ui.md). */
+export const DIAGNOSTICS_SAVED =
+  "Diagnostics report saved. It has no names or addresses; read it before you send it.";
+
+/** About & diagnostics (spec FR-024; 007 FR-013–FR-015). */
 export function AboutDiagnostics({ status }: { status: AppStatus }) {
+  const [saving, setSaving] = useState(false);
   const ready = status.dataStore.state === "ready";
   const rows: [string, string][] = [
     ["App version", status.appVersion],
@@ -12,6 +25,26 @@ export function AboutDiagnostics({ status }: { status: AppStatus }) {
     ],
     ["Data folder", status.dataDir],
   ];
+
+  const save = async () => {
+    setSaving(true);
+    try {
+      const outcome = await saveDiagnosticsReport();
+      if (outcome.status === "saved") showToast({ message: DIAGNOSTICS_SAVED });
+    } catch (e: unknown) {
+      showToast({ message: errorMessage(e), tone: "error" });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const openLogs = async () => {
+    try {
+      await openLogFolder();
+    } catch (e: unknown) {
+      showToast({ message: errorMessage(e), tone: "error" });
+    }
+  };
 
   return (
     <section aria-labelledby="about-diagnostics" className="mt-12">
@@ -26,6 +59,19 @@ export function AboutDiagnostics({ status }: { status: AppStatus }) {
           </div>
         ))}
       </dl>
+      <div className="mt-4 flex flex-wrap gap-3">
+        <button
+          type="button"
+          className={buttonSecondary}
+          disabled={saving}
+          onClick={() => void save()}
+        >
+          Save diagnostics report…
+        </button>
+        <button type="button" className={buttonSecondary} onClick={() => void openLogs()}>
+          Open log folder
+        </button>
+      </div>
     </section>
   );
 }

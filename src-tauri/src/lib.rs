@@ -29,7 +29,7 @@ use crate::state::AppState;
 /// Largest log file before it is set aside and a new one started.
 const LOG_FILE_MAX_BYTES: u128 = 1_000_000;
 /// Full log files kept beside the active one; older ones are deleted.
-const LOG_FILES_KEPT: usize = 5;
+const LOG_FILES_KEPT: usize = 4;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -57,7 +57,8 @@ pub fn run() {
                 .level_for("reqwest", log::LevelFilter::Info)
                 .level_for("hyper_util", log::LevelFilter::Info)
                 // Keep earlier lines of a long session (004 validation O1): files of up to
-                // 1 MB, the 5 most recent full ones kept beside the active file.
+                // 1 MB, the 4 most recent full ones kept beside the active file: about 5 MB in all
+                // (007 research.md R8).
                 .max_file_size(LOG_FILE_MAX_BYTES)
                 .rotation_strategy(tauri_plugin_log::RotationStrategy::KeepSome(LOG_FILES_KEPT))
                 .build(),
@@ -173,6 +174,8 @@ pub fn run() {
             commands::app::recover_data_store,
             commands::app::open_data_folder,
             commands::app::quit_app,
+            commands::app::save_diagnostics_report,
+            commands::app::open_log_folder,
             commands::settings::get_settings,
             commands::settings::update_settings,
             commands::settings::reset_settings,

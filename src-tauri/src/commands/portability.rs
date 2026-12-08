@@ -23,7 +23,7 @@ fn pick_save(app: &AppHandle, filter: &str, extensions: &[&str], name: &str) -> 
 }
 
 /// Run `f` off the main thread under the file-dialog guard.
-async fn with_dialog<T: Send + 'static>(
+pub(crate) async fn with_dialog<T: Send + 'static>(
     app: AppHandle,
     f: impl FnOnce(&AppHandle, &AppState) -> Result<T, AppError> + Send + 'static,
 ) -> Result<T, AppError> {

@@ -36,22 +36,28 @@ describe("RecoveryScreen", () => {
     [
       "damaged, with a readable backup",
       corruptWithBackup,
-      ["Restore the latest backup", "Start with empty data", "Open the data folder", "Quit"],
+      [
+        "Restore the latest backup",
+        "Start with empty data",
+        "Open the data folder",
+        "Save diagnostics report…",
+        "Quit",
+      ],
     ],
     [
       "damaged, with no readable backup",
       { ...corruptWithBackup, canRestore: false, latestBackupAt: null },
-      ["Start with empty data", "Open the data folder", "Quit"],
+      ["Start with empty data", "Open the data folder", "Save diagnostics report…", "Quit"],
     ],
     [
       "newer, failed upgrade or failed backup",
       { canRestore: false, latestBackupAt: null, canStartEmpty: false, canOpenFolder: true },
-      ["Open the data folder", "Quit"],
+      ["Open the data folder", "Save diagnostics report…", "Quit"],
     ],
     [
       "unwritable data folder",
       { canRestore: false, latestBackupAt: null, canStartEmpty: false, canOpenFolder: false },
-      ["Quit"],
+      ["Save diagnostics report…", "Quit"],
     ],
   ])("shows only the actions that apply: %s", (_name, recovery, expected) => {
     backend();
@@ -150,5 +156,29 @@ describe("RecoveryScreen", () => {
     render(<RecoveryScreen message={MESSAGE} recovery={corruptWithBackup} />);
     await user.click(screen.getByRole("button", { name: "Open the data folder" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("The folder couldn't be opened.");
+  });
+
+  // 007 T032: the report can be saved from the recovery screen too.
+  it("saves a diagnostics report and says so in the status line", async () => {
+    const calls = backend({ save_diagnostics_report: () => ({ status: "saved" }) });
+    const user = userEvent.setup();
+    render(<RecoveryScreen message={MESSAGE} recovery={corruptWithBackup} />);
+    await user.click(screen.getByRole("button", { name: "Save diagnostics report…" }));
+    await waitFor(() =>
+      expect(screen.getByRole("status")).toHaveTextContent(
+        "Diagnostics report saved. It has no names or addresses; read it before you send it.",
+      ),
+    );
+    expect(calls.map((c) => c.cmd)).toEqual(["save_diagnostics_report"]);
+  });
+
+  it("says nothing when the report save is cancelled", async () => {
+    const calls = backend({ save_diagnostics_report: () => ({ status: "cancelled" }) });
+    const user = userEvent.setup();
+    render(<RecoveryScreen message={MESSAGE} recovery={corruptWithBackup} />);
+    await user.click(screen.getByRole("button", { name: "Save diagnostics report…" }));
+    await waitFor(() => expect(calls.map((c) => c.cmd)).toEqual(["save_diagnostics_report"]));
+    expect(screen.getByRole("status")).toHaveTextContent("");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });

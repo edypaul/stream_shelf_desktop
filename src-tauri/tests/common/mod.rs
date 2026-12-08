@@ -200,9 +200,11 @@ pub fn logs() -> Vec<String> {
 pub type HealthRow = (String, String, Option<String>, Option<String>, bool);
 
 pub struct Env {
-    pub dir: tempfile::TempDir,
     pub state: AppState,
     pub net: Arc<Net>,
+    /// Last, so it is dropped after `state` has closed the store: Windows won't delete a folder
+    /// holding an open database, and the folder would be left in %TEMP%.
+    pub dir: tempfile::TempDir,
 }
 
 pub fn env_with(net: Arc<Net>, tuning: ScanTuning) -> Env {

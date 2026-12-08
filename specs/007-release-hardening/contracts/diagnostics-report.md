@@ -40,7 +40,7 @@ Applied to every log line, in this order:
 | Pattern | Becomes |
 |---|---|
 | `scheme://anything` up to whitespace | the host, or `[address]` if there is none |
-| `X:\…` or `\\server\share\…` paths | the last path component |
+| `X:\…` or `\\server\share\…` paths | `*.<ext>` of the file, or `[folder]` when there is none (a file name can be a source or playlist name) |
 | `file=<anything>.<ext>` | `file=*.<ext>` |
 | Text in `"…"`, `'…'` or `“…”` | `"…"` |
 | A line longer than 500 characters | the first 500 characters + `…` |

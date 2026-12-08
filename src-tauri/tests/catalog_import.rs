@@ -50,8 +50,9 @@ fn install_logger() {
 // ---------- helpers ----------
 
 struct Env {
-    dir: tempfile::TempDir,
     state: AppState,
+    /// Last: dropped after the store closes, so Windows can delete it.
+    dir: tempfile::TempDir,
 }
 
 fn env() -> Env {

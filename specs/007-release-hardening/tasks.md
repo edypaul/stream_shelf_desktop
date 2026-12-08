@@ -157,14 +157,14 @@
 
 ### Tests for User Story 3
 
-- [ ] T027 [P] [US3] Unit tests in `src-tauri/src/diagnostics/redact.rs`, one per row of contracts/diagnostics-report.md "Redaction rules":
+- [X] T027 [P] [US3] Unit tests in `src-tauri/src/diagnostics/redact.rs`, one per row of contracts/diagnostics-report.md "Redaction rules":
   - addresses with queries and credentials become the host;
   - drive and UNC paths become the last component;
   - `file=` values become `*.<ext>`;
   - every quote style becomes `"…"`;
   - lines longer than 500 characters are cut;
   - clean lines are unchanged.
-- [ ] T028 [P] [US3] Integration tests in new `src-tauri/tests/diagnostics.rs`:
+- [X] T028 [P] [US3] Integration tests in new `src-tauri/tests/diagnostics.rs`:
   - `report_has_no_names_addresses_or_folders`: a library seeded with known names, addresses and folders, plus log lines that contain them;
   - `counts_match`;
   - `sections_in_order`;
@@ -174,26 +174,26 @@
   - `report_is_fast`: 50,000 channels and full logs, < 2 s in release and < 6 s in debug (plan.md Performance Goals).
 
   Follow contracts/diagnostics-report.md.
-- [ ] T029 [P] [US3] Vitest in `src/features/settings/SettingsPage.test.tsx` (or a new `AboutDiagnostics.test.tsx`):
+- [X] T029 [P] [US3] Vitest in `src/features/settings/SettingsPage.test.tsx` (or a new `AboutDiagnostics.test.tsx`):
   - Save diagnostics report… calls the command and shows the toast from contracts/ui.md;
   - a cancelled save shows nothing;
   - Open log folder calls its command.
 
 ### Implementation for User Story 3
 
-- [ ] T030 [US3] Implement `src-tauri/src/diagnostics/redact.rs`, then `report.rs` and `mod.rs` (research.md R7, contracts/diagnostics-report.md):
+- [X] T030 [US3] Implement `src-tauri/src/diagnostics/redact.rs`, then `report.rs` and `mod.rs` (research.md R7, contracts/diagnostics-report.md):
   - an input struct (versions, counts, scans, settings, log lines) gathered from the database and the log folder;
   - Windows version from the registry through `windows-registry` (cfg(windows), falling back to "Windows (version unknown)");
   - `render(input) -> String`;
   - `last_lines(log_dir, 200)`.
-- [ ] T031 [US3] In `src-tauri/src/commands/app.rs`, add `save_diagnostics_report` and `open_log_folder` as in contracts/commands.md:
+- [X] T031 [US3] In `src-tauri/src/commands/app.rs`, add `save_diagnostics_report` and `open_log_folder` as in contracts/commands.md:
   - the save dialog opens from Rust, sharing the file-dialog lock;
   - the report is built in `spawn_blocking`;
   - it is written with `portability::write::write_atomic`;
   - the log line is `diagnostics report saved lines=<n>`.
 
   Register both in `src-tauri/src/lib.rs`. Change `LOG_FILES_KEPT` to 4 there (research.md R8).
-- [ ] T032 [US3] Add wrappers in `src/lib/tauri.ts`. Add **Save diagnostics report…** and **Open log folder** to `src/features/settings/AboutDiagnostics.tsx`, with the toast. Add **Save diagnostics report…** to `src/components/RecoveryScreen.tsx` (needs T025).
+- [X] T032 [US3] Add wrappers in `src/lib/tauri.ts`. Add **Save diagnostics report…** and **Open log folder** to `src/features/settings/AboutDiagnostics.tsx`, with the toast. Add **Save diagnostics report…** to `src/components/RecoveryScreen.tsx` (needs T025).
 
 **Checkpoint**: users can send a safe report.
 
@@ -256,7 +256,7 @@
 
 - [ ] T044 [US5] Add data-model.md `PlaybackFailure.unreachable` in `src-tauri/src/models/playback.rs` (log code `unreachable`). Map `Dns`/`Connect` in `src-tauri/src/playback/detect.rs` (research.md R12), keeping the `offline` rule unchanged. Add the message and hint in `src/features/player/failures.ts`.
 - [ ] T045 [US5] Replace data-model.md `RecentEntry.streamKey` with `RecentEntry.id` in `src-tauri/src/models/playback.rs` and `src-tauri/src/db/history.rs`, using the playlist entry-ID hashing (research.md R13). Use `entry.id` as the list key in `src/features/recent/RecentPage.tsx`.
-- [ ] T046 [US5] In `src-tauri/tests/discover.rs`, time 5 runs after the warm-up and assert on the median. The budget is 150 ms in release and 300 ms in debug, and the message names the budget (research.md R14). Run the `discover` test binary once here; T053 runs the 10 repetitions.
+- [ ] T046 [US5] In `src-tauri/tests/discover.rs`, time 5 runs after the warm-up and assert on the median. The budget is 150 ms in release and 300 ms in debug, and the message names the budget (research.md R14). Run the `discover` test binary once here; T053 runs the 10 repetitions. Apply the same median to the page and move timings in `src-tauri/tests/playlists.rs` (`page_of_5000_entry_playlist_is_fast`), which also missed its 100 ms debug budget by a few ms on a slow run during US3.
 
 **Checkpoint**: follow-ups from 006 closed.
 
