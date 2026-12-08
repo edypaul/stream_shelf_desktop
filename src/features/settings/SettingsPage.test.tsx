@@ -1,5 +1,5 @@
 // T031 — Settings screen (spec US2, FR-018..FR-022; contracts/ui-routes.md)
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppError, Settings, SettingsPatch } from "../../lib/tauri";
@@ -320,5 +320,15 @@ describe("Settings → Playlists", () => {
     const alert = await screen.findByRole("alertdialog", { name: "This file can't be imported" });
     expect(alert).toHaveTextContent("This file is larger than 10 MB.");
     expect(called(calls, "preview_playlist_import")).toHaveLength(1);
+  });
+
+  // 008 T015: Home's "Add a source" and "Manage sources" open Settings at Sources.
+  it("focuses the Sources heading when opened at that section", async () => {
+    mockBackend();
+    const { router } = renderRoute("/help");
+    await act(() => router.navigate("/settings", { state: { focusSection: "settings-sources" } }));
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { level: 2, name: "Sources" })).toHaveFocus(),
+    );
   });
 });

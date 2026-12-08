@@ -1,9 +1,12 @@
 // `#/` — Home (specs/008-home-screen contracts/ui.md). The hero, then the rows, from one
 // `get_home` read (research.md R1). Rows change only when Home loads again (R8).
 import { useEffect, useRef, useState } from "react";
-import { Info, Tv } from "lucide-react";
+import { Link } from "react-router";
+import { PowerOff, Search, Tv } from "lucide-react";
 import { ChannelDetailPanel } from "../../components/ChannelDetailPanel";
-import type { HomeRow as Row, RecentEntry } from "../../lib/tauri";
+import type { HomeRow as Row, LibrarySummary, RecentEntry } from "../../lib/tauri";
+import type { FocusSectionState } from "../../lib/useFocusSection";
+import { useDiscoverStore } from "../../stores/discoverStore";
 import { RecentEntryContent } from "../recent/RecentPage";
 import { usePlayerStore } from "../player/playerStore";
 import { HomeHero } from "./HomeHero";
@@ -40,32 +43,76 @@ function RecentItem({
   );
 }
 
-/** Placeholder for the states US4 (T015) replaces. */
+const panel =
+  "relative overflow-hidden rounded-2xl border border-border bg-gradient-to-br from-surface-2 via-surface to-bg px-10 py-12 forced-colors:bg-none";
+const primaryLink =
+  "inline-flex items-center gap-2 rounded-md bg-accent-button px-4 py-2 text-sm font-semibold text-on-accent hover:bg-accent-button-hover";
+const textLink = "text-sm text-text underline underline-offset-2 hover:text-accent";
+
+const SOURCES: FocusSectionState = { focusSection: "settings-sources" };
+const GETTING_STARTED: FocusSectionState = { focusSection: "help-getting-started-title" };
+
+/** No source at all (contracts/ui.md "States" `no_sources`). */
 function Welcome() {
   return (
-    <>
-      <section
-        aria-labelledby="home-hero-title"
-        className="relative overflow-hidden rounded-2xl border border-border bg-gradient-to-br from-surface-2 via-surface to-bg px-10 py-16"
+    <section aria-labelledby="home-welcome-title" className={panel}>
+      <Tv aria-hidden="true" className="mb-6 h-12 w-12 text-accent" />
+      <h2
+        id="home-welcome-title"
+        className="font-display max-w-2xl text-4xl font-bold tracking-tight lg:text-5xl"
       >
-        <Tv aria-hidden="true" className="mb-6 h-12 w-12 text-accent" />
-        <h2
-          id="home-hero-title"
-          className="font-display max-w-2xl text-4xl font-bold tracking-tight lg:text-5xl"
-        >
-          Welcome to StreamShelf
-        </h2>
-        <p className="mt-4 max-w-xl text-lg text-muted">
-          Free live TV from public catalogs — checked, organized, and ready to play.
-        </p>
-      </section>
-      <p className="mt-6 flex items-center gap-2 text-sm text-muted">
-        <Info aria-hidden="true" className="h-4 w-4" />
-        <span>No channel sources loaded yet</span>
-        <span aria-hidden="true">·</span>
-        <span>Channel discovery arrives in a future update.</span>
+        Welcome to StreamShelf
+      </h2>
+      <p className="mt-4 max-w-xl text-lg text-muted">
+        StreamShelf comes with no channels. Add playlists of free channels you&apos;re allowed to
+        watch, from a file or a web address.
       </p>
-    </>
+      <div className="mt-8 flex flex-wrap items-center gap-6">
+        <Link to="/settings" state={SOURCES} className={primaryLink}>
+          Add a source
+        </Link>
+        <Link to="/help" state={GETTING_STARTED} className={textLink}>
+          How it works
+        </Link>
+      </div>
+    </section>
+  );
+}
+
+/** Sources exist, none turned on (`all_off`). */
+function AllOff() {
+  return (
+    <section aria-labelledby="home-all-off-title" className={panel}>
+      <PowerOff aria-hidden="true" className="mb-4 h-10 w-10 text-muted" />
+      <h2 id="home-all-off-title" className="text-xl font-semibold">
+        All your sources are turned off, so no channels are shown.
+      </h2>
+      <Link to="/settings" state={SOURCES} className={`${primaryLink} mt-6`}>
+        Manage sources
+      </Link>
+    </section>
+  );
+}
+
+/** Ready, but nothing to resume and no Working channel (hero `none`). */
+function NothingToFeature({ library }: { library: LibrarySummary }) {
+  const showSorted = useDiscoverStore((s) => s.showSorted);
+  return (
+    <section aria-labelledby="home-none-title" className={panel}>
+      <Search aria-hidden="true" className="mb-4 h-10 w-10 text-muted" />
+      <h2 id="home-none-title" className="text-xl font-semibold">
+        {library.checked > 0
+          ? "No channel worked at the last check."
+          : "Your channels haven't been checked yet."}
+      </h2>
+      <Link
+        to="/discover"
+        onClick={() => showSorted("name", "all")}
+        className={`${primaryLink} mt-6`}
+      >
+        Browse all channels
+      </Link>
+    </section>
   );
 }
 
@@ -118,7 +165,9 @@ export function HomePage() {
   return (
     <div className="px-10 py-8">
       <h1 className="sr-only">Home</h1>
-      {!ready && <Welcome />}
+      {view?.state === "no_sources" && <Welcome />}
+      {view?.state === "all_off" && <AllOff />}
+      {ready && view.hero?.kind === "none" && <NothingToFeature library={view.library} />}
       {hero && <HomeHero hero={hero} onDetails={openDetails} />}
       {view?.rows.map(renderRow)}
       <ChannelDetailPanel

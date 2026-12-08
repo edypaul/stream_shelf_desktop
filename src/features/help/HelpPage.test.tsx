@@ -1,5 +1,5 @@
 // 007 T048 — the Help page (contracts/ui.md "Help", research.md R15).
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 import { useShortcutsStore } from "../../components/shortcutsStore";
 import { SHORTCUTS } from "../../lib/shortcuts";
@@ -119,5 +119,16 @@ describe("HelpPage", () => {
     expect(section).toHaveTextContent("This is StreamShelf 1.0.0.");
     expect(section).toHaveTextContent("isn't code-signed yet");
     expect(section).toHaveTextContent("Get-FileHash -Algorithm SHA256");
+  });
+
+  // 008 T015: Home's "How it works" opens Help at Getting started.
+  it("focuses a section's heading when opened at it", async () => {
+    const { router } = renderRoute("/settings");
+    await act(() =>
+      router.navigate("/help", { state: { focusSection: "help-getting-started-title" } }),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { level: 2, name: "Getting started" })).toHaveFocus(),
+    );
   });
 });

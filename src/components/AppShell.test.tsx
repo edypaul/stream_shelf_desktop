@@ -28,12 +28,12 @@ describe("AppShell", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Home" })).toBeInTheDocument();
   });
 
-  it("shows the Home hero placeholder and the no-sources status line", () => {
+  // 008: the Phase 1 placeholder is gone (Home has its own tests in features/home).
+  it("never shows the old Home placeholder text", () => {
     renderRoute("/");
-    expect(
-      screen.getByRole("heading", { level: 2, name: /welcome to streamshelf/i }),
-    ).toBeVisible();
-    expect(screen.getByText("No channel sources loaded yet")).toBeVisible();
+    expect(screen.getByRole("heading", { level: 1, name: "Home" })).toBeInTheDocument();
+    expect(screen.queryByText("No channel sources loaded yet")).toBeNull();
+    expect(screen.queryByText(/Channel discovery arrives in a future update/)).toBeNull();
   });
 
   // Discover, the browse pages, My Playlists and Recently Played have their own tests

@@ -43,7 +43,10 @@ function modalOpen(): boolean {
 export function AppShell() {
   const playerOpen = usePlayerStore((s) => s.status !== "idle");
   const mainRef = useRef<HTMLElement>(null);
-  const { pathname } = useLocation();
+  const { pathname, state: navState } = useLocation();
+  // Read in the pathname effect below without re-running it when only the state changes.
+  const navStateRef = useRef(navState);
+  navStateRef.current = navState;
   const navigate = useNavigate();
   const isFirstRender = useRef(true);
   const focusAfterNav = useRef<FocusAfterNav>("main");
@@ -59,6 +62,8 @@ export function AppShell() {
     }
     const target = focusAfterNav.current;
     focusAfterNav.current = "main";
+    // A link that names a section to focus (008, `useFocusSection`): the page does it.
+    if ((navStateRef.current as { focusSection?: string } | null)?.focusSection) return;
     if (target === "heading") focusHeading(mainRef.current);
     else if (target === "main") mainRef.current?.focus();
   }, [pathname]);

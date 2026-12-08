@@ -9,6 +9,7 @@ import { ScanControls } from "./ScanControls";
 import { SettingField } from "./SettingField";
 import { SourcesSection } from "./sources/SourcesSection";
 import { SETTING_FIELDS } from "./settingsRules";
+import { useFocusSection } from "../../lib/useFocusSection";
 
 const buttonBase =
   "rounded-md px-4 py-2 text-sm font-semibold motion-safe:transition-colors disabled:opacity-50";
@@ -94,6 +95,8 @@ function DeleteHistoryDialog({ count, onDone }: { count: number | null; onDone: 
 export function SettingsPage() {
   const { settings, loadError, fieldStatus, announcement, load, update, reset } =
     useSettingsStore();
+  // Home's "Add a source" and "Manage sources" open Settings at Sources (008).
+  useFocusSection();
   const status = useAppStatusStore((s) => s.status);
   const [historyCount, setHistoryCount] = useState<number | null>(null);
   /** The switch that opened the delete question, to return focus to. */

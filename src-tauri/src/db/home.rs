@@ -39,7 +39,9 @@ pub fn home(conn: &Connection) -> Result<HomeView, AppError> {
     if state == HomeState::Ready {
         let (recent, resume) = recently_played(conn)?.unzip();
         rows.extend(recent);
-        hero = resume.flatten();
+        // Nothing to resume (and, from US2, no Working channel to feature): the hero
+        // points to Discover instead (FR-006).
+        hero = Some(resume.flatten().unwrap_or(HomeHero::None));
     }
     Ok(HomeView {
         state,
@@ -218,6 +220,18 @@ mod tests {
                 last_checked_at: Some("2026-12-03T00:00:00.000Z".to_owned()),
             }
         );
+    }
+
+    // 008 T016.
+    #[test]
+    fn ready_with_nothing_to_resume_or_feature_has_the_none_hero() {
+        let conn = db();
+        source(&conn, "on", true);
+        channel(&conn, "on", "a", "unavailable", true);
+        channel(&conn, "on", "bb", "unknown", true);
+        let view = home(&conn).unwrap();
+        assert_eq!(view.state, HomeState::Ready);
+        assert_eq!(view.hero, Some(HomeHero::None));
     }
 
     #[test]

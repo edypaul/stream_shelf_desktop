@@ -12,6 +12,7 @@ import {
   mockSourcesBackend,
 } from "../../test/sourcesBackend";
 import { resetPlayerStore, usePlayerStore } from "../player/playerStore";
+import { useDiscoverStore } from "../../stores/discoverStore";
 import { initialHomeState, useHomeStore } from "./homeStore";
 
 vi.mock("../player/engine", () => ({ attachEngine: () => ({ destroy: () => {} }) }));
@@ -103,6 +104,7 @@ describe("HomePage", () => {
     resetPlayerStore();
     useScanStore.setState(initialScanState);
     useHomeStore.setState(initialHomeState);
+    useDiscoverStore.setState(useDiscoverStore.getInitialState());
   });
 
   // ---------- T009: User Story 1 ----------
@@ -201,5 +203,95 @@ describe("HomePage", () => {
     await waitFor(() =>
       expect(screen.getByRole("heading", { level: 1, name: "Home" })).toHaveFocus(),
     );
+  });
+
+  // ---------- T014: User Story 4 ----------
+
+  const PLACEHOLDER = [
+    "No channel sources loaded yet",
+    "Channel discovery arrives in a future update",
+  ];
+  const BANNED = /\b(guaranteed|live|online)\b/i;
+
+  /** Home's own text (not the sidebar's), checked in every state. */
+  function expectHonest() {
+    const main = screen.getByRole("main");
+    for (const text of PLACEHOLDER) expect(main).not.toHaveTextContent(text);
+    expect(main.textContent ?? "").not.toMatch(BANNED);
+  }
+
+  it("welcomes a library with no sources, with Add a source and How it works", async () => {
+    backend(
+      view({ state: "no_sources", library: { ...view().library, sources: 0, enabledSources: 0 } }),
+    );
+    const { user, router } = renderRoute("/");
+    expect(
+      await screen.findByRole("heading", { level: 2, name: "Welcome to StreamShelf" }),
+    ).toBeVisible();
+    expect(screen.getByRole("main")).toHaveTextContent(
+      "StreamShelf comes with no channels. Add playlists of free channels you're allowed to watch, from a file or a web address.",
+    );
+    expect(screen.queryByRole("list", { name: "Recently Played" })).not.toBeInTheDocument();
+    expectHonest();
+
+    await user.click(screen.getByRole("link", { name: "Add a source" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/settings"));
+    expect(router.state.location.state).toEqual({ focusSection: "settings-sources" });
+  });
+
+  it("How it works opens Help at Getting started", async () => {
+    backend(view({ state: "no_sources" }));
+    const { user } = renderRoute("/");
+    await user.click(await screen.findByRole("link", { name: "How it works" }));
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { level: 2, name: "Getting started" })).toHaveFocus(),
+    );
+  });
+
+  it("says when every source is turned off", async () => {
+    backend(view({ state: "all_off", library: { ...view().library, enabledSources: 0 } }));
+    renderRoute("/");
+    expect(
+      await screen.findByRole("heading", {
+        name: "All your sources are turned off, so no channels are shown.",
+      }),
+    ).toBeVisible();
+    expect(screen.getByRole("link", { name: "Manage sources" })).toBeVisible();
+    expectHonest();
+  });
+
+  it("says when no channel worked, and offers all channels", async () => {
+    backend(view({ hero: { kind: "none" }, library: { ...view().library, playable: 0 } }));
+    const showSorted = vi.fn();
+    useDiscoverStore.setState({ showSorted });
+    const { user, router } = renderRoute("/");
+    expect(
+      await screen.findByRole("heading", { name: "No channel worked at the last check." }),
+    ).toBeVisible();
+    expectHonest();
+    await user.click(screen.getByRole("link", { name: "Browse all channels" }));
+    expect(showSorted).toHaveBeenCalledWith("name", "all");
+    await waitFor(() => expect(router.state.location.pathname).toBe("/discover"));
+  });
+
+  it("says when channels haven't been checked yet", async () => {
+    backend(
+      view({
+        hero: { kind: "none" },
+        library: { ...view().library, checked: 0, playable: 0, lastCheckedAt: null },
+      }),
+    );
+    renderRoute("/");
+    expect(
+      await screen.findByRole("heading", { name: "Your channels haven't been checked yet." }),
+    ).toBeVisible();
+    expectHonest();
+  });
+
+  it("never shows the placeholder or promises with a channel in the hero", async () => {
+    backend(CONTINUE);
+    renderRoute("/");
+    await screen.findByRole("heading", { level: 2, name: "Euronews" });
+    expectHonest();
   });
 });

@@ -8,6 +8,7 @@ import {
   PlaylistsAndFiles,
   Sources,
 } from "./guideSections";
+import { useFocusSection } from "../../lib/useFocusSection";
 import { HelpLink } from "./HelpSection";
 import { AboutThisVersion, LegalAndUsage, Privacy, Troubleshooting } from "./policySections";
 
@@ -26,6 +27,8 @@ export const HELP_SECTIONS = [
 ] as const;
 
 export function HelpPage() {
+  // Home's "How it works" opens Help at Getting started (008).
+  useFocusSection();
   return (
     <div className="px-10 py-8">
       <h1 tabIndex={-1} className="font-display text-3xl font-bold tracking-tight">

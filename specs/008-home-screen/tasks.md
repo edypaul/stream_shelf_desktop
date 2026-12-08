@@ -88,7 +88,7 @@
 
 ### Tests for User Story 4
 
-- [ ] T014 [P] [US4] Vitest in `src/features/home/HomePage.test.tsx`, one test per state (contracts/ui.md "States" and "Hero" `none`):
+- [X] T014 [P] [US4] Vitest in `src/features/home/HomePage.test.tsx`, one test per state (contracts/ui.md "States" and "Hero" `none`):
   - `no_sources`: the welcome panel, **Add a source** goes to Settings at Sources, "How it works" goes to Help → Getting started; no status line, no rows;
   - `all_off`: "All your sources are turned off, so no channels are shown." with **Manage sources**;
   - `ready` with `playable == 0`: hero `none` text for checked and for never-checked libraries, with **Browse all channels**;
@@ -96,8 +96,8 @@
 
 ### Implementation for User Story 4
 
-- [ ] T015 [US4] Replace the placeholder in `src/features/home/HomePage.tsx` with the state switch from contracts/ui.md "States": the welcome panel, the all-off panel and the hero `none` panel. **Add a source** and **Manage sources** open `#/settings` with focus moved to the Sources heading; "How it works" opens `#/help` at Getting started. Both pass the target section in the router's location state, and `src/features/settings/SettingsPage.tsx` and `src/features/help/HelpPage.tsx` gain a small effect that scrolls to that section and focuses its heading (as `DiscoverPage.tsx` does for its search), each with a Vitest case in its existing test file. Keep the page `h1` "Home", visually hidden, for Ctrl+1.
-- [ ] T016 [US4] In `src-tauri/src/db/home.rs`, return data-model.md `HomeHero` kind `none` when the state is `ready` and there is neither a continue-watching entry nor a Working channel, and extend T005's tests to cover it.
+- [X] T015 [US4] Replace the placeholder in `src/features/home/HomePage.tsx` with the state switch from contracts/ui.md "States": the welcome panel, the all-off panel and the hero `none` panel. **Add a source** and **Manage sources** open `#/settings` with focus moved to the Sources heading; "How it works" opens `#/help` at Getting started. Both pass the target section in the router's location state, and `src/features/settings/SettingsPage.tsx` and `src/features/help/HelpPage.tsx` gain a small effect that scrolls to that section and focuses its heading (as `DiscoverPage.tsx` does for its search), each with a Vitest case in its existing test file. Keep the page `h1` "Home", visually hidden, for Ctrl+1.
+- [X] T016 [US4] In `src-tauri/src/db/home.rs`, return data-model.md `HomeHero` kind `none` when the state is `ready` and there is neither a continue-watching entry nor a Working channel, and extend T005's tests to cover it.
 
 **Checkpoint**: MVP: US1 + US4. Home is correct in every state.
 
@@ -128,7 +128,7 @@
   - data-model.md `HomeHero` kind `featured`: the first primary `healthy` channel in the Reliability order, `LIMIT 1` (research.md R3);
   - the five `genre` `HomeRow`s from one query ranked with `ROW_NUMBER() OVER (PARTITION BY genre ORDER BY <Reliability>)`, ranks 1–13, primary channels with health `healthy` or `degraded`, giving each row's data-model.md `HomeRow.genre`, `HomeRow.items` (at most 12) and `HomeRow.more` (a 13th exists) (research.md R2);
   - the `recently_added` `HomeRow`: primary, `health_status <> 'unavailable'`, `created_at DESC, sort_name, id`, `LIMIT 13`, giving `HomeRow.items` (at most 12) and `HomeRow.more` (research.md R5).
-- [ ] T020 [P] [US2] Add `showSorted(sort, health?)` to `src/stores/discoverStore.ts`: default query with that sort, and the health filter when given (research.md R10). Test it in the existing Discover store tests.
+- [X] T020 [P] [US2] Add `showSorted(sort, health?)` to `src/stores/discoverStore.ts`: default query with that sort, and the health filter when given (research.md R10). Tested in a new `src/stores/discoverStore.test.ts` (there were no Discover store tests). Done early, in US4, because the hero `none` panel's **Browse all channels** needs it.
 - [ ] T021 [US2] Render the Featured hero, the genre rows and Recently added in `src/features/home/HomePage.tsx` with T011's `HomeRow`. Apply the scan store's live health to cards on Home with `patchChannel` (research.md R8); rows change only on `load()`.
 
 **Checkpoint**: Home is useful without history.

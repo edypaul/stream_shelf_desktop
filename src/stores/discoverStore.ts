@@ -62,6 +62,8 @@ type DiscoverState = {
   setQuery: (patch: Partial<DiscoverQuery>) => void;
   /** Only this filter value: search empty, health default, sort kept (FR-019). */
   showOnly: (kind: BrowseKind, value: string) => void;
+  /** Default filters with this sort, and this health choice when given (008 research.md R10). */
+  showSorted: (sort: DiscoverQuery["sort"], health?: DiscoverQuery["health"]) => void;
   /** Reload from offset 0 with the current query. */
   reload: () => Promise<void>;
   /** Load page `page`, if it is not loaded or loading. */
@@ -186,6 +188,17 @@ export const useDiscoverStore = create<DiscoverState>()((set, get) => {
       if (kind === "country") query.countries = [value];
       else if (kind === "language") query.languages = [value];
       else query.genres = [value as DiscoverQuery["genres"][number]];
+      clearTimeout(typingTimer);
+      set({ query });
+      void get().reload();
+    },
+
+    showSorted: (sort, health) => {
+      const query: DiscoverQuery = {
+        ...DEFAULT_QUERY,
+        sort,
+        health: health ?? DEFAULT_QUERY.health,
+      };
       clearTimeout(typingTimer);
       set({ query });
       void get().reload();
