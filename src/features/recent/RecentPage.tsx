@@ -52,7 +52,8 @@ function ClearHistory({ onConfirm }: { onConfirm: () => void }) {
   );
 }
 
-function RowContent({ entry }: { entry: RecentEntry }) {
+/** One entry's logo, name, health and "Played … ago" (also used by Home's Recently Played row). */
+export function RecentEntryContent({ entry }: { entry: RecentEntry }) {
   const live = useScanStore((s) => s.live);
   const update = entry.channelId ? live.get(entry.channelId) : undefined;
   const health = update?.health ?? entry.healthStatus;
@@ -246,12 +247,12 @@ export function RecentPage() {
                     }}
                     className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-surface-2 focus-visible:-outline-offset-2"
                   >
-                    <RowContent entry={entry} />
+                    <RecentEntryContent entry={entry} />
                   </button>
                 ) : (
                   // Unavailable: shown, but it cannot be opened or played (FR-021).
                   <div className="flex w-full items-center gap-3 px-4 py-3" data-unavailable="true">
-                    <RowContent entry={entry} />
+                    <RecentEntryContent entry={entry} />
                   </div>
                 )}
               </li>

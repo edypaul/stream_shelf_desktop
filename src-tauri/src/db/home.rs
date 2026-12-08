@@ -2,11 +2,14 @@
 //! read of existing tables under the caller's lock. Writes nothing, stores nothing.
 //! No Tauri types here (constitution Principle V).
 
-use rusqlite::Connection;
+use rusqlite::{Connection, OptionalExtension};
 
+use crate::db::discover::{CARD_COLUMNS, card};
+use crate::db::{history, settings};
 use crate::errors::AppError;
 use crate::models::channel::Genre;
-use crate::models::home::{HomeState, HomeView, LibrarySummary};
+use crate::models::discover::ChannelCard;
+use crate::models::home::{HomeHero, HomeRow, HomeState, HomeView, LibrarySummary};
 
 /// Items per row (data-model.md `HOME_ROW_ITEMS`); queries ask for one more to know whether
 /// there are more.
@@ -31,12 +34,61 @@ pub fn home(conn: &Connection) -> Result<HomeView, AppError> {
     } else {
         HomeState::Ready
     };
+    let mut hero = None;
+    let mut rows = Vec::new();
+    if state == HomeState::Ready {
+        let (recent, resume) = recently_played(conn)?.unzip();
+        rows.extend(recent);
+        hero = resume.flatten();
+    }
     Ok(HomeView {
         state,
         library,
-        hero: None,
-        rows: Vec::new(),
+        hero,
+        rows,
     })
+}
+
+/// The Recently Played row and the Continue watching hero (research.md R4): the row is the
+/// newest `HOME_ROW_ITEMS` history entries (unavailable ones included) and the number of
+/// entries; the hero is the newest entry a turned-on source still lists. `None` while Keep
+/// playback history is off or the history is empty.
+fn recently_played(conn: &Connection) -> Result<Option<(HomeRow, Option<HomeHero>)>, AppError> {
+    if !settings::load(conn)?.keep_playback_history {
+        return Ok(None);
+    }
+    let page = history::list_recent(conn, 0, history::HISTORY_LIMIT)?;
+    if page.items.is_empty() {
+        return Ok(None);
+    }
+    let mut hero = None;
+    for entry in &page.items {
+        if let Some(id) = &entry.channel_id
+            && let Some(card) = card_by_id(conn, id)?
+        {
+            hero = Some(HomeHero::ContinueWatching {
+                card,
+                played_at: entry.last_played_at.clone(),
+            });
+            break;
+        }
+    }
+    let row = HomeRow::RecentlyPlayed {
+        total: page.total,
+        items: page.items.into_iter().take(HOME_ROW_ITEMS).collect(),
+    };
+    Ok(Some((row, hero)))
+}
+
+/// The Discover card of channel `id`, if it still exists.
+fn card_by_id(conn: &Connection, id: &str) -> Result<Option<ChannelCard>, AppError> {
+    Ok(conn
+        .query_row(
+            &format!("SELECT {CARD_COLUMNS} FROM channels c WHERE c.id = ?1"),
+            [id],
+            card,
+        )
+        .optional()?)
 }
 
 fn count(n: i64) -> u32 {

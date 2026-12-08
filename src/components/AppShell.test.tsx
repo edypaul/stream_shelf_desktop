@@ -23,16 +23,15 @@ describe("AppShell", () => {
   });
 
   it("redirects unknown routes to Home", async () => {
-    renderRoute("/does-not-exist");
-    expect(
-      await screen.findByRole("heading", { level: 1, name: /welcome to streamshelf/i }),
-    ).toBeVisible();
+    const { router } = renderRoute("/does-not-exist");
+    await waitFor(() => expect(router.state.location.pathname).toBe("/"));
+    expect(await screen.findByRole("heading", { level: 1, name: "Home" })).toBeInTheDocument();
   });
 
   it("shows the Home hero placeholder and the no-sources status line", () => {
     renderRoute("/");
     expect(
-      screen.getByRole("heading", { level: 1, name: /welcome to streamshelf/i }),
+      screen.getByRole("heading", { level: 2, name: /welcome to streamshelf/i }),
     ).toBeVisible();
     expect(screen.getByText("No channel sources loaded yet")).toBeVisible();
   });

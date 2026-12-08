@@ -59,22 +59,22 @@
 
 ### Tests for User Story 1
 
-- [ ] T008 [P] [US1] Integration tests in `src-tauri/tests/home.rs`:
+- [X] T008 [P] [US1] Integration tests in `src-tauri/tests/home.rs`:
   - `continue_watching_skips_unavailable_entries`: the newest history entry's source is turned off, so the hero is the next available entry, `kind = continue_watching`, with its `playedAt`;
   - `history_off_means_no_recent_row`: with Keep playback history off, no `recently_played` row and no continue-watching hero;
   - `recent_row_holds_the_newest_12_with_total`;
   - `home_carries_no_stream_keys`: the serialized `HomeView` contains no stream key, address or source location (FR-017).
-- [ ] T009 [P] [US1] Vitest `src/features/home/HomePage.test.tsx` (mockIPC `get_home`, `renderRoute("/")`):
+- [X] T009 [P] [US1] Vitest `src/features/home/HomePage.test.tsx` (mockIPC `get_home`, `renderRoute("/")`):
   - the hero shows "Continue watching", the name, health chip, "checked … ago" and "Played … ago"; **Play** calls the player store with the channel and focus returns to **Play** when the player closes; **Details** opens the detail panel;
   - the Recently Played row lists its items with "Played … ago" and "No longer available"; **See all**, named "See all Recently Played", goes to `#/recent`;
   - keyboard: one tab stop per row; arrow keys move left, right, up and down across wrapped lines; Home/End go to the ends; Enter opens; Ctrl+1 focuses the `h1` (contracts/ui.md "Keyboard and focus").
 
 ### Implementation for User Story 1
 
-- [ ] T010 [US1] In `src-tauri/src/db/home.rs`, fill data-model.md `HomeHero` kind `continue_watching` and the `recently_played` `HomeRow` from `history::list_recent(conn, 0, 200)` (research.md R4): the row's data-model.md `HomeRow.items` are the first `HOME_ROW_ITEMS` (12) entries and `HomeRow.total` the number of history rows; the hero is the first entry with a `channelId`, turned into a `ChannelCard` by ID with the shared card mapper. Both absent when history is off or empty.
-- [ ] T011 [US1] `src/features/home/HomeRow.tsx`: a `section` with an `h2`, a **See all** link named "See all <title>", and a list named by the title; items wrap (no sideways scrolling); roving `tabIndex` with arrow keys across wrapped lines, Home/End and Enter (research.md R9). Channel items reuse `ChannelCard` from `src/features/discover/ChannelCard.tsx`; Recently Played items reuse the Recently Played item content.
-- [ ] T012 [US1] `src/features/home/HomeHero.tsx` for `continue_watching` and `featured` (contracts/ui.md "Hero"): logo or initials, name, country, `HealthChip`, "checked … ago", "Played … ago" when present, **Play** (player store, opener = the button) and **Details** (`ChannelDetailPanel`, focus returns on close). The layout stacks at narrow widths and 200% text.
-- [ ] T013 [US1] Render the hero and the Recently Played row in `src/features/home/HomePage.tsx` from `homeStore`, loading on mount. Reload when the player store's `historyVersion` changes or history is cleared (research.md R8).
+- [X] T010 [US1] In `src-tauri/src/db/home.rs`, fill data-model.md `HomeHero` kind `continue_watching` and the `recently_played` `HomeRow` from `history::list_recent(conn, 0, 200)` (research.md R4): the row's data-model.md `HomeRow.items` are the first `HOME_ROW_ITEMS` (12) entries and `HomeRow.total` the number of history rows; the hero is the first entry with a `channelId`, turned into a `ChannelCard` by ID with the shared card mapper. Both absent when history is off or empty.
+- [X] T011 [US1] `src/features/home/HomeRow.tsx`: a `section` with an `h2`, a **See all** link named "See all <title>", and a list named by the title; items wrap (no sideways scrolling); roving `tabIndex` with arrow keys across wrapped lines, Home/End and Enter (research.md R9). Channel items reuse `ChannelCard` from `src/features/discover/ChannelCard.tsx`; Recently Played items reuse the Recently Played item content.
+- [X] T012 [US1] `src/features/home/HomeHero.tsx` for `continue_watching` and `featured` (contracts/ui.md "Hero"): logo or initials, name, country, `HealthChip`, "checked … ago", "Played … ago" when present, **Play** (player store, opener = the button) and **Details** (`ChannelDetailPanel`, focus returns on close). The layout stacks at narrow widths and 200% text.
+- [X] T013 [US1] Render the hero and the Recently Played row in `src/features/home/HomePage.tsx` from `homeStore`, loading on mount. Reload when the player store's `historyVersion` changes or history is cleared (research.md R8).
 
 **Checkpoint**: a returning user can resume in one action (SC-002).
 
