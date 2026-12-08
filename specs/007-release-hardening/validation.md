@@ -13,6 +13,17 @@ Results of the checks in [quickstart.md](quickstart.md). Completed in T053.
 | Checksum file | `StreamShelf_0.1.0_x64-setup.exe.sha256`, made with the steps in `docs/RELEASE.md` |
 | Network during the build | Tauri downloaded NSIS 3.13 and `nsis_tauri_utils` 0.6.1 once (hash-checked); cached afterwards |
 
+## Release installer 1.0.0 (2026-12-08)
+
+| Item | Result |
+|---|---|
+| Built from | Commit 18ebfa1, after the gate in (b); `npm run tauri build` (incremental, 6 min 13 s) |
+| Output | `StreamShelf_1.0.0_x64-setup.exe`, 4.11 MiB (4,314,210 bytes) |
+| SHA-256 | `3e3fea3779a41361d9474e0539009c46fed17b67fb4ac66be26173e1368beb8f`, in `StreamShelf_1.0.0_x64-setup.exe.sha256` (docs/RELEASE.md step 4), checked again after writing |
+| M2 upgrade, first try | 1.0.0 installed over the previous version opened with no data. Which version was installed before, and whether its data folder was already empty, couldn't be found out afterwards: the logs were removed with the data in M3. Not counted as a result |
+| M2 upgrade, controlled | A 0.9.0 installer built from the same code (version changed only for the build, not committed). 0.9.0 installed, the user's data copied in and shown, then 1.0.0 installed over it: About showed 1.0.0 and all the data was kept. **Pass** |
+| M3 on 1.0.0 | Uninstall keeping data: data kept and shown after reinstalling. Uninstall with "Delete the application data" ticked: the data was removed, and a new install opened empty. **Pass** |
+
 ## (a) Accessibility audit (FR-022)
 
 Done on 2026-12-08 by reading every screen and dialog against the checks below, with the
