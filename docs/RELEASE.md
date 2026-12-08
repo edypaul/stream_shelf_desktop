@@ -67,14 +67,17 @@ Back up `%APPDATA%\dev.streamshelf.desktop` first.
 
 ## 6. Publish
 
-Publish three things together:
+Releases are published on the repository's **Releases** page on GitHub. Create a release with the
+tag `v<version>` (for example `v1.0.0`) on the commit the installer was built from, and attach
+three things together:
 
 - `StreamShelf_<version>_x64-setup.exe`
 - `StreamShelf_<version>_x64-setup.exe.sha256`
 - the section for this version from [RELEASE_NOTES.md](../RELEASE_NOTES.md)
 
-The app has no update check. Users find new versions where the installer is published, so the
-release notes and the README must say where that is.
+Use the version's section from the release notes as the release description. The app has no
+update check: users find new versions on the Releases page, which the release notes, the README
+and Help → About this version point to.
 
 ## Signing
 

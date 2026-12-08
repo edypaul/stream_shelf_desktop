@@ -160,8 +160,9 @@ export function AboutThisVersion() {
         doesn&apos;t matter). If it doesn&apos;t, don&apos;t run the installer; download it again.
       </p>
       <p>
-        StreamShelf never checks for updates by itself. To update, run the newer installer: it keeps
-        your sources, channels, playlists and settings.
+        StreamShelf never checks for updates by itself. New versions are published on the Releases
+        page of the StreamShelf repository on GitHub. To update, download the newer installer from
+        there and run it: it keeps your sources, channels, playlists and settings.
       </p>
     </HelpSection>
   );

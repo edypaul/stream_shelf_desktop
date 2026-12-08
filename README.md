@@ -40,8 +40,9 @@ don't run the installer.
 
 ### Updates
 
-StreamShelf doesn't check for updates and never contacts anything to do so. To update, download
-the newer installer and run it.
+StreamShelf doesn't check for updates and never contacts anything to do so. Releases are
+published on this repository's **Releases** page on GitHub, each with its installer, its `.sha256`
+file and its release notes. To update, download the newer installer from there and run it.
 
 ## Privacy
 
