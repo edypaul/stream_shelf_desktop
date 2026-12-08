@@ -180,6 +180,19 @@ pub fn list(conn: &Connection) -> Result<Vec<PlaylistSummary>, AppError> {
     Ok(rows)
 }
 
+/// The `limit` playlists changed most recently, and how many there are in all (specs/008
+/// research.md R6: Home's My Playlists row). Ties go by name, ignoring case.
+pub fn recent(conn: &Connection, limit: usize) -> Result<(Vec<PlaylistSummary>, u32), AppError> {
+    let mut stmt = conn.prepare(&format!(
+        "{SUMMARY_SELECT} ORDER BY p.updated_at DESC, p.name_key, p.id LIMIT ?1"
+    ))?;
+    let items = stmt
+        .query_map([i64::try_from(limit).unwrap_or(i64::MAX)], summary_from)?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let total = u32::try_from(count_all(conn)?).unwrap_or(u32::MAX);
+    Ok((items, total))
+}
+
 /// How many playlists there are.
 pub fn count_all(conn: &Connection) -> Result<usize, AppError> {
     let n: i64 = conn.query_row("SELECT count(*) FROM playlists", [], |r| r.get(0))?;
@@ -1930,6 +1943,40 @@ mod tests {
         assert_eq!(
             entry_target(&conn, &p.id, "pe_x").unwrap_err().code,
             ErrorCode::NotFound
+        );
+    }
+
+    // 008 T024: Home's My Playlists row.
+    #[test]
+    fn recent_lists_the_newest_changed_first_with_the_total() {
+        let conn = db();
+        for (i, name) in ["Alpha", "Beta", "Gamma"].iter().enumerate() {
+            let p = create(&conn, name, None).unwrap();
+            conn.execute(
+                "UPDATE playlists SET updated_at = ?2 WHERE id = ?1",
+                params![p.id, format!("2026-12-0{}T00:00:00.000Z", 3 - i)],
+            )
+            .unwrap();
+        }
+        // Last changed: Alpha on day 3, Beta on day 2, Gamma on day 1.
+        let (items, total) = recent(&conn, 12).unwrap();
+        assert_eq!(total, 3);
+        assert_eq!(
+            items.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(),
+            ["Alpha", "Beta", "Gamma"]
+        );
+        // The same time: by name, ignoring case.
+        conn.execute("UPDATE playlists SET updated_at = 't'", [])
+            .unwrap();
+        let (items, _) = recent(&conn, 2).unwrap();
+        assert_eq!(
+            items.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(),
+            ["Alpha", "Beta"]
+        );
+        assert_eq!(
+            recent(&conn, 2).unwrap().1,
+            3,
+            "the total ignores the limit"
         );
     }
 }

@@ -5,7 +5,7 @@
 use rusqlite::{Connection, OptionalExtension};
 
 use crate::db::discover::{CARD_COLUMNS, RELIABILITY_ORDER, card};
-use crate::db::{history, settings};
+use crate::db::{history, playlists, settings};
 use crate::errors::AppError;
 use crate::models::channel::Genre;
 use crate::models::discover::ChannelCard;
@@ -39,6 +39,7 @@ pub fn home(conn: &Connection) -> Result<HomeView, AppError> {
     if state == HomeState::Ready {
         let (recent, resume) = recently_played(conn)?.unzip();
         rows.extend(recent);
+        rows.extend(playlists_row(conn)?);
         rows.extend(genre_rows(conn)?);
         rows.extend(recently_added(conn)?);
         // Continue watching, else the most reliable Working channel, else a panel that
@@ -47,6 +48,9 @@ pub fn home(conn: &Connection) -> Result<HomeView, AppError> {
             Some(resume) => resume,
             None => featured(conn)?.map_or(HomeHero::None, |card| HomeHero::Featured { card }),
         });
+    } else if state == HomeState::AllOff {
+        // Playlists don't depend on sources being on (spec US4 scenario 2).
+        rows.extend(playlists_row(conn)?);
     }
     Ok(HomeView {
         state,
@@ -85,6 +89,13 @@ fn recently_played(conn: &Connection) -> Result<Option<(HomeRow, Option<HomeHero
         items: page.items.into_iter().take(HOME_ROW_ITEMS).collect(),
     };
     Ok(Some((row, hero)))
+}
+
+/// The My Playlists row (research.md R6): the playlists changed most recently, and how
+/// many there are. `None` without playlists.
+fn playlists_row(conn: &Connection) -> Result<Option<HomeRow>, AppError> {
+    let (items, total) = playlists::recent(conn, HOME_ROW_ITEMS)?;
+    Ok((!items.is_empty()).then_some(HomeRow::Playlists { items, total }))
 }
 
 /// The Featured channel (research.md R3): the first primary Working channel in Discover's

@@ -143,17 +143,17 @@
 
 ### Tests for User Story 3
 
-- [ ] T022 [P] [US3] Integration test `playlists_newest_change_first` in `src-tauri/tests/home.rs`: the `playlists` row is ordered by last change, holds at most 12 with `total`, and also appears in the `all_off` state; no row without playlists.
-- [ ] T023 [P] [US3] Vitest in `src/features/home/HomePage.test.tsx`:
+- [X] T022 [P] [US3] Integration test `playlists_newest_change_first` in `src-tauri/tests/home.rs`: the `playlists` row is ordered by last change, holds at most 12 with `total`, and also appears in the `all_off` state; no row without playlists.
+- [X] T023 [P] [US3] Vitest in `src/features/home/HomePage.test.tsx`:
   - status line texts for checked, never checked, and running (contracts/ui.md "Status line"); **Check now** and **Stop** go through the scan store; the "nothing working" note links to Discover with health All;
   - the My Playlists row shows names and "N channels", opens a playlist, and **See all** goes to `#/playlists`;
   - when a check ends, and when history is cleared, Home reloads once and announces "Home updated." politely (FR-020).
 
 ### Implementation for User Story 3
 
-- [ ] T024 [US3] Add `recent(conn, limit)` to `src-tauri/src/db/playlists.rs` (ordered `updated_at DESC, name_key`, with entry counts and the total; unit test there), and fill the `playlists` `HomeRow` in `src-tauri/src/db/home.rs` for the `ready` and `all_off` states: data-model.md `HomeRow.items` (at most 12) and `HomeRow.total` (research.md R6).
-- [ ] T025 [US3] `src/features/home/HomeStatus.tsx`: counts and "Last checked … ago" or "Not checked yet" from data-model.md `LibrarySummary`, the running state, **Check now** and **Stop** from the scan store (so the first-run notice still applies), and the FR-015 note with **Show all channels** (`showSorted` with health All), shown only when the hero is not `none` so the sentence never appears twice (contracts/ui.md "Status line").
-- [ ] T026 [US3] In `src/features/home/HomePage.tsx`, render the status line and the My Playlists row; reload once when a check ends and when sources or playlists change through their stores, announcing "Home updated." in a polite live region (research.md R8).
+- [X] T024 [US3] Add `recent(conn, limit)` to `src-tauri/src/db/playlists.rs` (ordered `updated_at DESC, name_key`, with entry counts and the total; unit test there), and fill the `playlists` `HomeRow` in `src-tauri/src/db/home.rs` for the `ready` and `all_off` states: data-model.md `HomeRow.items` (at most 12) and `HomeRow.total` (research.md R6).
+- [X] T025 [US3] `src/features/home/HomeStatus.tsx`: counts and "Last checked … ago" or "Not checked yet" from data-model.md `LibrarySummary`, the running state, **Check now** and **Stop** from the scan store (so the first-run notice still applies), and the FR-015 note with **Show all channels** (`showSorted` with health All), shown only when the hero is not `none` so the sentence never appears twice (contracts/ui.md "Status line").
+- [X] T026 [US3] In `src/features/home/HomePage.tsx`, render the status line and the My Playlists row; reload once when a check ends and when sources or playlists change through their stores, announcing "Home updated." in a polite live region (research.md R8). As built: Home reloads while open when a check ends or a play is recorded (history changes). Sources and playlists change only on other pages, and Home loads each time it is shown, so no store listeners were needed for them.
 
 **Checkpoint**: all stories done.
 

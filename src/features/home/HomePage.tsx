@@ -2,13 +2,14 @@
 // `get_home` read (research.md R1). Rows change only when Home loads again (R8).
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
-import { PowerOff, Search, Tv } from "lucide-react";
+import { ListVideo, PowerOff, Search, Tv } from "lucide-react";
 import { ChannelDetailPanel } from "../../components/ChannelDetailPanel";
 import { GENRE_LABEL } from "../../lib/genres";
 import type {
   ChannelCard as Card,
   HomeRow as Row,
   LibrarySummary,
+  PlaylistSummary,
   RecentEntry,
 } from "../../lib/tauri";
 import type { FocusSectionState } from "../../lib/useFocusSection";
@@ -19,6 +20,7 @@ import { RecentEntryContent } from "../recent/RecentPage";
 import { usePlayerStore } from "../player/playerStore";
 import { HomeHero } from "./HomeHero";
 import { HomeRow, type RowItemProps } from "./HomeRow";
+import { HomeStatus } from "./HomeStatus";
 import { useHomeStore } from "./homeStore";
 
 const wideItem =
@@ -150,6 +152,29 @@ function CardItem({
   );
 }
 
+/** One playlist in the My Playlists row: its name and number of channels. */
+function PlaylistItem({ playlist, item }: { playlist: PlaylistSummary; item: RowItemProps }) {
+  const count = playlist.entryCount;
+  return (
+    <Link
+      to={`/playlists/${playlist.id}`}
+      tabIndex={item.tabbable ? 0 : -1}
+      onFocus={item.onFocus}
+      className={wideItem}
+    >
+      <ListVideo aria-hidden="true" className="h-8 w-8 shrink-0 text-muted" />
+      <span className="min-w-0 flex-1">
+        <span dir="auto" className="block truncate font-semibold text-text">
+          {playlist.name}
+        </span>
+        <span className="mt-1 block text-sm text-muted">
+          {count.toLocaleString()} {count === 1 ? "channel" : "channels"}
+        </span>
+      </span>
+    </Link>
+  );
+}
+
 export function HomePage() {
   const view = useHomeStore((s) => s.view);
   const load = useHomeStore((s) => s.load);
@@ -158,16 +183,29 @@ export function HomePage() {
   const [openId, setOpenId] = useState<string | null>(null);
   const opener = useRef<HTMLElement | null>(null);
 
+  // Said once when Home reloads while open (FR-020); never per health update.
+  const [announcement, setAnnouncement] = useState("");
+
   useEffect(() => {
     void load();
   }, [load]);
 
-  // A play anywhere, or Clear history, changes Recently Played and Continue watching.
+  // Sources and playlists change on other pages, and Home loads each time it is shown. While
+  // it is open, two things change it (research.md R8): a play, which changes Recently Played
+  // and Continue watching, and the end of a check, which can change every row.
   const historyVersion = usePlayerStore((s) => s.historyVersion);
-  const firstVersion = useRef(historyVersion);
+  const seenVersion = useRef(historyVersion);
+  const scanState = useScanStore((s) => s.status?.state);
+  const seenScan = useRef(scanState);
   useEffect(() => {
-    if (historyVersion !== firstVersion.current) void load();
-  }, [historyVersion, load]);
+    const played = historyVersion !== seenVersion.current;
+    const checkEnded =
+      (seenScan.current === "running" || seenScan.current === "stopping") && scanState === "idle";
+    seenVersion.current = historyVersion;
+    seenScan.current = scanState;
+    if (!played && !checkEnded) return;
+    void load().then(() => setAnnouncement("Home updated."));
+  }, [historyVersion, scanState, load]);
 
   function openDetails(channelId: string, from: HTMLElement) {
     opener.current = from;
@@ -188,6 +226,18 @@ export function HomePage() {
             renderItem={(entry, item) => (
               <RecentItem entry={entry} item={item} onOpen={openDetails} />
             )}
+          />
+        );
+      case "playlists":
+        return (
+          <HomeRow
+            key={row.kind}
+            title="My Playlists"
+            seeAll={{ to: "/playlists" }}
+            items={row.items}
+            itemKey={(p) => p.id}
+            variant="wide"
+            renderItem={(playlist, item) => <PlaylistItem playlist={playlist} item={item} />}
           />
         );
       case "genre": {
@@ -229,7 +279,13 @@ export function HomePage() {
       {view?.state === "all_off" && <AllOff />}
       {ready && view.hero?.kind === "none" && <NothingToFeature library={view.library} />}
       {hero && <HomeHero hero={hero} onDetails={openDetails} />}
+      {ready && (
+        <HomeStatus library={view.library} showNothingWorked={view.hero?.kind !== "none"} />
+      )}
       {view?.rows.map(renderRow)}
+      <p role="status" aria-live="polite" className="sr-only">
+        {announcement}
+      </p>
       <ChannelDetailPanel
         channelId={openId}
         onClose={() => setOpenId(null)}

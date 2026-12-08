@@ -304,11 +304,12 @@ fn rows_come_in_the_fr003_order() {
     let env = env();
     env.genre_library();
     env.played("News Working", 1);
-    // My Playlists (between Recently Played and the genres) is added by US3 (T022).
+    env.playlist_with("Evening", &["News Working"]);
     assert_eq!(
         row_kinds(&home(&env)),
         [
             "recently_played",
+            "playlists",
             "news",
             "movies",
             "sports",
@@ -317,4 +318,49 @@ fn rows_come_in_the_fr003_order() {
             "recently_added"
         ]
     );
+}
+
+// ---------- 008 T022: User Story 3 ----------
+
+fn playlists_row(view: &HomeView) -> Option<(Vec<String>, u32)> {
+    view.rows.iter().find_map(|row| match row {
+        HomeRow::Playlists { items, total } => {
+            Some((items.iter().map(|p| p.name.clone()).collect(), *total))
+        }
+        _ => None,
+    })
+}
+
+#[test]
+fn playlists_newest_change_first() {
+    let env = env();
+    env.genre_library();
+    assert!(playlists_row(&home(&env)).is_none(), "no playlists: no row");
+
+    for i in 0..14 {
+        env.playlist_with(&format!("List {i:02}"), &[]);
+    }
+    // Changing a playlist moves it to the front (timestamps are in milliseconds).
+    std::thread::sleep(std::time::Duration::from_millis(5));
+    let first = env.state.list_playlists().unwrap()[0].clone();
+    env.state
+        .add_to_playlist(&first.id, &env.id_of("News Working"))
+        .unwrap();
+
+    let (names, total) = playlists_row(&home(&env)).unwrap();
+    assert_eq!(total, 14);
+    assert_eq!(names.len(), 12);
+    assert_eq!(
+        names[0], first.name,
+        "the playlist changed last comes first"
+    );
+
+    // With every source turned off, the playlists row is still shown.
+    let all = env.sql(|c| sources::list(c).unwrap());
+    for source in all {
+        env.sql(|c| sources::set_enabled(c, &source.id, false).unwrap());
+    }
+    let view = home(&env);
+    assert_eq!(view.state, streamshelf_lib::models::home::HomeState::AllOff);
+    assert_eq!(row_kinds(&view), ["playlists"]);
 }

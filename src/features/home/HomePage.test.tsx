@@ -11,8 +11,10 @@ import {
   SETTINGS,
   makeChannel,
   makeDetail,
+  makeScanStatus,
   makeSource,
   mockSourcesBackend,
+  running,
 } from "../../test/sourcesBackend";
 import { resetPlayerStore, usePlayerStore } from "../player/playerStore";
 import { useDiscoverStore } from "../../stores/discoverStore";
@@ -405,5 +407,124 @@ describe("HomePage", () => {
     });
     renderRoute("/");
     await waitFor(() => expect(document.querySelector('img[src*="logo"]')).not.toBeNull());
+  });
+
+  // ---------- T023: User Story 3 ----------
+
+  const status = () => screen.findByRole("region", { name: "Library status" });
+
+  it("shows the counts and the last check, with Check now", async () => {
+    backend(BROWSE);
+    const checkNow = vi.fn(async () => {});
+    const { user } = renderRoute("/");
+    const line = await status();
+    act(() => useScanStore.setState({ status: makeScanStatus(), checkNow }));
+    expect(line).toHaveTextContent("120 channels from 2 sources");
+    expect(line).toHaveTextContent("Last checked");
+    await user.click(within(line).getByRole("button", { name: "Check now" }));
+    expect(checkNow).toHaveBeenCalled();
+  });
+
+  it("says Not checked yet when no channel was checked", async () => {
+    backend(
+      view({
+        hero: { kind: "featured", card: card(1) },
+        library: { ...view().library, checked: 0, lastCheckedAt: null },
+      }),
+    );
+    renderRoute("/");
+    expect(await status()).toHaveTextContent("120 channels from 2 sources · Not checked yet");
+  });
+
+  it("shows a running check's progress, with Stop", async () => {
+    backend(BROWSE);
+    const stop = vi.fn(async () => {});
+    const { user } = renderRoute("/");
+    const line = await status();
+    act(() => useScanStore.setState({ status: running({ due: 50, checked: 10 }), stop }));
+    expect(line).toHaveTextContent("Checking channels — 10 of 50");
+    await user.click(within(line).getByRole("button", { name: "Stop" }));
+    expect(stop).toHaveBeenCalled();
+  });
+
+  it("says once that nothing worked, in the status line or in the hero", async () => {
+    const nothing = { ...view().library, playable: 0 };
+    backend(view({ ...CONTINUE, library: nothing }));
+    const showSorted = vi.fn();
+    useDiscoverStore.setState({ showSorted });
+    const { user, unmount } = renderRoute("/");
+    const line = await status();
+    expect(line).toHaveTextContent("No channel worked at the last check.");
+    await user.click(within(line).getByRole("link", { name: "Show all channels" }));
+    expect(showSorted).toHaveBeenCalledWith("name", "all");
+    unmount();
+
+    useHomeStore.setState(initialHomeState);
+    backend(view({ hero: { kind: "none" }, library: nothing }));
+    renderRoute("/");
+    await screen.findByRole("heading", { name: "No channel worked at the last check." });
+    expect(screen.getAllByText(/No channel worked at the last check/)).toHaveLength(1);
+  });
+
+  const PLAYLISTS_ROW: HomeRow = {
+    kind: "playlists",
+    total: 2,
+    items: [
+      {
+        id: "pl_1",
+        name: "Evening",
+        description: "",
+        entryCount: 1,
+        createdAt: NOW,
+        updatedAt: NOW,
+      },
+      {
+        id: "pl_2",
+        name: "Morning News",
+        description: "",
+        entryCount: 24,
+        createdAt: NOW,
+        updatedAt: NOW,
+      },
+    ],
+  };
+
+  it("lists My Playlists with their channel counts", async () => {
+    backend(view({ hero: { kind: "featured", card: card(1) }, rows: [PLAYLISTS_ROW] }));
+    renderRoute("/");
+    const items = within(await row("My Playlists")).getAllByRole("link");
+    expect(items[0]).toHaveTextContent("Evening1 channel");
+    expect(items[1]).toHaveTextContent("Morning News24 channels");
+    expect(items[1]).toHaveAttribute("href", "/playlists/pl_2");
+  });
+
+  it("See all My Playlists opens My Playlists", async () => {
+    backend(view({ hero: { kind: "featured", card: card(1) }, rows: [PLAYLISTS_ROW] }));
+    const { user, router } = renderRoute("/");
+    await user.click(await screen.findByRole("link", { name: "See all My Playlists" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/playlists"));
+  });
+
+  it("reloads once and says Home updated when a check ends", async () => {
+    const calls = backend(BROWSE);
+    renderRoute("/");
+    await status();
+    act(() => useScanStore.setState({ status: running() }));
+    const before = calls.filter((c) => c.cmd === "get_home").length;
+    act(() => useScanStore.setState({ status: makeScanStatus() }));
+    expect(await screen.findByText("Home updated.")).toHaveAttribute("aria-live", "polite");
+    expect(calls.filter((c) => c.cmd === "get_home").length).toBe(before + 1);
+  });
+
+  it("reloads and says Home updated when history changes", async () => {
+    const calls = backend(CONTINUE);
+    renderRoute("/");
+    await status();
+    const before = calls.filter((c) => c.cmd === "get_home").length;
+    act(() =>
+      usePlayerStore.setState({ historyVersion: usePlayerStore.getState().historyVersion + 1 }),
+    );
+    expect(await screen.findByText("Home updated.")).toHaveAttribute("aria-live", "polite");
+    expect(calls.filter((c) => c.cmd === "get_home").length).toBe(before + 1);
   });
 });
