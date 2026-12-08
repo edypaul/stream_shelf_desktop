@@ -46,7 +46,7 @@ function RefusedDialog({
             e.preventDefault();
             onReturnFocus();
           }}
-          className="fixed left-1/2 top-1/2 z-[70] w-[28rem] max-w-[90vw] -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border bg-surface p-6 text-text shadow-2xl"
+          className="fixed left-1/2 top-1/2 max-h-[90vh] overflow-y-auto z-[70] w-[28rem] max-w-[90vw] -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border bg-surface p-6 text-text shadow-2xl"
         >
           <AlertDialog.Title className="text-lg font-semibold">
             This file can't be imported

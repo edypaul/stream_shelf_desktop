@@ -54,6 +54,39 @@
   }
 }
 
+/*
+ * Windows contrast themes (007 research.md R10, contracts/ui.md "High contrast"). WebView2 applies
+ * them as forced colours, which drop backgrounds and shadows: anything shown by a background
+ * alone gets a border or a system colour here or through `forced-colors:` classes.
+ */
+@media (forced-colors: active) {
+  :focus-visible {
+    outline: 2px solid Highlight;
+  }
+
+  [role="dialog"],
+  [role="alertdialog"],
+  [role="menu"],
+  [role="listbox"],
+  [role="tooltip"],
+  kbd {
+    border: 1px solid CanvasText;
+  }
+
+  /* Filled buttons have no border of their own. */
+  .bg-accent-button {
+    border: 1px solid ButtonText;
+  }
+
+  button:disabled,
+  input:disabled,
+  [aria-disabled="true"],
+  [data-disabled] {
+    color: GrayText;
+    border-color: GrayText;
+  }
+}
+
 /* Respect the OS reduced-motion preference (FR-010). */
 @media (prefers-reduced-motion: reduce) {
   *,

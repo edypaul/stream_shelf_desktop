@@ -59,7 +59,8 @@ through `aria-describedby`.
 ## Navigation shortcuts
 
 Ctrl+1 … Ctrl+9 open the sidebar pages in order. Focus moves to the page's `h1`, and the page
-title is announced the same way as a click.
+title is announced the same way as a click. While a dialog, menu or the player is open, the
+global shortcuts are off and keys stay with it.
 
 ## Player failure (changed)
 
@@ -81,6 +82,7 @@ address in the source, or your internet connection." The actions are the same as
 - Rust sets the webview zoom to the Windows Text size (100–225%).
 - At widths below 900 CSS px:
   - the sidebar is a 56 px icon rail; each item keeps its accessible name and gets a tooltip;
+  - the channel checks section moves from the sidebar to a strip under the page;
   - the Discover grid drops to fewer columns;
   - the details panel overlays the content instead of sitting beside it.
 - Dialogs are at most 90% of the window in each direction and scroll inside.

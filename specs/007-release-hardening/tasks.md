@@ -207,29 +207,29 @@
 
 ### Tests for User Story 4
 
-- [ ] T033 [P] [US4] Vitest `src/lib/shortcuts.test.ts`, following data-model.md "Shortcut" (`Shortcut.keys`, `Shortcut.area`, `Shortcut.action`, `Shortcut.inTextFields`):
+- [X] T033 [P] [US4] Vitest `src/lib/shortcuts.test.ts`, following data-model.md "Shortcut" (`Shortcut.keys`, `Shortcut.area`, `Shortcut.action`, `Shortcut.inTextFields`):
   - every key the global handler acts on is in the registry;
   - single-key entries have `inTextFields: false`;
   - no two entries share keys in the same area.
-- [ ] T034 [P] [US4] Vitest `src/components/ShortcutsDialog.test.tsx`:
+- [X] T034 [P] [US4] Vitest `src/components/ShortcutsDialog.test.tsx`:
   - opens with F1, and with ? outside text fields;
   - ? in a search box types a "?";
   - one table per area, with keys shown as `kbd`;
   - Esc closes it and returns focus.
-- [ ] T035 [P] [US4] Vitest in `src/components/AppShell.test.tsx`:
+- [X] T035 [P] [US4] Vitest in `src/components/AppShell.test.tsx`:
   - Ctrl+1…Ctrl+9 open the sidebar pages in order and focus each `h1`;
   - Ctrl+F from another page opens Discover with the search focused.
 
 ### Implementation for User Story 4
 
-- [ ] T036 [US4] Write the registry in `src/lib/shortcuts.ts` as in research.md R11, with entries shaped as data-model.md `Shortcut.keys`, `Shortcut.area`, `Shortcut.action` and `Shortcut.inTextFields`. Include the existing player, playlist and list keys exactly as their components handle them. Read `PlayerView.tsx`, `PlaylistPage.tsx` and the list components to list them correctly.
-- [ ] T037 [US4] Add the global handler to `src/components/AppShell.tsx`: Ctrl+1…9, F1 and ?, Ctrl+F. Ignore single keys in text fields (input, textarea, contenteditable, `role="combobox"`). Remove the page-local Ctrl+F handler from `src/features/discover/DiscoverPage.tsx`, or make it defer to the global one, so focus behaviour stays as tested. Move focus to the page `h1` after navigation.
-- [ ] T038 [US4] Implement `src/components/ShortcutsDialog.tsx` (Radix Dialog) from the registry, as in contracts/ui.md "Keyboard shortcuts dialog".
-- [ ] T039 [P] [US4] Forced-colours styling (research.md R10, contracts/ui.md "High contrast"):
+- [X] T036 [US4] Write the registry in `src/lib/shortcuts.ts` as in research.md R11, with entries shaped as data-model.md `Shortcut.keys`, `Shortcut.area`, `Shortcut.action` and `Shortcut.inTextFields`. Include the existing player, playlist and list keys exactly as their components handle them. Read `PlayerView.tsx`, `PlaylistPage.tsx` and the list components to list them correctly.
+- [X] T037 [US4] Add the global handler to `src/components/AppShell.tsx`: Ctrl+1…9, F1 and ?, Ctrl+F. Ignore single keys in text fields (input, textarea, contenteditable, `role="combobox"`). Remove the page-local Ctrl+F handler from `src/features/discover/DiscoverPage.tsx`, or make it defer to the global one, so focus behaviour stays as tested. Move focus to the page `h1` after navigation.
+- [X] T038 [US4] Implement `src/components/ShortcutsDialog.tsx` (Radix Dialog) from the registry, as in contracts/ui.md "Keyboard shortcuts dialog".
+- [X] T039 [P] [US4] Forced-colours styling (research.md R10, contracts/ui.md "High contrast"):
   - rules in `src/styles/index.css`;
   - `forced-colors:` classes where components need borders or markers: the selected nav item in `src/components/NavSidebar.tsx`, pills and chips (`src/components/HealthChip.tsx` and the shared pill styles), the drop line in `src/features/playlists/PlaylistPage.tsx`, toasts, dialogs, and the progress bar in `src/components/ScanStatusIndicator.tsx`.
-- [ ] T040 [US4] Text size (research.md R9): in `src-tauri/src/display.rs`, read `TextScaleFactor` (cfg(windows), default 100, clamped to 100–225). In `src-tauri/src/lib.rs`, apply `set_zoom(factor / 100)` to the main webview at setup and on `WindowEvent::Focused(true)`. Add a unit test for clamping and parsing.
-- [ ] T041 [US4] Narrow-width layout (contracts/ui.md "Text size and narrow widths"):
+- [X] T040 [US4] Text size (research.md R9): in `src-tauri/src/display.rs`, read `TextScaleFactor` (cfg(windows), default 100, clamped to 100–225). In `src-tauri/src/lib.rs`, apply `set_zoom(factor / 100)` to the main webview at setup and on `WindowEvent::Focused(true)`. Add a unit test for clamping and parsing.
+- [X] T041 [US4] Narrow-width layout (contracts/ui.md "Text size and narrow widths"):
   - below 900 CSS px, the icon rail with tooltips in `src/components/NavSidebar.tsx`;
   - fewer Discover grid columns in `src/features/discover/`;
   - the details panel as an overlay in `src/components/ChannelDetailPanel.tsx`;

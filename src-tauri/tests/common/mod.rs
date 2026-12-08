@@ -207,6 +207,14 @@ pub struct Env {
     pub dir: tempfile::TempDir,
 }
 
+/// Close the store as the app does on exit: a scan still running would otherwise keep it open
+/// past the test, and Windows would leave the temp folder behind.
+impl Drop for Env {
+    fn drop(&mut self) {
+        self.state.close();
+    }
+}
+
 pub fn env_with(net: Arc<Net>, tuning: ScanTuning) -> Env {
     install_logger();
     let dir = tempfile::tempdir().unwrap();

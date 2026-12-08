@@ -256,10 +256,18 @@ fn garbage_main_file_with_leftover_wal_is_rejected_and_untouched() {
     let wal = dir.path().join(format!("{DB_FILE_NAME}-wal"));
     let shm = dir.path().join(format!("{DB_FILE_NAME}-shm"));
     {
-        let opened = db::open_verified(&path).unwrap();
+        // Simulate process exit without closing the connection (no checkpoint): copy the WAL
+        // and SHM while the connection is open, then close it normally. Leaking the connection
+        // instead would keep the files open, and Windows would leave the temp folder behind.
+        let other = tempfile::tempdir().unwrap();
+        let live = db_path(&other);
+        let opened = db::open_verified(&live).unwrap();
         insert_setting(&opened.conn);
-        // Simulate process exit without closing the connection (no checkpoint).
-        std::mem::forget(opened);
+        for suffix in ["-wal", "-shm"] {
+            let from = other.path().join(format!("{DB_FILE_NAME}{suffix}"));
+            fs::copy(&from, dir.path().join(format!("{DB_FILE_NAME}{suffix}"))).unwrap();
+        }
+        db::close(opened.conn);
     }
     assert!(wal.exists(), "precondition: WAL left behind");
     fs::write(&path, b"garbage\r\n").unwrap();

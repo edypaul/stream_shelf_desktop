@@ -1,8 +1,9 @@
 // T021 — shell layout, focus management, routes, and empty states
 // (spec US1, FR-005, FR-006, FR-007; contracts/ui-routes.md)
-import { screen } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { renderRoute } from "../test/renderRoute";
+import { NAV_ITEMS } from "./NavSidebar";
 
 describe("AppShell", () => {
   it("offers a skip link as the first tab stop that focuses the main content", async () => {
@@ -38,4 +39,31 @@ describe("AppShell", () => {
 
   // Discover, the browse pages, My Playlists and Recently Played have their own tests
   // (features/discover, features/browse, features/playlists, features/recent).
+
+  // 007 T035: navigation shortcuts (contracts/ui.md "Navigation shortcuts").
+  it("opens the sidebar pages with Ctrl+1…9 and focuses each heading", async () => {
+    const { user, router } = renderRoute("/settings");
+    for (const [i, item] of NAV_ITEMS.entries()) {
+      await user.keyboard(`{Control>}${i + 1}{/Control}`);
+      await waitFor(() => expect(router.state.location.pathname).toBe(item.to));
+      await waitFor(() => expect(document.activeElement?.tagName).toBe("H1"));
+      expect(screen.getByRole("main")).toContainElement(document.activeElement as HTMLElement);
+    }
+    // The page already shown: focus goes back to its heading.
+    screen.getByRole("link", { name: "Home" }).focus();
+    await user.keyboard("{Control>}9{/Control}");
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { level: 1, name: "Help" })).toHaveFocus(),
+    );
+  });
+
+  it("opens Discover with the search focused on Ctrl+F", async () => {
+    const { user, router } = renderRoute("/settings");
+    screen.getByRole("link", { name: "Home" }).focus();
+    await user.keyboard("{Control>}f{/Control}");
+    await waitFor(() => expect(router.state.location.pathname).toBe("/discover"));
+    await waitFor(() =>
+      expect(screen.getByRole("searchbox", { name: "Search channels" })).toHaveFocus(),
+    );
+  });
 });

@@ -40,10 +40,10 @@ function Progress({ status }: { status: ScanStatus }) {
         aria-valuemax={status.due}
         aria-valuenow={status.checked}
         aria-valuetext={`${n(status.checked)} of ${n(status.due)}`}
-        className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-surface-2"
+        className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-surface-2 forced-colors:border forced-colors:border-[CanvasText]"
       >
         <div
-          className="h-full rounded-full bg-accent motion-safe:transition-[width]"
+          className="h-full rounded-full bg-accent motion-safe:transition-[width] forced-colors:bg-[Highlight]"
           style={{ width: `${(done / total) * 100}%` }}
         />
       </div>

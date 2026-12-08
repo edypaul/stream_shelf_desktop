@@ -31,7 +31,7 @@ export function AddSourceDialog() {
       </Dialog.Trigger>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 bg-black/70" />
-        <Dialog.Content className="fixed left-1/2 top-1/2 w-[28rem] max-w-[90vw] -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border bg-surface p-6 shadow-2xl">
+        <Dialog.Content className="fixed left-1/2 top-1/2 max-h-[90vh] overflow-y-auto w-[28rem] max-w-[90vw] -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border bg-surface p-6 shadow-2xl">
           <Dialog.Title className="text-lg font-semibold">Add a playlist file</Dialog.Title>
           <Dialog.Description className="mt-2 text-muted">
             Choose an M3U or M3U8 file on this computer. Nothing is downloaded or played.

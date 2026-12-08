@@ -1,6 +1,6 @@
 // T020 — primary navigation (spec FR-003, FR-004, FR-007; contracts/ui-routes.md)
-import { screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { act, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { NAV_LABELS, renderRoute } from "../test/renderRoute";
 
 function navLinks() {
@@ -46,5 +46,48 @@ describe("NavSidebar", () => {
     await user.keyboard("{Enter}");
     expect(await screen.findByRole("heading", { level: 1, name: "Countries" })).toBeVisible();
     expect(navLinks()[2]).toHaveAttribute("aria-current", "page");
+  });
+
+  // 007 T041: below 900 CSS px the sidebar is an icon rail (contracts/ui.md "Text size and
+  // narrow widths").
+  describe("narrow window", () => {
+    afterEach(() => vi.unstubAllGlobals());
+
+    function narrowWindow() {
+      vi.stubGlobal("matchMedia", (query: string) => ({
+        matches: query.includes("max-width: 899"),
+        media: query,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      }));
+    }
+
+    it("keeps every link's name and shows it as a tip on focus", () => {
+      narrowWindow();
+      renderRoute("/");
+      const links = navLinks();
+      NAV_LABELS.forEach((label, i) => expect(links[i]).toHaveAccessibleName(label));
+      expect(screen.getByRole("complementary")).toHaveClass("w-14");
+      expect(screen.queryByText("Discover", { selector: "div" })).not.toBeInTheDocument();
+      act(() => links[1].focus());
+      expect(screen.getByText("Discover", { selector: "div" })).toBeVisible();
+      act(() => links[1].blur());
+      expect(screen.queryByText("Discover", { selector: "div" })).not.toBeInTheDocument();
+    });
+
+    it("moves channel checks under the page", () => {
+      narrowWindow();
+      renderRoute("/");
+      const checks = screen.getByRole("region", { name: "Channel checks" });
+      expect(screen.getByRole("complementary")).not.toContainElement(checks);
+      expect(screen.getByRole("main").parentElement).toContainElement(checks);
+    });
+
+    it("keeps the full sidebar on a wide window", () => {
+      renderRoute("/");
+      const checks = screen.getByRole("region", { name: "Channel checks" });
+      expect(screen.getByRole("complementary")).toContainElement(checks);
+      expect(screen.getByRole("complementary")).toHaveClass("w-60");
+    });
   });
 });

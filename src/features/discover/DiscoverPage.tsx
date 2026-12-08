@@ -1,7 +1,7 @@
 // `#/discover` (specs/004-discovery-experience contracts/ui.md "Discover"): search, counts, the
 // virtual card grid, empty, loading and error states, and the update notice.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { Link } from "react-router";
+import { Link, useLocation } from "react-router";
 import { Compass, Search, SearchX } from "lucide-react";
 import type { ChannelCard } from "../../lib/tauri";
 import { DEFAULT_QUERY, PAGE_SIZE, useDiscoverStore } from "../../stores/discoverStore";
@@ -91,6 +91,15 @@ export function DiscoverPage() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+
+  // Ctrl+F from another page opens Discover with this state (007 T037, AppShell).
+  const { state: navState } = useLocation();
+  useEffect(() => {
+    if ((navState as { focusSearch?: boolean } | null)?.focusSearch) {
+      searchRef.current?.focus();
+      searchRef.current?.select();
+    }
+  }, [navState]);
 
   const cardAt = useCallback(
     (index: number): ChannelCard | undefined => {

@@ -522,7 +522,7 @@ export function PlaylistPage() {
               <div
                 aria-hidden="true"
                 data-testid="drop-line"
-                className="pointer-events-none absolute left-0 right-0 z-10 h-0.5 bg-accent"
+                className="pointer-events-none absolute left-0 right-0 z-10 h-0.5 bg-accent forced-colors:bg-[Highlight]"
                 style={{ top: Math.max(0, drag.gap * ROW_HEIGHT - 1) }}
               />
             )}

@@ -112,7 +112,7 @@ export function PlaylistNameDialog({
             e.preventDefault();
             onReturnFocus();
           }}
-          className="fixed left-1/2 top-1/2 z-[70] w-[30rem] max-w-[90vw] -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border bg-surface p-6 text-text shadow-2xl"
+          className="fixed left-1/2 top-1/2 max-h-[90vh] overflow-y-auto z-[70] w-[30rem] max-w-[90vw] -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border bg-surface p-6 text-text shadow-2xl"
         >
           <Dialog.Title className="text-lg font-semibold">{TITLE[variant]}</Dialog.Title>
           <form onSubmit={(e) => void submit(e)} noValidate>
@@ -217,7 +217,7 @@ export function DeletePlaylistDialog({
             e.preventDefault();
             onReturnFocus();
           }}
-          className="fixed left-1/2 top-1/2 z-[70] w-[28rem] max-w-[90vw] -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border bg-surface p-6 text-text shadow-2xl"
+          className="fixed left-1/2 top-1/2 max-h-[90vh] overflow-y-auto z-[70] w-[28rem] max-w-[90vw] -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border bg-surface p-6 text-text shadow-2xl"
         >
           <AlertDialog.Title dir="auto" className="break-words text-lg font-semibold">
             Delete “{name}”?

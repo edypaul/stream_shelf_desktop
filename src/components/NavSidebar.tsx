@@ -1,4 +1,4 @@
-import type { KeyboardEvent } from "react";
+import { useState, type FocusEvent, type KeyboardEvent, type MouseEvent } from "react";
 import { NavLink } from "react-router";
 import {
   CircleHelp,
@@ -12,6 +12,7 @@ import {
   Settings,
   type LucideIcon,
 } from "lucide-react";
+import { useNarrow } from "../lib/useNarrow";
 import { ScanStatusIndicator } from "./ScanStatusIndicator";
 
 type NavItem = { to: string; label: string; icon: LucideIcon };
@@ -49,15 +50,42 @@ function handleKeyDown(event: KeyboardEvent<HTMLUListElement>) {
   }
 }
 
+/** A rail item's name, shown beside it on hover or focus. */
+type Tip = { label: string; top: number; left: number };
+
 export function NavSidebar() {
+  // Below 900 CSS px the sidebar is a 56 px icon rail (007 contracts/ui.md "Text size and
+  // narrow widths"); each link keeps its name for assistive technology and shows it as a tip.
+  const narrow = useNarrow();
+  const [tip, setTip] = useState<Tip | null>(null);
+  const showTip = (label: string) => (e: MouseEvent<HTMLElement> | FocusEvent<HTMLElement>) => {
+    if (!narrow) return;
+    const box = e.currentTarget.getBoundingClientRect();
+    setTip({ label, top: box.top + box.height / 2, left: box.right + 8 });
+  };
+  const hideTip = () => setTip(null);
+
   return (
-    <aside className="flex w-60 shrink-0 flex-col border-r border-border bg-surface">
-      <div className="px-6 pb-6 pt-7">
+    <aside
+      className={`flex shrink-0 flex-col border-r border-border bg-surface ${narrow ? "w-14" : "w-60"}`}
+    >
+      <div className={narrow ? "pb-4 pt-5 text-center" : "px-6 pb-6 pt-7"}>
         <span className="font-display text-2xl font-bold tracking-tight">
-          <span className="text-accent">Stream</span>Shelf
+          {narrow ? (
+            <>
+              <span aria-hidden="true" className="text-accent">
+                S
+              </span>
+              <span className="sr-only">StreamShelf</span>
+            </>
+          ) : (
+            <>
+              <span className="text-accent">Stream</span>Shelf
+            </>
+          )}
         </span>
       </div>
-      <nav aria-label="Primary" className="flex-1 overflow-y-auto px-3">
+      <nav aria-label="Primary" className={`flex-1 overflow-y-auto ${narrow ? "px-1.5" : "px-3"}`}>
         {/* Arrow-key handling on the list is a progressive enhancement over Tab. */}
         {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions */}
         <ul className="space-y-1" onKeyDown={handleKeyDown}>
@@ -66,13 +94,20 @@ export function NavSidebar() {
               <NavLink
                 to={to}
                 end={to === "/"}
+                onMouseEnter={showTip(label)}
+                onMouseLeave={hideTip}
+                onFocus={showTip(label)}
+                onBlur={hideTip}
                 className={({ isActive }) =>
                   [
-                    "group relative flex items-center gap-3 rounded-md px-3 py-2.5 text-[15px]",
+                    "group relative flex items-center gap-3 rounded-md py-2.5 text-[15px]",
+                    narrow ? "justify-center px-0" : "px-3",
+                    // High contrast: the selected item gets a border as well as its marker.
+                    "forced-colors:border",
                     "motion-safe:transition-colors",
                     isActive
-                      ? "bg-surface-2 font-semibold text-text"
-                      : "text-muted hover:bg-surface-2 hover:text-text",
+                      ? "bg-surface-2 font-semibold text-text forced-colors:border-[CanvasText]"
+                      : "text-muted hover:bg-surface-2 hover:text-text forced-colors:border-transparent",
                   ].join(" ")
                 }
               >
@@ -82,11 +117,11 @@ export function NavSidebar() {
                     <span
                       aria-hidden="true"
                       className={`absolute inset-y-1.5 left-0 w-1 rounded-full ${
-                        isActive ? "bg-accent" : "bg-transparent"
+                        isActive ? "bg-accent forced-colors:bg-[Highlight]" : "bg-transparent"
                       }`}
                     />
                     <Icon aria-hidden="true" className="h-5 w-5 shrink-0" />
-                    <span>{label}</span>
+                    <span className={narrow ? "sr-only" : undefined}>{label}</span>
                   </>
                 )}
               </NavLink>
@@ -94,8 +129,18 @@ export function NavSidebar() {
           ))}
         </ul>
       </nav>
-      {/* Reached after the navigation items (contracts/ui.md "Keyboard"). */}
-      <ScanStatusIndicator />
+      {/* Reached after the navigation items (contracts/ui.md "Keyboard"). In the rail, the
+          app shell shows it under the page instead. */}
+      {!narrow && <ScanStatusIndicator />}
+      {narrow && tip && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed z-[90] -translate-y-1/2 whitespace-nowrap rounded-md border border-border bg-surface-2 px-2.5 py-1 text-sm text-text shadow-xl forced-colors:border-[CanvasText]"
+          style={{ top: tip.top, left: tip.left }}
+        >
+          {tip.label}
+        </div>
+      )}
     </aside>
   );
 }

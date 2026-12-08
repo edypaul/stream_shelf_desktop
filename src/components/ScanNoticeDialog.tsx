@@ -21,7 +21,7 @@ export function ScanNoticeDialog() {
             e.preventDefault();
             continueRef.current?.focus();
           }}
-          className="fixed left-1/2 top-1/2 w-[30rem] max-w-[90vw] -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border bg-surface p-6 shadow-2xl"
+          className="fixed left-1/2 top-1/2 max-h-[90vh] overflow-y-auto w-[30rem] max-w-[90vw] -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border bg-surface p-6 shadow-2xl"
         >
           <AlertDialog.Title className="text-lg font-semibold">
             Check your channels?

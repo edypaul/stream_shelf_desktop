@@ -213,7 +213,8 @@ Several Phase 7 items were delivered by earlier phases. This feature keeps them 
   - disabled controls in `GrayText`.
 
   Health states already carry text labels. The audit (FR-022) walks every screen in Windows
-  "Night sky" and "Desert" contrast themes.
+  "Night sky" and "Desert" contrast themes (Windows 11), or High Contrast Black and
+  White (Windows 10).
 - **Rationale**: WebView2 applies Windows contrast themes as CSS forced colours, which removes
   backgrounds and box shadows. Borders and system colours keep things visible (FR-020).
 - **Alternatives considered**: a separate high-contrast theme in the app (duplicates what

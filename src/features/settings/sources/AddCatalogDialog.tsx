@@ -52,7 +52,7 @@ export function AddCatalogDialog() {
       </Dialog.Trigger>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 bg-black/70" />
-        <Dialog.Content className="fixed left-1/2 top-1/2 w-[30rem] max-w-[90vw] -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border bg-surface p-6 shadow-2xl">
+        <Dialog.Content className="fixed left-1/2 top-1/2 max-h-[90vh] overflow-y-auto w-[30rem] max-w-[90vw] -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border bg-surface p-6 shadow-2xl">
           <Dialog.Title className="text-lg font-semibold">Add a catalog from the web</Dialog.Title>
           <Dialog.Description className="mt-2 text-muted">
             Only add catalogs you are allowed to use.

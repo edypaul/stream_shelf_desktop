@@ -31,6 +31,30 @@ const LOG_FILE_MAX_BYTES: u128 = 1_000_000;
 /// Full log files kept beside the active one; older ones are deleted.
 const LOG_FILES_KEPT: usize = 4;
 
+/// The Text size last applied to the main webview, so a focus change with no new setting
+/// doesn't zoom again or log.
+static APPLIED_TEXT_SIZE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// Zoom the main webview to the Windows Text size (007 research.md R9). Called at start and
+/// whenever the window gains focus, since the setting can change while the app runs.
+fn apply_text_size<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
+    use std::sync::atomic::Ordering;
+    let percent = display::text_scale_percent();
+    if APPLIED_TEXT_SIZE.load(Ordering::Relaxed) == percent {
+        return;
+    }
+    let Some(webview) = app.get_webview_window("main") else {
+        return;
+    };
+    match webview.set_zoom(display::zoom_factor(percent)) {
+        Ok(()) => {
+            APPLIED_TEXT_SIZE.store(percent, Ordering::Relaxed);
+            log::info!("text size {percent}%");
+        }
+        Err(err) => log::warn!("text size not applied: {err}"),
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let log_level = if cfg!(debug_assertions) {
@@ -158,10 +182,16 @@ pub fn run() {
                 }
             };
             app.manage(state);
+            apply_text_size(app.handle());
             Ok(())
         })
         // Closing the main window stops playback before the app exits (FR-006).
         .on_window_event(|window, event| {
+            if let tauri::WindowEvent::Focused(true) = event
+                && window.label() == "main"
+            {
+                apply_text_size(window.app_handle());
+            }
             if let tauri::WindowEvent::CloseRequested { .. } = event
                 && window.label() == "main"
                 && let Some(state) = window.app_handle().try_state::<AppState>()

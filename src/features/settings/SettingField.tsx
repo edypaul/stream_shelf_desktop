@@ -72,9 +72,9 @@ function BoolSetting({
           checked={checked}
           onCheckedChange={onSave}
           aria-describedby={error ? `${hintId} ${errorId}` : hintId}
-          className="relative h-7 w-12 rounded-full border border-border bg-surface-2 data-[state=checked]:border-accent data-[state=checked]:bg-accent motion-safe:transition-colors"
+          className="relative h-7 w-12 rounded-full border border-border bg-surface-2 data-[state=checked]:border-accent data-[state=checked]:bg-accent motion-safe:transition-colors forced-colors:border-[CanvasText] forced-colors:data-[state=checked]:bg-[Highlight]"
         >
-          <Switch.Thumb className="block h-5 w-5 translate-x-1 rounded-full bg-text shadow data-[state=checked]:translate-x-6 motion-safe:transition-transform" />
+          <Switch.Thumb className="block h-5 w-5 translate-x-1 rounded-full bg-text shadow data-[state=checked]:translate-x-6 forced-colors:bg-[CanvasText] forced-colors:data-[state=checked]:bg-[HighlightText] motion-safe:transition-transform" />
         </Switch.Root>
       </div>
     </div>
