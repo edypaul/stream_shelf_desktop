@@ -4,7 +4,7 @@
 
 use rusqlite::{Connection, OptionalExtension};
 
-use crate::db::discover::{CARD_COLUMNS, card};
+use crate::db::discover::{CARD_COLUMNS, RELIABILITY_ORDER, card};
 use crate::db::{history, settings};
 use crate::errors::AppError;
 use crate::models::channel::Genre;
@@ -39,9 +39,14 @@ pub fn home(conn: &Connection) -> Result<HomeView, AppError> {
     if state == HomeState::Ready {
         let (recent, resume) = recently_played(conn)?.unzip();
         rows.extend(recent);
-        // Nothing to resume (and, from US2, no Working channel to feature): the hero
-        // points to Discover instead (FR-006).
-        hero = Some(resume.flatten().unwrap_or(HomeHero::None));
+        rows.extend(genre_rows(conn)?);
+        rows.extend(recently_added(conn)?);
+        // Continue watching, else the most reliable Working channel, else a panel that
+        // points to Discover (FR-005, FR-006).
+        hero = Some(match resume.flatten() {
+            Some(resume) => resume,
+            None => featured(conn)?.map_or(HomeHero::None, |card| HomeHero::Featured { card }),
+        });
     }
     Ok(HomeView {
         state,
@@ -80,6 +85,81 @@ fn recently_played(conn: &Connection) -> Result<Option<(HomeRow, Option<HomeHero
         items: page.items.into_iter().take(HOME_ROW_ITEMS).collect(),
     };
     Ok(Some((row, hero)))
+}
+
+/// The Featured channel (research.md R3): the first primary Working channel in Discover's
+/// Reliability order. Unstable channels are never featured.
+fn featured(conn: &Connection) -> Result<Option<ChannelCard>, AppError> {
+    Ok(conn
+        .query_row(
+            &format!(
+                "SELECT {CARD_COLUMNS} FROM channels c
+                 WHERE c.is_primary = 1 AND c.health_status = 'healthy'
+                 ORDER BY {RELIABILITY_ORDER} LIMIT 1"
+            ),
+            [],
+            card,
+        )
+        .optional()?)
+}
+
+/// The five genre rows (research.md R2), each `HOME_ROW_ITEMS` at most with `more` when a
+/// 13th exists: one ranked query over primary channels whose last check was Working or
+/// Unstable. `is_primary` keeps one channel per stream. Genres with no such channel have
+/// no row.
+fn genre_rows(conn: &Connection) -> Result<Vec<HomeRow>, AppError> {
+    let genres = HOME_GENRES
+        .iter()
+        .map(|g| format!("'{}'", g.as_str()))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let take = HOME_ROW_ITEMS + 1;
+    let mut stmt = conn.prepare(&format!(
+        "SELECT {CARD_COLUMNS}, r.genre
+         FROM (SELECT g.genre AS genre, c.id AS channel_id,
+                      ROW_NUMBER() OVER (PARTITION BY g.genre ORDER BY {RELIABILITY_ORDER}) AS rank
+               FROM channels c JOIN channel_genres g ON g.channel_id = c.id
+               WHERE c.is_primary = 1 AND c.health_status IN ('healthy', 'degraded')
+                 AND g.genre IN ({genres})) r
+         JOIN channels c ON c.id = r.channel_id
+         WHERE r.rank <= {take}
+         ORDER BY r.genre, r.rank"
+    ))?;
+    let ranked = stmt
+        .query_map([], |row| Ok((row.get::<_, String>(10)?, card(row)?)))?
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(HOME_GENRES
+        .iter()
+        .filter_map(|genre| {
+            let items: Vec<ChannelCard> = ranked
+                .iter()
+                .filter(|(g, _)| g == genre.as_str())
+                .map(|(_, c)| c.clone())
+                .collect();
+            (!items.is_empty()).then(|| HomeRow::Genre {
+                genre: *genre,
+                more: items.len() > HOME_ROW_ITEMS,
+                items: items.into_iter().take(HOME_ROW_ITEMS).collect(),
+            })
+        })
+        .collect())
+}
+
+/// The Recently added row (research.md R5): the newest primary channels by the time they
+/// were first added, leaving out those whose last check was Not working.
+fn recently_added(conn: &Connection) -> Result<Option<HomeRow>, AppError> {
+    let mut stmt = conn.prepare(&format!(
+        "SELECT {CARD_COLUMNS} FROM channels c
+         WHERE c.is_primary = 1 AND c.health_status <> 'unavailable'
+         ORDER BY c.created_at DESC, c.sort_name, c.id
+         LIMIT {}",
+        HOME_ROW_ITEMS + 1
+    ))?;
+    let items = stmt.query_map([], card)?.collect::<Result<Vec<_>, _>>()?;
+    Ok((!items.is_empty()).then(|| HomeRow::RecentlyAdded {
+        more: items.len() > HOME_ROW_ITEMS,
+        items: items.into_iter().take(HOME_ROW_ITEMS).collect(),
+    }))
 }
 
 /// The Discover card of channel `id`, if it still exists.

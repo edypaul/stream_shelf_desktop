@@ -3,8 +3,9 @@
 
 mod common;
 
-use common::{Env, entry, env};
+use common::{Check, Env, entry, env};
 use streamshelf_lib::db::sources;
+use streamshelf_lib::models::channel::Genre;
 use streamshelf_lib::models::home::{HomeHero, HomeRow, HomeView};
 
 fn home(env: &Env) -> HomeView {
@@ -126,4 +127,194 @@ fn home_carries_no_stream_keys() {
     ] {
         assert!(!json.contains(secret), "{secret} in {json}");
     }
+}
+
+// ---------- 008 T017: User Story 2 ----------
+
+fn featured(view: &HomeView) -> Option<String> {
+    match &view.hero {
+        Some(HomeHero::Featured { card }) => Some(card.name.clone()),
+        _ => None,
+    }
+}
+
+/// The genre rows: (genre, names, more).
+fn genre_rows(view: &HomeView) -> Vec<(Genre, Vec<String>, bool)> {
+    view.rows
+        .iter()
+        .filter_map(|row| match row {
+            HomeRow::Genre { genre, items, more } => Some((
+                *genre,
+                items.iter().map(|c| c.name.clone()).collect(),
+                *more,
+            )),
+            _ => None,
+        })
+        .collect()
+}
+
+fn recently_added(view: &HomeView) -> Option<(Vec<String>, bool)> {
+    view.rows.iter().find_map(|row| match row {
+        HomeRow::RecentlyAdded { items, more } => {
+            Some((items.iter().map(|c| c.name.clone()).collect(), *more))
+        }
+        _ => None,
+    })
+}
+
+fn row_kinds(view: &HomeView) -> Vec<String> {
+    view.rows
+        .iter()
+        .map(|row| match row {
+            HomeRow::RecentlyPlayed { .. } => "recently_played".to_owned(),
+            HomeRow::Playlists { .. } => "playlists".to_owned(),
+            HomeRow::Genre { genre, .. } => genre.as_str().to_owned(),
+            HomeRow::RecentlyAdded { .. } => "recently_added".to_owned(),
+        })
+        .collect()
+}
+
+#[test]
+fn featured_is_the_most_reliable_working_channel() {
+    let env = env();
+    env.genre_library();
+    // Every Working channel has one good check; the tie goes to the name, as in Discover.
+    assert_eq!(featured(&home(&env)).as_deref(), Some("General Working"));
+    // A failure before its good check lowers "General Working"'s record of success.
+    env.mark("General Working", Check::Fail);
+    env.mark("General Working", Check::Ok);
+    assert_eq!(featured(&home(&env)).as_deref(), Some("Kids Working"));
+}
+
+#[test]
+fn no_working_channel_means_no_featured() {
+    let env = env();
+    env.add_library(
+        "slow.m3u",
+        &[entry("Only Unstable", "https://slow.example.com/live.m3u8").group("News")],
+    );
+    env.mark("Only Unstable", Check::Slow);
+    let view = home(&env);
+    assert_eq!(
+        view.hero,
+        Some(HomeHero::None),
+        "Unstable is never featured"
+    );
+    assert_eq!(
+        genre_rows(&view)[0].1,
+        ["Only Unstable"],
+        "but it is in its genre row"
+    );
+}
+
+#[test]
+fn genre_rows_hold_only_playable_channels_once_per_stream() {
+    let env = env();
+    env.genre_library();
+    // A second source listing the same News stream: still one card.
+    env.add_library(
+        "copy.m3u",
+        &[entry("News Working copy", "https://g0.example.com/live.m3u8").group("News")],
+    );
+    let rows = genre_rows(&home(&env));
+    assert_eq!(
+        rows,
+        [
+            (
+                Genre::News,
+                vec!["News Working".to_owned(), "News Unstable".to_owned()],
+                false
+            ),
+            (Genre::Movies, vec!["Movies Working".to_owned()], false),
+            (Genre::Sports, vec!["Sports Working".to_owned()], false),
+            (Genre::Music, vec!["Music Unstable".to_owned()], false),
+            (Genre::Kids, vec!["Kids Working".to_owned()], false),
+        ]
+    );
+}
+
+#[test]
+fn a_genre_row_holds_12_and_says_there_are_more() {
+    let env = env();
+    let entries: Vec<_> = (0..14)
+        .map(|i| {
+            entry(
+                &format!("News {i:02}"),
+                &format!("https://n{i}.example.com/live.m3u8"),
+            )
+            .group("News")
+        })
+        .collect();
+    env.add_library("news.m3u", &entries);
+    for i in 0..14 {
+        env.mark(&format!("News {i:02}"), Check::Ok);
+    }
+    let rows = genre_rows(&home(&env));
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].1.len(), 12);
+    assert!(rows[0].2, "a 13th exists");
+}
+
+#[test]
+fn empty_genre_has_no_row() {
+    let env = env();
+    env.add_library(
+        "news.m3u",
+        &[entry("Only News", "https://n.example.com/live.m3u8").group("News")],
+    );
+    env.mark("Only News", Check::Ok);
+    let rows = genre_rows(&home(&env));
+    assert_eq!(rows.iter().map(|r| r.0).collect::<Vec<_>>(), [Genre::News]);
+}
+
+#[test]
+fn general_channels_are_in_no_genre_row() {
+    let env = env();
+    env.genre_library();
+    for (_, names, _) in genre_rows(&home(&env)) {
+        assert!(!names.iter().any(|n| n == "General Working"), "{names:?}");
+    }
+}
+
+#[test]
+fn recently_added_skips_not_working() {
+    let env = env();
+    env.genre_library();
+    // Added later, so first.
+    env.add_library(
+        "late.m3u",
+        &[entry("Late Arrival", "https://late.example.com/live.m3u8")],
+    );
+    let (names, more) = recently_added(&home(&env)).expect("a Recently added row");
+    assert_eq!(names.first().map(String::as_str), Some("Late Arrival"));
+    assert!(
+        names.iter().any(|n| n == "News Unchecked"),
+        "Not checked yet is included"
+    );
+    assert!(
+        !names.iter().any(|n| n == "News Broken"),
+        "Not working is left out"
+    );
+    assert_eq!(names.len(), 9, "{names:?}");
+    assert!(!more);
+}
+
+#[test]
+fn rows_come_in_the_fr003_order() {
+    let env = env();
+    env.genre_library();
+    env.played("News Working", 1);
+    // My Playlists (between Recently Played and the genres) is added by US3 (T022).
+    assert_eq!(
+        row_kinds(&home(&env)),
+        [
+            "recently_played",
+            "news",
+            "movies",
+            "sports",
+            "music",
+            "kids",
+            "recently_added"
+        ]
+    );
 }

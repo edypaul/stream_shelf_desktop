@@ -4,9 +4,17 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { PowerOff, Search, Tv } from "lucide-react";
 import { ChannelDetailPanel } from "../../components/ChannelDetailPanel";
-import type { HomeRow as Row, LibrarySummary, RecentEntry } from "../../lib/tauri";
+import { GENRE_LABEL } from "../../lib/genres";
+import type {
+  ChannelCard as Card,
+  HomeRow as Row,
+  LibrarySummary,
+  RecentEntry,
+} from "../../lib/tauri";
 import type { FocusSectionState } from "../../lib/useFocusSection";
 import { useDiscoverStore } from "../../stores/discoverStore";
+import { patchChannel, useScanStore } from "../../stores/scanStore";
+import { ChannelCard } from "../discover/ChannelCard";
 import { RecentEntryContent } from "../recent/RecentPage";
 import { usePlayerStore } from "../player/playerStore";
 import { HomeHero } from "./HomeHero";
@@ -116,9 +124,37 @@ function NothingToFeature({ library }: { library: LibrarySummary }) {
   );
 }
 
+/** A Discover card in a Home row, with the newest live health (research.md R8). */
+function CardItem({
+  card,
+  item,
+  onOpen,
+}: {
+  card: Card;
+  item: RowItemProps;
+  onOpen: (channelId: string, opener: HTMLElement) => void;
+}) {
+  const live = useScanStore((s) => s.live);
+  return (
+    <ChannelCard
+      card={patchChannel(card, live)}
+      index={item.index}
+      missing={false}
+      tabbable={item.tabbable}
+      onFocus={item.onFocus}
+      onOpen={() => {
+        const button = document.activeElement;
+        onOpen(card.id, button instanceof HTMLElement ? button : document.body);
+      }}
+    />
+  );
+}
+
 export function HomePage() {
   const view = useHomeStore((s) => s.view);
   const load = useHomeStore((s) => s.load);
+  const showOnly = useDiscoverStore((s) => s.showOnly);
+  const showSorted = useDiscoverStore((s) => s.showSorted);
   const [openId, setOpenId] = useState<string | null>(null);
   const opener = useRef<HTMLElement | null>(null);
 
@@ -152,6 +188,30 @@ export function HomePage() {
             renderItem={(entry, item) => (
               <RecentItem entry={entry} item={item} onOpen={openDetails} />
             )}
+          />
+        );
+      case "genre": {
+        const title = GENRE_LABEL[row.genre];
+        return (
+          <HomeRow
+            key={`genre-${row.genre}`}
+            title={title}
+            seeAll={{ to: "/discover", onClick: () => showOnly("genre", row.genre) }}
+            items={row.items}
+            itemKey={(c) => c.id}
+            renderItem={(c, item) => <CardItem card={c} item={item} onOpen={openDetails} />}
+          />
+        );
+      }
+      case "recently_added":
+        return (
+          <HomeRow
+            key={row.kind}
+            title="Recently added"
+            seeAll={{ to: "/discover", onClick: () => showSorted("recently_added") }}
+            items={row.items}
+            itemKey={(c) => c.id}
+            renderItem={(c, item) => <CardItem card={c} item={item} onOpen={openDetails} />}
           />
         );
       default:

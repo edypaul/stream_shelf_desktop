@@ -1,11 +1,14 @@
 // 008 — the Home screen (specs/008-home-screen contracts/ui.md).
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
+import { mockConvertFileSrc } from "@tauri-apps/api/mocks";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChannelCard, HomeRow, HomeView, RecentEntry } from "../../lib/tauri";
 import { initialScanState, useScanStore } from "../../stores/scanStore";
+import { initialSettingsState, useSettingsStore } from "../../stores/settingsStore";
 import { renderRoute } from "../../test/renderRoute";
 import {
   NOW,
+  SETTINGS,
   makeChannel,
   makeDetail,
   makeSource,
@@ -104,6 +107,7 @@ describe("HomePage", () => {
     resetPlayerStore();
     useScanStore.setState(initialScanState);
     useHomeStore.setState(initialHomeState);
+    useSettingsStore.setState({ ...initialSettingsState });
     useDiscoverStore.setState(useDiscoverStore.getInitialState());
   });
 
@@ -293,5 +297,113 @@ describe("HomePage", () => {
     renderRoute("/");
     await screen.findByRole("heading", { level: 2, name: "Euronews" });
     expectHonest();
+  });
+
+  // ---------- T018: User Story 2 ----------
+
+  const NEWS_ROW: HomeRow = {
+    kind: "genre",
+    genre: "news",
+    more: true,
+    items: [
+      card(11, { name: "Euronews" }),
+      card(12, { name: "France 24", healthStatus: "degraded" }),
+    ],
+  };
+  const ADDED_ROW: HomeRow = {
+    kind: "recently_added",
+    more: false,
+    items: [card(21, { name: "New Arrival", healthStatus: "unknown", lastCheckedAt: null })],
+  };
+  const BROWSE = view({
+    hero: { kind: "featured", card: card(11, { name: "Euronews", hasLogo: true }) },
+    rows: [NEWS_ROW, ADDED_ROW],
+  });
+
+  it("features a Working channel and lists genre rows and Recently added", async () => {
+    backend(BROWSE);
+    renderRoute("/");
+    const hero = (await screen.findByRole("heading", { level: 2, name: "Euronews" })).closest(
+      "section",
+    ) as HTMLElement;
+    expect(hero).toHaveTextContent("Featured");
+    expect(hero).not.toHaveTextContent("Played");
+
+    const news = within(await row("News")).getAllByRole("button");
+    expect(news.map((b) => b.getAttribute("aria-label"))).toEqual([
+      expect.stringMatching(/^Euronews, France, Working/),
+      expect.stringMatching(/^France 24, France, Unstable/),
+    ]);
+    const added = within(await row("Recently added")).getAllByRole("button");
+    expect(added[0]).toHaveAccessibleName(
+      expect.stringMatching(/^New Arrival, France, Not checked yet/),
+    );
+  });
+
+  it("See all on a genre row opens Discover with only that genre", async () => {
+    backend(BROWSE);
+    const showOnly = vi.fn();
+    useDiscoverStore.setState({ showOnly });
+    const { user, router } = renderRoute("/");
+    await user.click(await screen.findByRole("link", { name: "See all News" }));
+    expect(showOnly).toHaveBeenCalledWith("genre", "news");
+    await waitFor(() => expect(router.state.location.pathname).toBe("/discover"));
+  });
+
+  it("See all on Recently added opens Discover sorted by Recently added", async () => {
+    backend(BROWSE);
+    const showSorted = vi.fn();
+    useDiscoverStore.setState({ showSorted });
+    const { user, router } = renderRoute("/");
+    await user.click(await screen.findByRole("link", { name: "See all Recently added" }));
+    expect(showSorted).toHaveBeenCalledWith("recently_added");
+    await waitFor(() => expect(router.state.location.pathname).toBe("/discover"));
+  });
+
+  it("updates health in place during a check without reshuffling a row", async () => {
+    backend(BROWSE);
+    renderRoute("/");
+    const list = await row("News");
+    const before = within(list).getAllByRole("button");
+    act(() =>
+      useScanStore.setState({
+        live: new Map([
+          [
+            "ch_11",
+            {
+              channelId: "ch_11",
+              health: "unavailable",
+              lastCheckedAt: NOW,
+              reason: "timeout",
+              failureKind: "temporary",
+            },
+          ],
+        ]),
+      }),
+    );
+    const after = within(list).getAllByRole("button");
+    expect(after).toHaveLength(2);
+    expect(after[0]).toHaveAccessibleName(expect.stringMatching(/^Euronews, France, Not working/));
+    expect(after[1]).toBe(before[1]);
+    expect(after[1]).toHaveAccessibleName(expect.stringMatching(/^France 24/));
+  });
+
+  it("requests no logo while Show channel logos is off", async () => {
+    backend(BROWSE);
+    renderRoute("/");
+    await row("News");
+    // Give the settings load a chance to finish before checking.
+    await waitFor(() => expect(useSettingsStore.getState().settings).not.toBeNull());
+    expect(document.querySelector('img[src*="logo"]')).toBeNull();
+  });
+
+  it("requests the logo of a card on screen while Show channel logos is on", async () => {
+    mockConvertFileSrc("windows");
+    mockSourcesBackend({
+      get_home: () => BROWSE,
+      get_settings: () => ({ ...SETTINGS, showChannelLogos: true }),
+    });
+    renderRoute("/");
+    await waitFor(() => expect(document.querySelector('img[src*="logo"]')).not.toBeNull());
   });
 });

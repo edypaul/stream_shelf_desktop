@@ -111,25 +111,25 @@
 
 ### Tests for User Story 2
 
-- [ ] T017 [P] [US2] Integration tests in `src-tauri/tests/home.rs` using T002's `genre_library`:
+- [X] T017 [P] [US2] Integration tests in `src-tauri/tests/home.rs` using T002's `genre_library`:
   - `featured_is_the_most_reliable_working_channel` (Working only, Reliability order) and `no_working_channel_means_no_featured`;
   - `genre_rows_hold_only_playable_channels_once_per_stream`: rows in the order News, Movies, Sports, Music, Kids; only Working and Unstable; Discover's Reliability order; a stream in two sources once; at most 12 with `more` set when a 13th exists;
   - `empty_genre_has_no_row`; `general_channels_are_in_no_genre_row`;
   - `recently_added_skips_not_working`: newest `created_at` first, Not checked yet included, Not working excluded;
-  - `rows_come_in_the_fr003_order`: with history, playlists and every genre, the row kinds are Recently Played, My Playlists, News, Movies, Sports, Music, Kids, Recently added.
-- [ ] T018 [P] [US2] Vitest in `src/features/home/HomePage.test.tsx`:
+  - `rows_come_in_the_fr003_order`: with history, playlists and every genre, the row kinds are Recently Played, My Playlists, News, Movies, Sports, Music, Kids, Recently added. Written in US2 without the My Playlists row, which US3 (T024) adds to the test.
+- [X] T018 [P] [US2] Vitest in `src/features/home/HomePage.test.tsx`:
   - the Featured hero; each genre row's **See all** calls `showOnly("genre", <genre>)` and goes to `#/discover`; Recently added's **See all** calls `showSorted("recently_added")`;
   - a `channel-health-updated` batch changes a card's chip on Home without changing row membership or order (FR-013);
   - with Show channel logos off, Home's cards request no logo (FR-016, SC-005).
 
 ### Implementation for User Story 2
 
-- [ ] T019 [US2] In `src-tauri/src/db/home.rs`:
+- [X] T019 [US2] In `src-tauri/src/db/home.rs`:
   - data-model.md `HomeHero` kind `featured`: the first primary `healthy` channel in the Reliability order, `LIMIT 1` (research.md R3);
   - the five `genre` `HomeRow`s from one query ranked with `ROW_NUMBER() OVER (PARTITION BY genre ORDER BY <Reliability>)`, ranks 1–13, primary channels with health `healthy` or `degraded`, giving each row's data-model.md `HomeRow.genre`, `HomeRow.items` (at most 12) and `HomeRow.more` (a 13th exists) (research.md R2);
   - the `recently_added` `HomeRow`: primary, `health_status <> 'unavailable'`, `created_at DESC, sort_name, id`, `LIMIT 13`, giving `HomeRow.items` (at most 12) and `HomeRow.more` (research.md R5).
 - [X] T020 [P] [US2] Add `showSorted(sort, health?)` to `src/stores/discoverStore.ts`: default query with that sort, and the health filter when given (research.md R10). Tested in a new `src/stores/discoverStore.test.ts` (there were no Discover store tests). Done early, in US4, because the hero `none` panel's **Browse all channels** needs it.
-- [ ] T021 [US2] Render the Featured hero, the genre rows and Recently added in `src/features/home/HomePage.tsx` with T011's `HomeRow`. Apply the scan store's live health to cards on Home with `patchChannel` (research.md R8); rows change only on `load()`.
+- [X] T021 [US2] Render the Featured hero, the genre rows and Recently added in `src/features/home/HomePage.tsx` with T011's `HomeRow`. Apply the scan store's live health to cards on Home with `patchChannel` (research.md R8); rows change only on `load()`.
 
 **Checkpoint**: Home is useful without history.
 
