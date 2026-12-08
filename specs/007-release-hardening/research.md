@@ -267,6 +267,9 @@ Several Phase 7 items were delivered by earlier phases. This feature keeps them 
 - **Decision**: the two 50,000-channel tests warm up once, then time **5 runs and use the
   median**. The budget is 150 ms in release builds (SC-002 of 004) and 300 ms in debug builds.
   This follows the precedent set by `catalog_import.rs` and the 006 export test (FR-025, SC-008).
+  The 5,000-entry playlist test (`playlists.rs`) uses the same median: SC-003's 100 ms for
+  each page and for a move in release builds, 200 ms in debug builds (a move takes about 90 ms
+  in a debug build on the development PC, too close to 100 ms to stay reliable).
 - **Rationale**: single runs pick up scheduler noise when the test binary runs its tests in
   parallel; a median of 5 doesn't, while still catching real regressions.
 

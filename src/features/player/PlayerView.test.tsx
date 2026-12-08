@@ -485,6 +485,7 @@ const ERRORS: [PlaybackFailure, string, string[]][] = [
     "This stream is on a local network address, so it can't be played.",
     ["Close"],
   ],
+  ["unreachable", "The stream couldn't be reached.", ["Try again", "Check again", "Close"]],
   [
     "no_answer",
     "The stream's server didn't answer in time.",

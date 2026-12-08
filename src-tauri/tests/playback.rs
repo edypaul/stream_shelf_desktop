@@ -510,23 +510,38 @@ async fn each_failure_reason_from_the_first_answer() {
         ("Geo", "/geo.m3u8", PlaybackFailure::Refused),
         ("Gone", "/gone.m3u8", PlaybackFailure::NotFound),
         ("Broken", "/broken.m3u8", PlaybackFailure::NoAnswer),
-        (
-            "Nowhere",
-            "http://nowhere.test/x.m3u8",
-            PlaybackFailure::NoAnswer,
-        ),
     ] {
-        let url = if p.starts_with("http") {
-            p.to_owned()
-        } else {
-            at(&server, "a.test", p)
-        };
-        let id = channel(&env, name, &url);
+        let id = channel(&env, name, &at(&server, "a.test", p));
         assert_eq!(start_failure(&env, &id).await, reason, "{name}");
     }
     assert!(
         env.state.playback().current("x").is_none(),
         "a failed start leaves no session"
+    );
+}
+
+// 007 T042 (research.md R12): a name that isn't found is "couldn't be reached", and so is
+// a refused connection; the channel's status is not changed by playing.
+#[tokio::test(flavor = "multi_thread")]
+async fn unknown_host_is_unreachable() {
+    let env = env();
+    let id = channel(&env, "Nowhere", "http://nowhere.test/x.m3u8");
+    assert_eq!(start_failure(&env, &id).await, PlaybackFailure::Unreachable);
+    // A local port that was just freed: nothing listens there, so the connection is refused.
+    let port = std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    let id = channel(&env, "Closed", &format!("http://e.test:{port}/x.m3u8"));
+    assert_eq!(start_failure(&env, &id).await, PlaybackFailure::Unreachable);
+    let all = logs().join(
+        "
+",
+    );
+    assert!(
+        all.contains("playback failed host=nowhere.test reason=unreachable"),
+        "{all}"
     );
 }
 
@@ -667,7 +682,7 @@ async fn unreachable_requests_after_the_reconnect_read_as_offline() {
     assert_eq!(get(&env, &variant).await.status, 502);
     assert_eq!(
         env.state.playback_failure(&session),
-        Some(PlaybackFailure::NoAnswer),
+        Some(PlaybackFailure::Unreachable),
         "one failure is not offline"
     );
     assert_eq!(get(&env, &variant).await.status, 502);
@@ -785,6 +800,45 @@ async fn history_keeps_unavailable_entries() {
     env.sql(|c| sources::set_enabled(c, &source.id, true).unwrap());
     let page = env.state.list_recent(0, 50).unwrap();
     assert_eq!(page.items[0].channel_id.as_deref(), Some(id.as_str()));
+}
+
+// 007 T043 (research.md R13): what `list_recent` sends to the webview names no stream.
+#[tokio::test(flavor = "multi_thread")]
+async fn recent_entries_carry_no_stream_keys() {
+    let server = MockServer::start().await;
+    let chain = serve_hls_chain(&server).await;
+    let env = env();
+    env.add_playlist("news.m3u", &[("Chain", &chain.master_url)]);
+    let id = env.id_of("Chain");
+    let (session, _, _) = start(&env, &id).await;
+    env.state.playback_started(&session).unwrap();
+    let key: String = env.sql(|c| {
+        c.query_row("SELECT stream_key FROM playback_history", [], |r| r.get(0))
+            .unwrap()
+    });
+
+    let page = env.state.list_recent(0, 50).unwrap();
+    let json = serde_json::to_string(&page).unwrap();
+    for secret in [
+        key.as_str(),
+        chain.master_url.as_str(),
+        "a.test",
+        "master.m3u8",
+        "streamKey",
+    ] {
+        assert!(!json.contains(secret), "{secret} in {json}");
+    }
+    let entry = &page.items[0];
+    assert!(
+        entry.id.starts_with("re_") && entry.id.len() == 35,
+        "{}",
+        entry.id
+    );
+    assert_eq!(
+        env.state.list_recent(0, 50).unwrap().items[0].id,
+        entry.id,
+        "stable across reads"
+    );
 }
 
 // ---------- 006 T034: playlist entries no source lists (research.md R12) ----------

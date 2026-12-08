@@ -26,7 +26,7 @@ const minutesAgo = (n: number) => new Date(Date.now() - n * 60_000).toISOString(
 
 function entry(i: number, overrides: Partial<RecentEntry> = {}): RecentEntry {
   return {
-    streamKey: `key_${i}`,
+    id: `re_${String(i).padStart(32, "0")}`,
     channelId: `ch_${i}`,
     name: `Channel ${i}`,
     lastPlayedAt: minutesAgo(i * 5),

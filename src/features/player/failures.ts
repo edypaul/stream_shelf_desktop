@@ -39,6 +39,11 @@ export const FAILURES: Record<
     advice: "StreamShelf only plays streams from public internet addresses.",
     actions: ["close"],
   },
+  unreachable: {
+    message: "The stream couldn't be reached.",
+    advice: "Check the address in the source, or your internet connection.",
+    actions: ["try", "check", "close"],
+  },
   no_answer: {
     message: "The stream's server didn't answer in time.",
     advice: "It may be busy or down. Try again in a moment.",

@@ -5,7 +5,12 @@ import type { HealthStatus } from "./HealthStatus";
 /**
  * One Recently Played row (data-model.md "Recently Played entry").
  */
-export type RecentEntry = { streamKey: string, 
+export type RecentEntry = { 
+/**
+ * Opaque: `re_` + 32 hex characters, stable for a stream (007 research.md R13). The
+ * stream key itself never reaches the webview.
+ */
+id: string, 
 /**
  * `None`: no turned-on source lists the stream any more ("No longer available").
  */

@@ -66,7 +66,7 @@ global shortcuts are off and keys stay with it.
 
 `unreachable`: the message is "The stream couldn't be reached." and the hint is "Check the
 address in the source, or your internet connection." The actions are the same as for `no_answer`
-(Try again, Close).
+(Try again, Check again, Close; Check again is left out for a playlist entry no source lists).
 
 ## High contrast (forced colours)
 

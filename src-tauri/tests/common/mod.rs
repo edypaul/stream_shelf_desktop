@@ -59,6 +59,34 @@ pub fn fast_tuning() -> ScanTuning {
     }
 }
 
+/// Timed runs per timing test (007 research.md R14).
+pub const TIMED_RUNS: usize = 5;
+
+/// The median time of `runs` calls of `f`, and the last result (007 research.md R14): one
+/// slow run from scheduler noise doesn't fail a test, a real slowdown still does. Warm up
+/// before calling.
+pub fn median_time<T>(runs: usize, mut f: impl FnMut() -> T) -> (Duration, T) {
+    assert!(runs > 0);
+    let mut times = Vec::with_capacity(runs);
+    let mut last = None;
+    for _ in 0..runs {
+        let started = std::time::Instant::now();
+        last = Some(f());
+        times.push(started.elapsed());
+    }
+    times.sort();
+    (times[runs / 2], last.expect("at least one run"))
+}
+
+/// A page budget: the release figure, doubled in debug builds (007 research.md R14).
+pub fn page_budget(release_ms: u64) -> Duration {
+    Duration::from_millis(if cfg!(debug_assertions) {
+        release_ms * 2
+    } else {
+        release_ms
+    })
+}
+
 /// `http://<host>:<port><path>` on the mock server.
 pub fn at(server: &MockServer, host: &str, p: &str) -> String {
     format!("http://{host}:{}{p}", server.address().port())

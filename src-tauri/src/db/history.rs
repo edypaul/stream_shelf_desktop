@@ -2,7 +2,9 @@
 //! No Tauri types here (constitution Principle V).
 
 use rusqlite::{Connection, params};
+use sha2::{Digest, Sha256};
 
+use crate::discovery::identity::hex;
 use crate::errors::AppError;
 use crate::models::channel::HealthStatus;
 use crate::models::health::HealthReason;
@@ -12,6 +14,12 @@ use crate::models::playback::{RecentEntry, RecentPage};
 pub const HISTORY_LIMIT: u32 = 200;
 /// Longest `PlaybackHistory.channelName` snapshot, in characters (data-model.md).
 const NAME_MAX: usize = 200;
+
+/// data-model.md `RecentEntry.id`: `re_` + the first 32 hex characters of SHA-256(stream
+/// key), computed on read (007 research.md R13, the playlist entry-ID scheme of 006 R2).
+pub fn recent_id(stream_key: &str) -> String {
+    format!("re_{}", &hex(&Sha256::digest(stream_key.as_bytes()))[..32])
+}
 
 /// Record that `stream_key` played at `at` under `name`: one row per stream, moved to the
 /// top, then the list is pruned to [`HISTORY_LIMIT`] rows.
@@ -62,7 +70,7 @@ pub fn list_recent(conn: &Connection, offset: u32, limit: u32) -> Result<RecentP
     let items = stmt
         .query_map(params![limit, offset], |r| {
             Ok(RecentEntry {
-                stream_key: r.get(0)?,
+                id: recent_id(&r.get::<_, String>(0)?),
                 channel_id: r.get(1)?,
                 name: r.get(2)?,
                 last_played_at: r.get(3)?,
@@ -131,8 +139,40 @@ mod tests {
         format!("2026-12-05T10:{minute:02}:00.000Z")
     }
 
-    fn keys(page: &RecentPage) -> Vec<&str> {
-        page.items.iter().map(|e| e.stream_key.as_str()).collect()
+    /// The entries of `page`, as the stream keys they were recorded under.
+    fn keys(page: &RecentPage) -> Vec<String> {
+        page.items.iter().map(|e| key_of(&e.id)).collect()
+    }
+
+    /// The test key (`k…`, at most `k999`) whose ID is `id`.
+    fn key_of(id: &str) -> String {
+        (0..1000)
+            .flat_map(|i| [format!("k{i}"), format!("k{i:03}")])
+            .find(|k| recent_id(k) == id)
+            .unwrap_or_else(|| id.to_owned())
+    }
+
+    // 007 T043.
+    #[test]
+    fn recent_id_is_re_and_32_hex_stable_for_a_stream() {
+        let id = recent_id("http://example.test/live.m3u8");
+        assert_eq!(id.len(), 35);
+        assert!(id.starts_with("re_"));
+        assert!(
+            id[3..]
+                .chars()
+                .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
+        );
+        assert_eq!(id, recent_id("http://example.test/live.m3u8"));
+        assert_ne!(id, recent_id("http://example.test/other.m3u8"));
+        assert!(!id.contains("example"));
+
+        let conn = db();
+        record(&conn, "k1", "One", &at(1)).unwrap();
+        let first = list_recent(&conn, 0, 50).unwrap().items[0].id.clone();
+        record(&conn, "k1", "One again", &at(2)).unwrap();
+        assert_eq!(list_recent(&conn, 0, 50).unwrap().items[0].id, first);
+        assert_eq!(first, recent_id("k1"));
     }
 
     #[test]
@@ -168,8 +208,8 @@ mod tests {
         }
         assert_eq!(count(&conn).unwrap(), 200);
         let first = list_recent(&conn, 0, 200).unwrap();
-        assert_eq!(first.items[0].stream_key, "k204");
-        assert_eq!(first.items[199].stream_key, "k005");
+        assert_eq!(key_of(&first.items[0].id), "k204");
+        assert_eq!(key_of(&first.items[199].id), "k005");
     }
 
     #[test]

@@ -3,4 +3,4 @@
 /**
  * data-model.md `PlaybackFailure`: the fixed list of reasons (FR-009).
  */
-export type PlaybackFailure = "unsupported" | "protected" | "refused" | "not_found" | "blocked_address" | "no_answer" | "stream_stopped" | "offline";
+export type PlaybackFailure = "unsupported" | "protected" | "refused" | "not_found" | "blocked_address" | "unreachable" | "no_answer" | "stream_stopped" | "offline";

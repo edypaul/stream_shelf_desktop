@@ -236,7 +236,7 @@ export function RecentPage() {
         >
           <ul aria-label="Recently Played" className="divide-y divide-border">
             {items.map((entry) => (
-              <li key={entry.streamKey}>
+              <li key={entry.id}>
                 {entry.channelId ? (
                   <button
                     type="button"

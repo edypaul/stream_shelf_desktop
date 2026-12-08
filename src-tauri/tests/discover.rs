@@ -2,9 +2,9 @@
 
 mod common;
 
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
-use common::{Check, entry, env};
+use common::{Check, TIMED_RUNS, entry, env, median_time, page_budget};
 
 /// The fixture builder keeps source order, metadata and stored health (T003).
 #[test]
@@ -490,16 +490,16 @@ fn fifty_thousand_channels_answer_quickly() {
             ..DiscoverQuery::default()
         },
     ];
+    // 007 T046 (research.md R14): warm up once, then the median of 5 runs.
+    let budget = page_budget(150);
     for q in &queries {
         // Warm the statement cache and the page cache once, as a running app would be.
         ask(&env, q);
-        let started = Instant::now();
-        let page = ask(&env, q);
-        let took = started.elapsed();
-        eprintln!("{:?}: {took:?}, total {}", q.text, page.total);
+        let (took, page) = median_time(TIMED_RUNS, || ask(&env, q));
+        eprintln!("{:?}: median {took:?}, total {}", q.text, page.total);
         assert!(
-            took.as_millis() < 150,
-            "{:?} took {took:?} (SC-002 budget 150 ms)",
+            took < budget,
+            "{:?} took {took:?} (SC-002 budget {budget:?}, median of {TIMED_RUNS})",
             q.text
         );
     }
@@ -934,25 +934,24 @@ fn fifty_thousand_channels_facets_answer_quickly() {
             ..DiscoverQuery::default()
         },
     ];
+    // 007 T046 (research.md R14): warm up once, then the median of 5 runs.
+    let facet_budget = Duration::from_millis(300);
+    let budget = page_budget(150);
     for q in &queries {
         facets(&env, q);
         ask(&env, q);
-        let started = Instant::now();
-        let f = facets(&env, q);
-        let took = started.elapsed();
-        eprintln!("facets {q:?}: {took:?}, all {}", f.health.all);
+        let (took, f) = median_time(TIMED_RUNS, || facets(&env, q));
+        eprintln!("facets {q:?}: median {took:?}, all {}", f.health.all);
         assert!(
-            took.as_millis() < 300,
-            "facets {q:?} took {took:?} (budget 300 ms)"
+            took < facet_budget,
+            "facets {q:?} took {took:?} (budget {facet_budget:?}, median of {TIMED_RUNS})"
         );
 
-        let started = Instant::now();
-        let page = ask(&env, q);
-        let took = started.elapsed();
-        eprintln!("page: {took:?}, total {}", page.total);
+        let (took, page) = median_time(TIMED_RUNS, || ask(&env, q));
+        eprintln!("page: median {took:?}, total {}", page.total);
         assert!(
-            took.as_millis() < 150,
-            "page {q:?} took {took:?} (budget 150 ms)"
+            took < budget,
+            "page {q:?} took {took:?} (budget {budget:?}, median of {TIMED_RUNS})"
         );
     }
 }

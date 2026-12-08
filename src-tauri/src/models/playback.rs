@@ -37,6 +37,8 @@ pub enum PlaybackFailure {
     Refused,
     NotFound,
     BlockedAddress,
+    /// The server's name wasn't found or it refused the connection (007 research.md R12).
+    Unreachable,
     NoAnswer,
     StreamStopped,
     Offline,
@@ -51,6 +53,7 @@ impl PlaybackFailure {
             Self::Refused => "refused",
             Self::NotFound => "not_found",
             Self::BlockedAddress => "blocked_address",
+            Self::Unreachable => "unreachable",
             Self::NoAnswer => "no_answer",
             Self::StreamStopped => "stream_stopped",
             Self::Offline => "offline",
@@ -101,7 +104,9 @@ pub enum PlaybackStart {
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct RecentEntry {
-    pub stream_key: String,
+    /// Opaque: `re_` + 32 hex characters, stable for a stream (007 research.md R13). The
+    /// stream key itself never reaches the webview.
+    pub id: String,
     /// `None`: no turned-on source lists the stream any more ("No longer available").
     pub channel_id: Option<String>,
     pub name: String,
@@ -134,6 +139,7 @@ mod tests {
             PlaybackFailure::Refused,
             PlaybackFailure::NotFound,
             PlaybackFailure::BlockedAddress,
+            PlaybackFailure::Unreachable,
             PlaybackFailure::NoAnswer,
             PlaybackFailure::StreamStopped,
             PlaybackFailure::Offline,

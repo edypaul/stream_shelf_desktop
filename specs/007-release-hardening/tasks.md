@@ -249,14 +249,14 @@
 
 ### Tests for User Story 5
 
-- [ ] T042 [P] [US5] Unit tests in `src-tauri/src/playback/detect.rs`: `Dns` and `Connect` map to data-model.md `PlaybackFailure.unreachable`; `Timeout` stays `no_answer`. Integration test `unknown_host_is_unreachable` in `src-tauri/tests/playback.rs`. Vitest in `src/features/player/` for the message and hint in contracts/ui.md "Player failure".
-- [ ] T043 [P] [US5] Unit test in `src-tauri/src/db/history.rs`: data-model.md `RecentEntry.id` is `re_` followed by 32 hex characters and stable for a stream. Integration test `recent_entries_carry_no_stream_keys` in `src-tauri/tests/playback.rs` (the serialized page contains no stream key or address). Update `src/features/recent/RecentPage.test.tsx` fixtures to use `id`.
+- [X] T042 [P] [US5] Unit tests in `src-tauri/src/playback/detect.rs`: `Dns` and `Connect` map to data-model.md `PlaybackFailure.unreachable`; `Timeout` stays `no_answer`. Integration test `unknown_host_is_unreachable` in `src-tauri/tests/playback.rs`. Vitest in `src/features/player/` for the message and hint in contracts/ui.md "Player failure".
+- [X] T043 [P] [US5] Unit test in `src-tauri/src/db/history.rs`: data-model.md `RecentEntry.id` is `re_` followed by 32 hex characters and stable for a stream. Integration test `recent_entries_carry_no_stream_keys` in `src-tauri/tests/playback.rs` (the serialized page contains no stream key or address). Update `src/features/recent/RecentPage.test.tsx` fixtures to use `id`.
 
 ### Implementation for User Story 5
 
-- [ ] T044 [US5] Add data-model.md `PlaybackFailure.unreachable` in `src-tauri/src/models/playback.rs` (log code `unreachable`). Map `Dns`/`Connect` in `src-tauri/src/playback/detect.rs` (research.md R12), keeping the `offline` rule unchanged. Add the message and hint in `src/features/player/failures.ts`.
-- [ ] T045 [US5] Replace data-model.md `RecentEntry.streamKey` with `RecentEntry.id` in `src-tauri/src/models/playback.rs` and `src-tauri/src/db/history.rs`, using the playlist entry-ID hashing (research.md R13). Use `entry.id` as the list key in `src/features/recent/RecentPage.tsx`.
-- [ ] T046 [US5] In `src-tauri/tests/discover.rs`, time 5 runs after the warm-up and assert on the median. The budget is 150 ms in release and 300 ms in debug, and the message names the budget (research.md R14). Run the `discover` test binary once here; T053 runs the 10 repetitions. Apply the same median to the page and move timings in `src-tauri/tests/playlists.rs` (`page_of_5000_entry_playlist_is_fast`), which also missed its 100 ms debug budget by a few ms on a slow run during US3.
+- [X] T044 [US5] Add data-model.md `PlaybackFailure.unreachable` in `src-tauri/src/models/playback.rs` (log code `unreachable`). Map `Dns`/`Connect` in `src-tauri/src/playback/detect.rs` (research.md R12), keeping the `offline` rule unchanged. Add the message and hint in `src/features/player/failures.ts`.
+- [X] T045 [US5] Replace data-model.md `RecentEntry.streamKey` with `RecentEntry.id` in `src-tauri/src/models/playback.rs` and `src-tauri/src/db/history.rs`, using the playlist entry-ID hashing (research.md R13). Use `entry.id` as the list key in `src/features/recent/RecentPage.tsx`.
+- [X] T046 [US5] In `src-tauri/tests/discover.rs`, time 5 runs after the warm-up and assert on the median. The budget is 150 ms in release and 300 ms in debug, and the message names the budget (research.md R14). Run the `discover` test binary once here; T053 runs the 10 repetitions. Apply the same median to the page and move timings in `src-tauri/tests/playlists.rs` (`page_of_5000_entry_playlist_is_fast`), which also missed its 100 ms debug budget by a few ms on a slow run during US3.
 
 **Checkpoint**: follow-ups from 006 closed.
 

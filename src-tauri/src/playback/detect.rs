@@ -51,9 +51,10 @@ pub fn failure_for_error(error: FetchError) -> PlaybackFailure {
         // An address that cannot be requested at all: nothing on a server to find.
         FetchError::InvalidAddress => PlaybackFailure::NotFound,
         FetchError::TooManyRedirects => PlaybackFailure::Refused,
-        FetchError::Dns | FetchError::Connect | FetchError::Timeout | FetchError::Cancelled => {
-            PlaybackFailure::NoAnswer
-        }
+        // 007 research.md R12: a name that isn't found, or a refused connection, is
+        // "couldn't be reached"; only a timeout is "didn't answer in time".
+        FetchError::Dns | FetchError::Connect => PlaybackFailure::Unreachable,
+        FetchError::Timeout | FetchError::Cancelled => PlaybackFailure::NoAnswer,
     }
 }
 
@@ -278,8 +279,8 @@ mod tests {
         use PlaybackFailure::*;
         for (error, reason) in [
             (FetchError::Blocked, BlockedAddress),
-            (FetchError::Dns, NoAnswer),
-            (FetchError::Connect, NoAnswer),
+            (FetchError::Dns, Unreachable),
+            (FetchError::Connect, Unreachable),
             (FetchError::Timeout, NoAnswer),
             (FetchError::InvalidAddress, NotFound),
             (FetchError::TooManyRedirects, Refused),

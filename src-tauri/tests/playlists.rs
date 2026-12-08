@@ -5,7 +5,7 @@ mod common;
 
 use std::sync::Arc;
 
-use common::{Recording, env, fast_tuning, logs, streams};
+use common::{Recording, TIMED_RUNS, env, fast_tuning, logs, median_time, page_budget, streams};
 use streamshelf_lib::db::{history, sources};
 use streamshelf_lib::models::playlist::AddToPlaylistResult;
 use streamshelf_lib::models::scan::ScanTrigger;
@@ -323,11 +323,13 @@ fn page_of_5000_entry_playlist_is_fast() {
     assert_eq!(p.entry_count, 5_000);
     // Warm the statement and page caches once, as a running app would be.
     env.state.list_playlist_entries(&p.id, 0, 200).unwrap();
+    // 007 T046 (research.md R14): the median of 5 runs for each page.
     let mut slowest = std::time::Duration::ZERO;
     for offset in (0..5_000).step_by(200) {
-        let started = Instant::now();
-        let page = env.state.list_playlist_entries(&p.id, offset, 200).unwrap();
-        slowest = slowest.max(started.elapsed());
+        let (took, page) = median_time(TIMED_RUNS, || {
+            env.state.list_playlist_entries(&p.id, offset, 200).unwrap()
+        });
+        slowest = slowest.max(took);
         assert_eq!(page.items.len(), 200);
         assert!(
             page.items[0].channel_id.is_some(),
@@ -335,22 +337,30 @@ fn page_of_5000_entry_playlist_is_fast() {
         );
         assert!(page.items[1].channel_id.is_none(), "odd rows are not");
     }
-    eprintln!("slowest page {slowest:?}");
+    eprintln!("slowest page median {slowest:?}");
+    // SC-003's 100 ms, doubled in debug builds as for Discover (007 research.md R14).
+    let budget = page_budget(100);
     assert!(
-        slowest.as_millis() < 100,
-        "a page took {slowest:?} (SC-003 budget 100 ms)"
+        slowest < budget,
+        "a page took {slowest:?} (SC-003 budget {budget:?}, median of {TIMED_RUNS})"
     );
 
-    let first = env.state.list_playlist_entries(&p.id, 0, 1).unwrap().items[0]
-        .entry_id
-        .clone();
-    let started = Instant::now();
-    let moved = env.state.move_playlist_entry(&p.id, &first, 4_999).unwrap();
-    let took = started.elapsed();
-    eprintln!("move {took:?}");
-    assert_eq!((moved.position, moved.total), (4_999, 5_000));
+    // Each run moves the entry now at the top to the bottom; only the move is timed.
+    let mut times = Vec::new();
+    for _ in 0..TIMED_RUNS {
+        let first = env.state.list_playlist_entries(&p.id, 0, 1).unwrap().items[0]
+            .entry_id
+            .clone();
+        let started = Instant::now();
+        let moved = env.state.move_playlist_entry(&p.id, &first, 4_999).unwrap();
+        times.push(started.elapsed());
+        assert_eq!((moved.position, moved.total), (4_999, 5_000));
+    }
+    times.sort();
+    let took = times[TIMED_RUNS / 2];
+    eprintln!("move median {took:?}");
     assert!(
-        took.as_millis() < 100,
-        "the move took {took:?} (budget 100 ms)"
+        took < budget,
+        "the move took {took:?} (budget {budget:?}, median of {TIMED_RUNS})"
     );
 }
