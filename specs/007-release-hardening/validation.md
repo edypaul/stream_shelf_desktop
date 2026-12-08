@@ -13,7 +13,42 @@ Results of the checks in [quickstart.md](quickstart.md). Completed in T053.
 | Checksum file | `StreamShelf_0.1.0_x64-setup.exe.sha256`, made with the steps in `docs/RELEASE.md` |
 | Network during the build | Tauri downloaded NSIS 3.13 and `nsis_tauri_utils` 0.6.1 once (hash-checked); cached afterwards |
 
-## Manual scenarios
+## (a) Accessibility audit (FR-022)
+
+Done on 2026-12-08 by reading every screen and dialog against the checks below, with the
+results of the automated tests (Testing Library queries by role and name, `eslint-plugin-jsx-a11y`
+on all components) and of manual runs M8 (keyboard) and M9 (contrast themes, text size). No
+automated contrast scanner (axe) is part of the project.
+
+| Check | Result |
+|---|---|
+| Contrast of new elements | Theme tokens on the page background / surface / raised surface (from `src/styles/index.css`): text 17.58 / 16.13 / 14.30, muted text 7.66 on surface (source attribution, Help advice text), danger 8.61, focus ring 19.66. **Fixed in the audit**: Help's in-page links used the accent red (4.98:1 on the page, but the theme keeps that colour for large text and icons); they now use the app's link style, text colour with an underline. Filled buttons keep white on `accent-button` (5.09:1) |
+| Names | Every new control has a name that contains its visible text: "Terms for <source> (<host>)", "Show as a dialog", the Help contents links (one per section), "Save diagnostics report…", "Open log folder", the recovery actions, the shortcuts dialog ("Keyboard shortcuts"). Checked by the Vitest role/name queries for each |
+| Headings and landmarks | Each page has one `h1`; Help has an `h2` per section (Vitest checks all ten, in order) and a "Contents" navigation landmark; the shortcuts dialog has one table per area with column headers Keys and Action |
+| Focus order and visibility | Follows reading order on every screen (M8). `:focus-visible` draws a 2 px white ring (19.66:1); in contrast themes it uses `Highlight` (M9). Ctrl+1…9 move focus to the page's `h1`; Help's contents links move focus to the section heading without leaving the page (Vitest); dialogs return focus where it was on Esc (Vitest, M8) |
+| Announcements | Navigation by shortcut announces the page title like a click (M8); toasts use the existing live regions: polite for information (diagnostics saved, undo) and assertive for errors (the terms page or a folder couldn't be opened); the recovery screen reports progress in a status line and errors as an alert; reorder announcements unchanged from 006 |
+| Reduced motion | Every animation or transition is behind `motion-safe:` or the player's reduced-motion check, and `prefers-reduced-motion: reduce` turns the rest off globally. Help scrolls to a section without smooth scrolling. The new elements add no animation |
+| Text size up to 200% | M9: at 200% the icon rail and the scan strip appear, with no cut-off text or sideways scrolling at 1280×800 or 1024×640. **Fixed in the audit**: the checksum command in Help → About this version was in a block that scrolled sideways, which a keyboard couldn't reach; it now wraps |
+| Forced colours walk-through | M9, High Contrast Black and High Contrast White on Windows 10: every screen, a dialog, a menu and the player were readable, with borders on controls, the health labels keeping their text, and the focus ring in `Highlight`. The Help page and the source rows' Terms button and attribution were added after M9; they use only text, borders and standard buttons, which the system colours, and were seen in M10 in the normal theme |
+
+## (b) Quality gate (2026-12-08, version 1.0.0)
+
+| Check | Result |
+|---|---|
+| `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` | Clean |
+| Full `cargo test`, 3 runs (SC-008) | 619 passed each time, no failures (659 s with a fresh build, then 122 s and 110 s) |
+| `cargo test --test discover`, 10 runs (SC-008) | 30 passed each time; the timings use the median of 5 runs after a warm-up, 150 ms release / 300 ms debug (research.md R14) |
+| Leftover temp folders after the runs | 0 |
+| `npx prettier --check src`, `npm run lint`, `npm run typecheck` | Clean |
+| `npm test` (Vitest) | 32 files, 295 tests passed |
+| `npm run build` | Built |
+| Bindings | `git status --short src/lib/bindings` clean after the runs |
+| Capabilities | Unchanged: `core:default` and `log:default` only |
+| Line endings | LF only in every changed file |
+| Backup time (plan.md target < 5 s for 100 MB) | The M4 database (v5, 49.6 MB, 10,088 channels): `VACUUM INTO` plus the read-only `quick_check`, the steps `db/backup.rs` takes, took 0.27–0.28 s in 3 runs, giving a 16.4 MB backup. In the app, the log line came about 1 s after the time in the backup's name (both in whole seconds) |
+| Log folder size (SC-010) | 680 KB after the manual runs, within the about 5 MB cap (1 MB active file plus 4 older ones) |
+
+## (c) Manual scenarios
 
 | ID | Result | Notes |
 |---|---|---|

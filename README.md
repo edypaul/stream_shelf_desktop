@@ -6,6 +6,50 @@ legally accessible free-to-watch live TV streams.
 - Product specification: [docs/StreamShelf_Product_Specification.md](docs/StreamShelf_Product_Specification.md)
 - Project principles: [.specify/memory/constitution.md](.specify/memory/constitution.md)
 - Feature specs, plans, and tasks: [specs/](specs/) (Spec Kit, spec-driven development)
+- Release notes: [RELEASE_NOTES.md](RELEASE_NOTES.md); how to make a release: [docs/RELEASE.md](docs/RELEASE.md)
+
+StreamShelf ships with **no channels and no catalog turned on**: you add your own sources, by file
+or web address (product spec §15 item 1, decided in Phase 7). The app has a built-in **Help** page
+(last item in the sidebar, Ctrl+9) that covers using it, privacy, the legal and usage boundaries,
+and troubleshooting, and works offline.
+
+## Installing, upgrading and uninstalling
+
+- **Install**: run `StreamShelf_<version>_x64-setup.exe`. It installs for the current user only,
+  with no administrator prompt, and asks you to close StreamShelf if it is running.
+- **Upgrade**: run the newer installer over the old version. Your sources, channels, playlists and
+  settings are kept. Before the database is upgraded, the app copies it to a `backups` folder.
+- **Older version over a newer one**: the installer says a newer version is installed and goes on
+  only by uninstalling it first. Your data is kept, and the older app refuses data too new for it
+  without changing it.
+- **Uninstall**: from Windows Settings → Apps. Your data is kept unless you tick **Delete the
+  application data**, which removes the data and log folders.
+
+### Signing and checksum
+
+The first release is **not code-signed**. Windows SmartScreen may show "Windows protected your PC":
+select **More info**, check the file, then **Run anyway**. Each installer is published with a
+`.sha256` file; check your download with
+
+```powershell
+Get-FileHash -Algorithm SHA256 .\StreamShelf_<version>_x64-setup.exe
+```
+
+and compare the `Hash` with the text in the `.sha256` file (case doesn't matter). If they differ,
+don't run the installer.
+
+### Updates
+
+StreamShelf doesn't check for updates and never contacts anything to do so. To update, download
+the newer installer and run it.
+
+## Privacy
+
+Everything stays on your computer: sources, channels, playlists, history and settings. There is no
+account and no telemetry. StreamShelf goes online only to read the web catalogs you added, check
+and play their channels (after the first-run notice; start-up checks can be turned off), and
+download logos while **Show channel logos** is on. Those servers can see your IP address. Logs and
+diagnostics reports never hold stream addresses, file paths or channel, playlist or source names.
 
 ## Prerequisites (Windows 10 1809+ / 11)
 
@@ -56,7 +100,9 @@ Limits and behaviour:
 - Files can be up to 20 MB and 50,000 entries. Larger files are rejected and nothing is changed.
 - Only `http`/`https` links are kept. Links containing a username or password are skipped.
 - An import either completes fully or changes nothing.
-- Only the stream's host (never the full link) is shown or logged. Nothing is played yet.
+- Only the stream's host (never the full link) is shown or logged.
+- Each source row shows who provides it, or **Added by you** for sources you added. When a
+  provider publishes terms of use, a **Terms** button opens them in your browser.
 
 Sample files for trying this out are in [docs/samples/](docs/samples/):
 `catalog_reference.m3u` (11 channels, 10 skipped entries), `catalog_reference_v2.m3u` (an updated
@@ -161,7 +207,8 @@ that is Not working or Not checked yet says it may not play.
   first.
 - **What can't play**, each with its own message: DASH and raw MPEG-TS streams and other formats;
   DRM-protected streams; streams the server refuses (often limited to some countries); streams no
-  longer at their address; streams on your computer or local network; servers that don't answer
+  longer at their address; streams on your computer or local network; servers that can't be
+  found or refuse the connection ("The stream couldn't be reached."); servers that don't answer
   within 15 seconds; and no internet connection. **Try again** starts over; **Check again** checks
   the channel and shows the result. Playing never changes a channel's health: only checks do.
 - **Interruptions**: if the picture stops for 8 seconds, StreamShelf reconnects once. If that
@@ -231,6 +278,21 @@ each, listed A to Z. Playlist names are unique, ignoring case.
   you to use: importing never contacts them, checks them or plays them until you ask. Logs
   record counts and file names only, never playlist names, channel names, addresses or folders.
 
+## Keyboard shortcuts
+
+Press **F1** anywhere, or **?** outside a text field, to see every shortcut. **Ctrl+1** to
+**Ctrl+9** open the sidebar pages in order (Home … Help) and move focus to the page heading;
+**Ctrl+F** searches channels. Single-letter keys don't work while you type in a text field. Focus
+is always visible, and the app follows Windows high contrast and text size up to 200%.
+
+## Diagnostics
+
+**Settings → About & diagnostics → Save diagnostics report…** saves a text file with the app,
+schema and Windows versions, counts of sources, channels and playlists, the last check summaries
+and recent log lines. It has no stream addresses, file paths, or channel, playlist or source
+names; read it before you send it to anyone. **Open log folder** shows the log files. The
+recovery screen offers the same report when the data can't be read.
+
 ## Spec Kit scripts
 
 The Spec Kit commands run PowerShell scripts in `.specify/scripts/powershell/`. If Windows blocks
@@ -244,20 +306,30 @@ All data is stored locally:
 
 - Database: `%APPDATA%\dev.streamshelf.desktop\streamshelf.db` (schema version 6, which adds
   playlists; older databases are upgraded at launch and keep their data)
+- Backups: `%APPDATA%\dev.streamshelf.desktop\backups\`. Before a schema upgrade the database
+  is copied there and checked; the 3 newest copies are kept.
 - Logs: `%LOCALAPPDATA%\dev.streamshelf.desktop\logs\`. `StreamShelf.log` is the current file;
-  when it reaches 1 MB it is renamed with the date and a new one starts. The 5 most recent older
-  files are kept (about 6 MB in all). Logs name servers by host only, never full addresses.
+  when it reaches 1 MB it is renamed with the date and a new one starts. The 4 most recent older
+  files are kept (about 5 MB in all). Logs name servers by host only, never full addresses.
 
 The exact data folder is shown in **Settings → About & diagnostics**.
 
 To reset all local data, quit the app and delete the `%APPDATA%\dev.streamshelf.desktop\`
-folder. The app recreates it on the next launch.
+folder, or uninstall with **Delete the application data** ticked. The app recreates the folder on
+the next launch.
 
 ## Troubleshooting
 
-- **"Your data could not be opened" screen**: the database file is damaged or was written by a
-  newer version of StreamShelf. The app never modifies or deletes it automatically. Update the
-  app, or move the file out of the data folder to start fresh.
+- **"StreamShelf can't read its data" screen**: the database file is damaged. Nothing is deleted.
+  **Restore the latest backup** uses the copy made before the last upgrade; **Start with empty
+  data** starts again and keeps the damaged file in the data folder under a new name. **Open the
+  data folder** and **Save diagnostics report…** help when asking for support.
+- **Data from a newer version**: the app says it needs a newer version and changes nothing.
+  Install that version again.
+- **"Windows protected your PC"**: the installer isn't signed yet; see
+  [Signing and checksum](#signing-and-checksum).
+- **A stream won't play** or **a source won't load**: the app says why; Help → Troubleshooting
+  explains each message.
 - **`link.exe` not found when building**: install the Visual Studio Build Tools C++ workload and
   open a new terminal.
 - **Port 1420 in use**: another `tauri dev`/Vite instance is running; stop it first.

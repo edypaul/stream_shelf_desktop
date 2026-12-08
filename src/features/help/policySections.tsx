@@ -150,7 +150,9 @@ export function AboutThisVersion() {
         Each installer is published with a <code>.sha256</code> file. To check your download, open
         PowerShell in the folder that holds the installer and run:
       </p>
-      <pre className="overflow-x-auto rounded-md border border-border bg-bg px-3 py-2 text-sm">
+      {/* Wraps instead of scrolling sideways: no sideways scrolling at 200% text, and no
+          scroll area the keyboard can't reach. */}
+      <pre className="whitespace-pre-wrap break-all rounded-md border border-border bg-bg px-3 py-2 text-sm">
         <code>Get-FileHash -Algorithm SHA256 .\StreamShelf_&lt;version&gt;_x64-setup.exe</code>
       </pre>
       <p>

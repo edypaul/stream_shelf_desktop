@@ -31,7 +31,8 @@ export function HelpLink({ to, children }: { to: string; children: ReactNode }) 
   return (
     <a
       href={`#${to}`}
-      className="text-accent underline"
+      // The app's in-text link style: accent red is for large text and icons only.
+      className="text-text underline underline-offset-2 hover:text-accent"
       onClick={(e) => {
         e.preventDefault();
         const heading = document.getElementById(`${to}-title`);

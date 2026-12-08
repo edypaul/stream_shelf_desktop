@@ -1,6 +1,6 @@
 [package]
 name = "streamshelf"
-version = "0.1.0"
+version = "1.0.0"
 description = "StreamShelf - free TV stream browser"
 authors = ["StreamShelf contributors"]
 edition = "2024"

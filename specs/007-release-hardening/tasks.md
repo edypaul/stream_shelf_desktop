@@ -303,9 +303,9 @@
 
 ## Phase 9: Polish & Cross-Cutting Concerns
 
-- [ ] T051 [P] Update `README.md`: install, upgrade and uninstall; signing status and checksum; no update check; diagnostics; the Help section; the privacy note; §15 item 1 (no default catalog). Update `docs/StreamShelf_Product_Specification.md` with Phase 7 notes under §13 in the italic style of earlier phases. Mark §15 item 1 decided, and mark the Recently Played follow-up as done.
-- [ ] T052 Set the version to **1.0.0** in `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and `package.json` (contracts/release.md). T006's test checks they match. Regenerate `package-lock.json` and `Cargo.lock`.
-- [ ] T053 Write `specs/007-release-hardening/validation.md` with three sections:
+- [X] T051 [P] Update `README.md`: install, upgrade and uninstall; signing status and checksum; no update check; diagnostics; the Help section; the privacy note; §15 item 1 (no default catalog). Update `docs/StreamShelf_Product_Specification.md` with Phase 7 notes under §13 in the italic style of earlier phases. Mark §15 item 1 decided, and mark the Recently Played follow-up as done.
+- [X] T052 Set the version to **1.0.0** in `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and `package.json` (contracts/release.md). T006's test checks they match. Regenerate `package-lock.json` and `Cargo.lock`.
+- [X] T053 Write `specs/007-release-hardening/validation.md` with three sections:
   - **(a)** Accessibility audit (FR-022): contrast of new elements, names, focus order, announcements and reduced motion across every screen and dialog, and the forced-colours walk-through results.
   - **(b)** The full quality gate from quickstart.md, including the SC-008 repetitions (full `cargo test` 3 times, `discover` 10 times), bindings clean and capabilities unchanged. Also record the backup time for the largest database used in M4 (plan.md target: < 5 s for 100 MB).
   - **(c)** The manual scenario table M1–M10, ready for the run with the user. After the run, check that the log folder holds at most about 5 MB (SC-010).
