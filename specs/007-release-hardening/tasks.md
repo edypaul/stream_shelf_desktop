@@ -270,12 +270,12 @@
 
 ### Tests for User Story 6
 
-- [ ] T047 [P] [US6] Rust tests for `SourceSummary`:
+- [X] T047 [P] [US6] Rust tests for `SourceSummary`:
   - in `src-tauri/src/db/sources.rs`: data-model.md `SourceSummary.attribution` (trimmed, null when empty), `SourceSummary.hasTerms` (http(s) only) and `SourceSummary.termsHost`;
   - in `src-tauri/tests/sources_repo.rs`: `open_source_terms` refuses a source without a terms page.
 
   Vitest in `src/features/settings/sources/SourceRow.test.tsx` (or the existing sources tests): the attribution line, "Added by you", and the Terms button's name and command.
-- [ ] T048 [P] [US6] Vitest `src/features/help/HelpPage.test.tsx`:
+- [X] T048 [P] [US6] Vitest `src/features/help/HelpPage.test.tsx`:
   - the contents list links to every section in research.md R15;
   - every section has an `h2` and an anchor;
   - the shortcuts section renders the registry;
@@ -284,12 +284,12 @@
 
 ### Implementation for User Story 6
 
-- [ ] T049 [US6] Source attribution and the Terms button:
+- [X] T049 [US6] Source attribution and the Terms button:
   - add data-model.md `SourceSummary.attribution`, `SourceSummary.hasTerms` and `SourceSummary.termsHost` in `src-tauri/src/models/source.rs` and `src-tauri/src/db/sources.rs`;
   - add `open_source_terms(sourceId)` in `src-tauri/src/commands/sources.rs` through T004's URL helper, and register it in `lib.rs`;
   - add the wrapper in `src/lib/tauri.ts`;
   - show the attribution line and the Terms button in `src/features/settings/sources/SourceRow.tsx` (contracts/ui.md "Settings → Sources").
-- [ ] T050 [US6] Write the Help content in `src/features/help/`. Use one component per section from research.md R15, and replace T005's placeholder `HelpPage.tsx`.
+- [X] T050 [US6] Write the Help content in `src/features/help/`. Use one component per section from research.md R15, and replace T005's placeholder `HelpPage.tsx`.
   - Legal and usage follows product spec §3, and Privacy follows the constitution's local-first rules.
   - Troubleshooting covers: a stream won't play (each failure message), a source won't load, the recovery screen, SmartScreen, and sending a diagnostics report.
   - About this version covers the version, the signing status and the checksum.

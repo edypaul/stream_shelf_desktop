@@ -120,6 +120,13 @@ pub struct SourceSummary {
     pub last_refresh_at: Option<String>,
     pub last_refresh_error: Option<RefreshError>,
     pub health_totals: HealthTotals,
+    /// Credit for the source's provider, trimmed; `None` for a source the user added, which
+    /// the row shows as "Added by you" (007 data-model.md `SourceSummary.attribution`).
+    pub attribution: Option<String>,
+    /// The source has an http(s) terms page; its address stays in Rust (007 research.md R16).
+    pub has_terms: bool,
+    /// Host of the terms page, for the Terms button's accessible name.
+    pub terms_host: Option<String>,
 }
 
 /// Result of `add_source_from_file` / `update_source_from_file` / `add_source_from_url`.

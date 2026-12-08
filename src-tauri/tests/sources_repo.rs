@@ -156,3 +156,33 @@ fn list_is_ordered_by_name() {
         .collect();
     assert_eq!(names, ["Alpha", "beta", "gamma"]);
 }
+
+// 007 T047 (contracts/commands.md `open_source_terms`): a source without a terms page is
+// refused before anything is opened; a user-added source shows no attribution of its own.
+#[test]
+fn open_source_terms_refuses_a_source_without_a_terms_page() {
+    let (_dir, mut conn) = open();
+    let id = add(&mut conn, "Home");
+    let summary = sources::get(&conn, &id).unwrap();
+    assert!(!summary.has_terms);
+    assert_eq!(summary.terms_host, None);
+    assert_eq!(summary.attribution, None, "shown as Added by you");
+    let err = sources::terms_url(&conn, &id).unwrap_err();
+    assert_eq!(err.code, ErrorCode::Validation);
+    assert_eq!(err.message, "This source has no terms page.");
+
+    conn.execute(
+        "UPDATE sources SET terms_url = 'https://example.org/terms', attribution = 'By Example'
+         WHERE id = ?1",
+        [&id],
+    )
+    .unwrap();
+    let summary = sources::get(&conn, &id).unwrap();
+    assert!(summary.has_terms);
+    assert_eq!(summary.terms_host.as_deref(), Some("example.org"));
+    assert_eq!(summary.attribution.as_deref(), Some("By Example"));
+    assert_eq!(
+        sources::terms_url(&conn, &id).unwrap().host_str(),
+        Some("example.org")
+    );
+}

@@ -81,7 +81,7 @@ Other fields are unchanged.
 
 | Field | Type | Source |
 |---|---|---|
-| `attribution` | `string \| null` | `sources.attribution`, trimmed; null when empty |
+| `attribution` | `string \| null` | `sources.attribution`, trimmed; null when empty or when it is the app's own wording for a source the user added ("User-provided", "Imported from <file>"), which the row shows as "Added by you" |
 | `hasTerms` | `boolean` | `sources.terms_url` is an http(s) address |
 | `termsHost` | `string \| null` | host of `terms_url`, for the button's accessible name |
 

@@ -130,6 +130,17 @@ pub fn set_source_enabled(
     state.with_db(|conn| sources::set_enabled(conn, &source_id, enabled))
 }
 
+/// 007 contracts/commands.md → open_source_terms: the stored terms page, opened from Rust.
+#[tauri::command]
+pub async fn open_source_terms(app: AppHandle, source_id: String) -> Result<(), AppError> {
+    let url = app
+        .state::<AppState>()
+        .with_db(|conn| sources::terms_url(conn, &source_id))?;
+    let host = super::shell::open_web_page_off_main(app, url.to_string()).await?;
+    log::info!("source terms opened host={host}");
+    Ok(())
+}
+
 #[tauri::command]
 pub fn remove_source(state: tauri::State<'_, AppState>, source_id: String) -> Result<(), AppError> {
     if state.is_importing() {

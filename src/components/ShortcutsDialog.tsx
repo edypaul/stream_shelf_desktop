@@ -22,14 +22,21 @@ export function Keys({ keys }: { keys: string[] }) {
   );
 }
 
-/** The tables, also used by Help → Keyboard shortcuts. */
-export function ShortcutTables({ headingLevel = 3 }: { headingLevel?: 2 | 3 }) {
+/** The tables, also used by Help → Keyboard shortcuts (with its own `idPrefix`, so the two
+ *  never share element IDs). */
+export function ShortcutTables({
+  headingLevel = 3,
+  idPrefix = "shortcuts",
+}: {
+  headingLevel?: 2 | 3;
+  idPrefix?: string;
+}) {
   const Heading = headingLevel === 2 ? "h2" : "h3";
   return (
     <>
       {SHORTCUT_AREAS.map((area) => {
         const rows: Shortcut[] = SHORTCUTS.filter((s) => s.area === area);
-        const id = `shortcuts-${area.toLowerCase()}`;
+        const id = `${idPrefix}-${area.toLowerCase()}`;
         return (
           <section key={area} aria-labelledby={id} className="mt-5">
             <Heading id={id} className="text-base font-semibold">

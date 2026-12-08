@@ -160,4 +160,35 @@ describe("SourceRow", () => {
     ).toBeInTheDocument();
     expect(called(calls, "remove_source")[0].args).toEqual({ sourceId: "src_1" });
   });
+
+  // 007 T047 (contracts/ui.md "Settings → Sources", research.md R16).
+  it("shows Added by you for a source the user added, and no Terms button", async () => {
+    backend();
+    renderRoute("/settings");
+    const item = await row();
+    expect(within(item).getByText("Added by you")).toBeInTheDocument();
+    expect(within(item).queryByRole("button", { name: /^Terms for/ })).not.toBeInTheDocument();
+  });
+
+  it("shows the attribution and opens the terms page from the backend", async () => {
+    const calls = mockSourcesBackend({
+      list_sources: () => [
+        makeSource({
+          attribution: "Channel list by Example Org, CC0",
+          hasTerms: true,
+          termsHost: "example.org",
+        }),
+      ],
+      open_source_terms: () => null,
+    });
+    const { user } = renderRoute("/settings");
+    const item = await row();
+    expect(within(item).getByText("Channel list by Example Org, CC0")).toBeInTheDocument();
+    expect(within(item).queryByText("Added by you")).not.toBeInTheDocument();
+
+    await user.click(within(item).getByRole("button", { name: "Terms for Home (example.org)" }));
+    await waitFor(() =>
+      expect(called(calls, "open_source_terms")[0].args).toEqual({ sourceId: "src_1" }),
+    );
+  });
 });

@@ -26,4 +26,17 @@ channelCount: number, createdAt: string, lastImportedAt: string | null, lastRepo
 /**
  * Web only: last successful download or "not modified".
  */
-lastRefreshAt: string | null, lastRefreshError: RefreshError | null, healthTotals: HealthTotals, };
+lastRefreshAt: string | null, lastRefreshError: RefreshError | null, healthTotals: HealthTotals, 
+/**
+ * Credit for the source's provider, trimmed; `None` for a source the user added, which
+ * the row shows as "Added by you" (007 data-model.md `SourceSummary.attribution`).
+ */
+attribution: string | null, 
+/**
+ * The source has an http(s) terms page; its address stays in Rust (007 research.md R16).
+ */
+hasTerms: boolean, 
+/**
+ * Host of the terms page, for the Terms button's accessible name.
+ */
+termsHost: string | null, };

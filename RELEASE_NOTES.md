@@ -1,9 +1,53 @@
 # StreamShelf release notes
 
-## Unreleased
+## 1.0.0 (not yet released)
 
-The first public release (1.0.0) is being prepared. Its full notes will be written here before it
-is published.
+The first public release of StreamShelf: a Windows app for keeping, checking and playing free,
+legally available TV channels from playlists you choose. It comes with no channels and no catalog
+turned on; you add your own sources.
+
+### What's in it
+
+- **Sources.** Add M3U playlists from a file or a web address. An import report shows what was
+  added, updated, removed and skipped, and why. Sources can be renamed, turned off (their
+  channels are kept), updated or refreshed, and removed. Each source shows who provides it, and
+  a **Terms** button when the provider publishes terms of use.
+- **Channel checks.** StreamShelf checks channels in the background and labels each one
+  **Working**, **Unstable**, **Not working** or **Not checked yet**, with the reason. A stream
+  counts as working only when playable media was found. Checks survive sleep and network
+  changes, and stop cleanly when you go offline.
+- **Discovery.** Search and filter by country, language, genre and health in **Discover**, or
+  browse **Countries**, **Languages** and **Genres**. Channel logos are optional.
+- **Playback.** Play HLS streams and common video files in the built-in player, with keyboard
+  control. When a stream can't play, the player says why, including "The stream couldn't be
+  reached." for a server that can't be found. **Recently Played** lists what you played, only
+  on this device, and only while **Keep playback history** is on.
+- **Playlists.** Make playlists, reorder them by dragging or with the keyboard, and keep entries
+  even when their source is removed. Export one or all playlists as a StreamShelf file or as
+  M3U, and import them with a preview first.
+- **Reliability.** The data is backed up automatically before an upgrade. If it is damaged,
+  a recovery screen offers to restore the latest backup or start empty, and deletes nothing.
+  Settings that control checks have safe limits.
+- **Diagnostics.** **Settings → About & diagnostics** can save a diagnostics report that has
+  no stream addresses, file paths or names, and open the log folder. Logs rotate and keep their
+  size in check.
+- **Keyboard and accessibility.** Ctrl+1 to Ctrl+9 open each page, F1 or ? shows every
+  shortcut, focus is visible everywhere, and the app follows Windows high contrast and text
+  size up to 200%.
+- **Help.** A Help page, readable offline, covers getting started, sources, health labels,
+  playing, playlists and files, shortcuts, privacy, legal and usage, and troubleshooting.
+
+### Installing
+
+The installer installs StreamShelf for the current user, with no administrator rights.
+Uninstalling keeps your data unless you choose to remove it. Installing a newer version over an
+older one keeps your sources, channels, playlists and settings.
+
+### Privacy
+
+Everything stays on your computer. There is no account and no telemetry. StreamShelf goes online
+only to read the catalogs you added, check and play their channels, and download logos while that
+setting is on.
 
 ### Signing status
 

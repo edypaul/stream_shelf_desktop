@@ -1,0 +1,173 @@
+// Help → the user guide sections (specs/007-release-hardening research.md R15). Wording matches
+// the app's own labels; nothing here links to an outside page.
+import { ShortcutTables } from "../../components/ShortcutsDialog";
+import { useShortcutsStore } from "../../components/shortcutsStore";
+import { HEALTH_LABEL } from "../../lib/health";
+import { buttonSecondary } from "../settings/sources/styles";
+import { HelpLink, HelpSection, Ui } from "./HelpSection";
+
+export function GettingStarted() {
+  return (
+    <HelpSection id="help-getting-started" title="Getting started">
+      <p>
+        StreamShelf keeps a shelf of free, legally available TV channels from playlists you add. It
+        comes with no channels: you choose where they come from.
+      </p>
+      <ol>
+        <li>
+          Open <Ui>Settings</Ui> and, under <Ui>Sources</Ui>, choose <Ui>Add playlist file…</Ui> or{" "}
+          <Ui>Add catalog from web address…</Ui>.
+        </li>
+        <li>
+          StreamShelf checks the channels in the background. You can browse while it works; the
+          strip at the bottom of the sidebar shows its progress.
+        </li>
+        <li>
+          Find channels in <Ui>Discover</Ui>, <Ui>Countries</Ui>, <Ui>Languages</Ui> or{" "}
+          <Ui>Genres</Ui>. Open a channel to see its details, then choose <Ui>Play</Ui>.
+        </li>
+        <li>
+          Keep the channels you like in <Ui>My Playlists</Ui>. Channels you play appear in{" "}
+          <Ui>Recently Played</Ui>.
+        </li>
+      </ol>
+    </HelpSection>
+  );
+}
+
+export function Sources() {
+  return (
+    <HelpSection id="help-sources" title="Sources">
+      <p>
+        A source is an M3U playlist: a file on your computer, or a catalog at a web address.
+        StreamShelf reads the channel list from it; it never runs anything a source contains.
+      </p>
+      <ul>
+        <li>
+          <Ui>Update from file…</Ui> reads a file source again. A web source is refreshed when
+          checks start, or with <Ui>Refresh now</Ui>.
+        </li>
+        <li>
+          Turning <Ui>Use this source</Ui> off hides its channels but keeps them. <Ui>Remove</Ui>{" "}
+          deletes them; playlist entries that refer to them stay, marked{" "}
+          <Ui>Not in your sources</Ui>.
+        </li>
+        <li>
+          Each source shows who provides it. Sources you added show <Ui>Added by you</Ui>. When a
+          provider publishes terms of use, the <Ui>Terms</Ui> button opens them in your browser.
+        </li>
+        <li>
+          A catalog can be up to 20 MB with up to 50,000 channels. Addresses on your local network
+          are blocked, so a catalog can&apos;t reach devices at home or at work.
+        </li>
+      </ul>
+    </HelpSection>
+  );
+}
+
+const HEALTH_MEANING: [keyof typeof HEALTH_LABEL, string][] = [
+  ["unknown", "StreamShelf hasn't checked the stream yet."],
+  ["checking", "A check is running now."],
+  ["healthy", "The last check found a playable stream."],
+  ["degraded", "The stream answered, but slowly or not every time."],
+  [
+    "unavailable",
+    "The last check couldn't play it. The reason is shown; “May be temporary” means it might work later.",
+  ],
+];
+
+export function HealthLabels() {
+  return (
+    <HelpSection id="help-health" title="Health labels">
+      <p>
+        Each channel shows the result of its last check. A label describes that check only: no
+        stream is guaranteed to keep working.
+      </p>
+      <dl className="grid grid-cols-[10rem_1fr] gap-x-4 gap-y-2">
+        {HEALTH_MEANING.map(([status, meaning]) => (
+          <div key={status} className="contents">
+            <dt className="font-semibold">{HEALTH_LABEL[status]}</dt>
+            <dd>{meaning}</dd>
+          </div>
+        ))}
+      </dl>
+      <p>
+        Results are trusted for the time set in <Ui>Settings</Ui> → <Ui>Check freshness</Ui>.{" "}
+        <Ui>Check now</Ui> in Settings checks the channels that are due; <Ui>Check again</Ui> in a
+        channel&apos;s details checks that one channel.
+      </p>
+    </HelpSection>
+  );
+}
+
+export function Playing() {
+  return (
+    <HelpSection id="help-playing" title="Playing">
+      <p>
+        Open a channel and choose <Ui>Play</Ui>. The player opens over the page; <Ui>Esc</Ui> or{" "}
+        <Ui>Close player</Ui> closes it. <Ui>Live only</Ui> means the stream can&apos;t be paused or
+        rewound, and <Ui>Sound only</Ui> means it has no picture.
+      </p>
+      <p>
+        StreamShelf plays HLS streams and progressive video files. It doesn&apos;t play streams
+        protected by DRM, and it never tries to get around a login, a paywall or a regional
+        restriction.
+      </p>
+      <p>
+        While <Ui>Keep playback history</Ui> is on, a channel is added to <Ui>Recently Played</Ui>{" "}
+        once its picture or sound starts. The history stays on this device, and{" "}
+        <Ui>Clear history</Ui> deletes it.
+      </p>
+      <p>
+        If a stream doesn&apos;t play, the player says why. See{" "}
+        <HelpLink to="help-troubleshooting">Troubleshooting</HelpLink> for what each message means.
+      </p>
+    </HelpSection>
+  );
+}
+
+export function PlaylistsAndFiles() {
+  return (
+    <HelpSection id="help-playlists" title="Playlists and files">
+      <ul>
+        <li>
+          Create a playlist in <Ui>My Playlists</Ui>, then add channels from their details with{" "}
+          <Ui>Add to playlist</Ui>.
+        </li>
+        <li>
+          Reorder entries by dragging them, or with <Ui>Alt</Ui> and the arrow, <Ui>Home</Ui> and{" "}
+          <Ui>End</Ui> keys on a focused entry.
+        </li>
+        <li>
+          A playlist keeps its entries when a source is removed. Those entries are marked{" "}
+          <Ui>Not in your sources</Ui> and still play from their saved address.
+        </li>
+        <li>
+          <Ui>Export…</Ui> on a playlist saves it as a StreamShelf playlist file or as M3U.{" "}
+          <Ui>Settings</Ui> → <Ui>Playlists</Ui> → <Ui>Export all…</Ui> saves every playlist in one
+          file, for a backup or another computer.
+        </li>
+        <li>
+          <Ui>Import playlists…</Ui> shows what a file holds before anything is added.
+        </li>
+      </ul>
+    </HelpSection>
+  );
+}
+
+export function KeyboardShortcuts() {
+  const show = useShortcutsStore((s) => s.show);
+  return (
+    <HelpSection id="help-shortcuts" title="Keyboard shortcuts">
+      <p>
+        Single-letter keys don&apos;t work while you type in a text field. Ctrl and F1 shortcuts
+        always do. Press <Ui>F1</Ui>, or <Ui>?</Ui> outside a text field, to see this list from
+        anywhere.
+      </p>
+      <button type="button" className={buttonSecondary} onClick={show}>
+        Show as a dialog
+      </button>
+      <ShortcutTables idPrefix="help-shortcuts" />
+    </HelpSection>
+  );
+}

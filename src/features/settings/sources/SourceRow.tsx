@@ -2,9 +2,10 @@ import { useId, useState, type KeyboardEvent } from "react";
 import { Link } from "react-router";
 import * as AlertDialog from "@radix-ui/react-alert-dialog";
 import * as Switch from "@radix-ui/react-switch";
-import { CircleAlert, FileUp, List, Pencil, RefreshCw, Trash2 } from "lucide-react";
+import { CircleAlert, ExternalLink, FileUp, List, Pencil, RefreshCw, Trash2 } from "lucide-react";
+import { showToast } from "../../../components/toastStore";
 import { healthTotalsText, refreshErrorText } from "../../../lib/health";
-import type { SourceSummary } from "../../../lib/tauri";
+import { errorMessage, openSourceTerms, type SourceSummary } from "../../../lib/tauri";
 import { absoluteTime, relativeTime } from "../../../lib/time";
 import { useSourcesStore } from "../../../stores/sourcesStore";
 import { ImportReportView } from "./ImportReportView";
@@ -121,6 +122,8 @@ export function SourceRow({ source }: { source: SourceSummary }) {
               </button>
             </div>
           )}
+          {/* 007 research.md R16: the provider's credit, or "Added by you". */}
+          <p className="mt-1 text-sm text-muted">{source.attribution ?? "Added by you"}</p>
           <p className="mt-1 text-sm text-muted">
             <span className="rounded border border-border px-1.5 py-0.5 text-xs text-text">
               {web ? "Web" : "File"}
@@ -218,6 +221,22 @@ export function SourceRow({ source }: { source: SourceSummary }) {
           >
             <FileUp aria-hidden="true" className="h-4 w-4" />
             {updatingThis ? "Updating…" : "Update from file…"}
+          </button>
+        )}
+
+        {source.hasTerms && (
+          <button
+            type="button"
+            className={buttonSmall}
+            aria-label={`Terms for ${source.displayName} (${source.termsHost ?? ""})`}
+            onClick={() => {
+              openSourceTerms(source.id).catch((e: unknown) =>
+                showToast({ message: errorMessage(e), tone: "error" }),
+              );
+            }}
+          >
+            <ExternalLink aria-hidden="true" className="h-4 w-4" />
+            Terms
           </button>
         )}
 

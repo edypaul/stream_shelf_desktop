@@ -118,6 +118,11 @@ export const errorMessage = (error: unknown): string =>
 
 export const listSources = (): Promise<SourceSummary[]> => call<SourceSummary[]>("list_sources");
 
+/** 007: opens the source's terms page in the browser; the address stays in the backend. */
+export const openSourceTerms = async (sourceId: string): Promise<void> => {
+  await call<null>("open_source_terms", { sourceId });
+};
+
 /** Opens the native file picker in the backend; the webview never sends a path. */
 export const addSourceFromFile = (displayName?: string): Promise<ImportOutcome> =>
   call<ImportOutcome>("add_source_from_file", { displayName: displayName ?? null });

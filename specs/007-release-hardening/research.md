@@ -300,6 +300,10 @@ Several Phase 7 items were delivered by earlier phases. This feature keeps them 
   columns. Each source row shows the attribution and a **Terms** button, which calls
   `open_source_terms(sourceId)`. That command opens the stored address in the browser from Rust
   (http and https only). User-added sources are labelled "Added by you" (FR-028).
+  Every source today is user-added, and the app stores its own wording in `attribution` for them
+  ("User-provided" for a web catalog, "Imported from <file>" for a file). That wording credits
+  no provider, so `SourceSummary.attribution` is null for it and the row shows "Added by you";
+  a provider's credit, if a catalog ever ships with one, is shown as stored.
 - **Rationale**: the terms address is a web page, not a stream, but keeping it in Rust matches the
   rule that addresses stay out of the webview.
 

@@ -19,8 +19,40 @@ const SELECT: &str = "SELECT s.id, s.display_name, s.location, s.enabled, s.crea
             s.format, s.last_refresh_at, s.last_refresh_error, s.last_refresh_error_at,
             (SELECT COUNT(*) FROM channels c WHERE c.source_id = s.id AND c.health_status = 'healthy'),
             (SELECT COUNT(*) FROM channels c WHERE c.source_id = s.id AND c.health_status = 'degraded'),
-            (SELECT COUNT(*) FROM channels c WHERE c.source_id = s.id AND c.health_status = 'unavailable')
+            (SELECT COUNT(*) FROM channels c WHERE c.source_id = s.id AND c.health_status = 'unavailable'),
+            s.attribution, s.terms_url
      FROM sources s";
+
+/// The wording the app itself stores for a source the user added (`Origin::file`,
+/// `catalog_fetch::WEB_ATTRIBUTION`): it credits no provider, so it is not shown.
+fn shown_attribution(raw: Option<String>) -> Option<String> {
+    let text = raw?.trim().to_owned();
+    let own = text.is_empty()
+        || text == catalog_fetch::WEB_ATTRIBUTION
+        || text.starts_with("Imported from ");
+    (!own).then_some(text)
+}
+
+/// A stored terms address the browser may open: http or https with a host (007 research.md
+/// R16). The address itself never leaves Rust.
+pub fn terms_page(raw: &str) -> Option<url::Url> {
+    let url = url::Url::parse(raw.trim()).ok()?;
+    let web = matches!(url.scheme(), "http" | "https");
+    (web && url.host_str().is_some_and(|h| !h.is_empty())).then_some(url)
+}
+
+/// The terms page of source `id` (007 contracts/commands.md `open_source_terms`).
+pub fn terms_url(conn: &Connection, id: &str) -> Result<url::Url, AppError> {
+    let raw: Option<String> = conn
+        .query_row("SELECT terms_url FROM sources WHERE id = ?1", [id], |r| {
+            r.get(0)
+        })
+        .optional()?
+        .ok_or_else(|| AppError::not_found("source"))?;
+    raw.as_deref()
+        .and_then(terms_page)
+        .ok_or_else(|| AppError::invalid("This source has no terms page."))
+}
 
 fn count(row: &Row<'_>, i: usize) -> rusqlite::Result<u32> {
     Ok(u32::try_from(row.get::<_, i64>(i)?).unwrap_or(u32::MAX))
@@ -53,7 +85,14 @@ fn from_row(row: &Row<'_>) -> rusqlite::Result<SourceSummary> {
         }
         _ => None,
     };
+    let terms = row
+        .get::<_, Option<String>>(16)?
+        .as_deref()
+        .and_then(terms_page);
     Ok(SourceSummary {
+        attribution: shown_attribution(row.get(15)?),
+        has_terms: terms.is_some(),
+        terms_host: terms.and_then(|u| u.host_str().map(str::to_owned)),
         id: row.get(0)?,
         display_name: row.get(1)?,
         file_name,
@@ -220,4 +259,98 @@ pub fn remove(conn: &mut Connection, id: &str) -> Result<(), AppError> {
     primary::recompute(&tx, keys.iter().map(String::as_str))?;
     tx.commit()?;
     Ok(())
+}
+
+// 007 T047.
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn db() -> Connection {
+        let mut conn = Connection::open_in_memory().unwrap();
+        crate::db::run_migrations(&mut conn, Vec::new()).unwrap();
+        conn
+    }
+
+    fn source(conn: &Connection, id: &str, attribution: Option<&str>, terms: Option<&str>) {
+        conn.execute(
+            "INSERT INTO sources (id, display_name, location, format, attribution, terms_url,
+                                  enabled, created_at, updated_at)
+             VALUES (?1, ?1, 'x.m3u', 'user_m3u', ?2, ?3, 1, 't', 't')",
+            params![id, attribution, terms],
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn attribution_is_trimmed_and_the_apps_own_wording_is_not_shown() {
+        let conn = db();
+        source(
+            &conn,
+            "a",
+            Some("  Channel list by Example Org, CC0  "),
+            None,
+        );
+        source(&conn, "b", Some("   "), None);
+        source(&conn, "c", None, None);
+        source(&conn, "d", Some("Imported from news.m3u"), None);
+        source(&conn, "e", Some(catalog_fetch::WEB_ATTRIBUTION), None);
+        let shown = |id: &str| get(&conn, id).unwrap().attribution;
+        assert_eq!(
+            shown("a").as_deref(),
+            Some("Channel list by Example Org, CC0")
+        );
+        for id in ["b", "c", "d", "e"] {
+            assert_eq!(shown(id), None, "{id}");
+        }
+    }
+
+    #[test]
+    fn terms_only_for_http_and_https_with_the_host_and_never_the_address() {
+        let conn = db();
+        source(
+            &conn,
+            "web",
+            None,
+            Some(" https://example.org/terms?lang=en "),
+        );
+        source(&conn, "plain", None, Some("http://example.net"));
+        source(
+            &conn,
+            "file",
+            None,
+            Some("file:///C:/Windows/System32/calc.exe"),
+        );
+        source(&conn, "script", None, Some("javascript:alert(1)"));
+        source(&conn, "none", None, None);
+
+        let web = get(&conn, "web").unwrap();
+        assert!(web.has_terms);
+        assert_eq!(web.terms_host.as_deref(), Some("example.org"));
+        let json = serde_json::to_string(&web).unwrap();
+        assert!(
+            !json.contains("/terms") && !json.contains("lang=en"),
+            "{json}"
+        );
+        assert_eq!(
+            terms_url(&conn, "web").unwrap().as_str(),
+            "https://example.org/terms?lang=en"
+        );
+        assert_eq!(
+            get(&conn, "plain").unwrap().terms_host.as_deref(),
+            Some("example.net")
+        );
+
+        for id in ["file", "script", "none"] {
+            let s = get(&conn, id).unwrap();
+            assert!(!s.has_terms, "{id}");
+            assert_eq!(s.terms_host, None, "{id}");
+            let err = terms_url(&conn, id).unwrap_err();
+            assert_eq!(err.message, "This source has no terms page.", "{id}");
+        }
+        assert_eq!(
+            terms_url(&conn, "src_x").unwrap_err().code,
+            crate::errors::ErrorCode::NotFound
+        );
+    }
 }

@@ -28,7 +28,7 @@ export function SourcesSection() {
       </div>
       <p className="mt-2 text-muted">
         Add M3U playlists of free, legally available channels, from a file or a web address.
-        Channels are checked in the background; nothing is played yet.
+        Channels are checked in the background.
       </p>
 
       {/* Import results and errors for screen readers (FR-031). */}

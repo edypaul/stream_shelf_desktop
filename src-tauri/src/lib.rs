@@ -210,6 +210,7 @@ pub fn run() {
             commands::settings::update_settings,
             commands::settings::reset_settings,
             commands::sources::list_sources,
+            commands::sources::open_source_terms,
             commands::sources::add_source_from_file,
             commands::sources::update_source_from_file,
             commands::sources::rename_source,

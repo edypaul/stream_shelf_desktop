@@ -54,6 +54,9 @@ export function makeSource(overrides: Partial<SourceSummary> = {}): SourceSummar
     lastRefreshAt: null,
     lastRefreshError: null,
     healthTotals: { healthy: 0, degraded: 0, unavailable: 0, unknown: 11 },
+    attribution: null,
+    hasTerms: false,
+    termsHost: null,
     ...overrides,
   };
 }
