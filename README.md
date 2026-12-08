@@ -6,6 +6,7 @@ legally accessible free-to-watch live TV streams.
 - Product specification: [docs/StreamShelf_Product_Specification.md](docs/StreamShelf_Product_Specification.md)
 - Project principles: [.specify/memory/constitution.md](.specify/memory/constitution.md)
 - Feature specs, plans, and tasks: [specs/](specs/) (Spec Kit, spec-driven development)
+- Download: [Releases](https://github.com/edypaul/stream_shelf_desktop/releases) (installer and checksum for each version)
 - Release notes: [RELEASE_NOTES.md](RELEASE_NOTES.md); how to make a release: [docs/RELEASE.md](docs/RELEASE.md)
 
 StreamShelf ships with **no channels and no catalog turned on**: you add your own sources, by file
@@ -41,7 +42,7 @@ don't run the installer.
 ### Updates
 
 StreamShelf doesn't check for updates and never contacts anything to do so. Releases are
-published on this repository's **Releases** page on GitHub, each with its installer, its `.sha256`
+published on this repository's [Releases page](https://github.com/edypaul/stream_shelf_desktop/releases) on GitHub, each with its installer, its `.sha256`
 file and its release notes. To update, download the newer installer from there and run it.
 
 ## Privacy

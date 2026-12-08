@@ -75,7 +75,7 @@ differ, don't run the installer; download it again.
 ### Updates
 
 StreamShelf doesn't check for updates and never contacts anything to do so. Releases are
-published on the **Releases** page of the StreamShelf repository on GitHub, each with its
+published on the [Releases page](https://github.com/edypaul/stream_shelf_desktop/releases) of the StreamShelf repository on GitHub, each with its
 installer, its `.sha256` file and these notes. To update, download the newer installer from there
 and run it: it installs over the old version and keeps your sources, channels, playlists and
 settings.
