@@ -1,6 +1,37 @@
 # StreamShelf release notes
 
-## 1.0.0 (not yet released)
+## 1.1.0 (2026-12-08)
+
+### New: Home
+
+**Home** is now a real start page instead of a placeholder:
+
+- **Continue watching** plays the last channel you played again. Without history, a **Featured**
+  channel that worked at its last check is shown.
+- A status line says how many channels you have, when they were last checked, and offers
+  **Check now** (or shows a running check, with **Stop**).
+- Rows for **Recently Played**, **My Playlists**, **News**, **Movies**, **Sports**, **Music**,
+  **Kids** and **Recently added**, each with **See all**. Genre rows only list channels that
+  worked at their last check.
+- With no sources, Home explains how to add one; with every source turned off, it says so.
+- Keyboard: Tab reaches each row once and the arrow keys move inside it. Home reads only what
+  is stored on your computer.
+
+### Fixes
+
+- Streams that store their video as byte ranges of one large file, such as Apple's HLS
+  examples, no longer fail with "This stream's format isn't supported."
+- **Recently Played** opens quickly on large libraries (it could take seconds with tens of
+  thousands of channels).
+- The sidebar no longer keeps saying "All channels were checked recently." after you add,
+  update, turn on or off, or remove a source.
+- The focus ring around the sidebar's current page is no longer covered by its red marker.
+- Help → About this version says where new versions are published.
+
+Signing, checking your download and updating work as for 1.0.0, below. Installing 1.1.0 over
+1.0.0 keeps your sources, channels, playlists and settings.
+
+## 1.0.0 (2026-12-08)
 
 The first public release of StreamShelf: a Windows app for keeping, checking and playing free,
 legally available TV channels from playlists you choose. It comes with no channels and no catalog
