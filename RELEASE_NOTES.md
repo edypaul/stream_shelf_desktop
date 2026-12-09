@@ -1,5 +1,13 @@
 # StreamShelf release notes
 
+## 1.1.1 (2026-12-09)
+
+- **New icon.** StreamShelf has its own icon in the taskbar, the Start menu, the title bar and
+  the installer, instead of the default one.
+
+Nothing else changed. Installing 1.1.1 over 1.1.0 or 1.0.0 keeps your sources, channels,
+playlists and settings.
+
 ## 1.1.0 (2026-12-08)
 
 ### New: Home
