@@ -36,6 +36,8 @@ fn installer_is_per_user_nsis_and_refuses_downgrades() {
     assert_eq!(bundle["targets"], serde_json::json!(["nsis"]));
     assert_eq!(bundle["windows"]["allowDowngrades"], false);
     assert_eq!(bundle["windows"]["nsis"]["installMode"], "currentUser");
+    // The installer shows the app's icon, not NSIS's default one (1.1.1).
+    assert_eq!(bundle["windows"]["nsis"]["installerIcon"], "icons/icon.ico");
     assert_eq!(conf["identifier"], "dev.streamshelf.desktop");
 }
 
