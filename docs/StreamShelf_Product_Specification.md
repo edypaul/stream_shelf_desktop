@@ -325,6 +325,8 @@ Use a Netflix-inspired visual direction, not a direct copy of Netflix branding o
 - Rows: Recently Played, Reliable News, Movies, Sports, Music, Kids, and My Playlists.
 - Scan status and last-updated indicator.
 
+*(Built in specs/008-home-screen, after 1.0.0 shipped with the Phase 1 placeholder.)*
+
 **Discover**
 - Search bar at the top.
 - Filter sidebar or collapsible filter panel.
@@ -665,6 +667,8 @@ Do not make unsupported promises about scan completion time; it depends on sourc
 - Diagnostics and documentation.
 
 *(Phase 7 decisions, specs/007-release-hardening: no new source adapters and no catalog enabled by default (§15 item 1). A per-user NSIS installer with no administrator prompt; upgrades keep the data, and uninstall keeps it unless the user ticks "Delete the application data". The first release is unsigned, with the SmartScreen steps and a SHA-256 checksum in the release notes and in Help; signing can be added later without a code change. There is no update check: users run the newer installer. The database is backed up and checked before every schema upgrade (the 3 newest kept), and a damaged database opens a recovery screen (restore the latest backup or start empty, deleting nothing). Settings → About & diagnostics saves a diagnostics report with no addresses, paths or names and opens the log folder; logs rotate at 1 MB and stay within about 5 MB. Scans survive sleep and network changes and end as offline without changing any health. A shortcut set with a help dialog (F1 or ?), Ctrl+1 to Ctrl+9 for the sidebar pages, visible focus, Windows high contrast and text size up to 200%. An offline Help page covers getting started, sources, health labels, playing, playlists, shortcuts, privacy, the legal and usage boundaries (§3), troubleshooting and the version. Source rows show attribution, or "Added by you", and a Terms button when the provider has terms. A server that can't be found or refuses the connection gets "The stream couldn't be reached." Logo caching came earlier, in Phase 4.)*
+
+*(008 decisions, specs/008-home-screen: Home replaces the Phase 1 placeholder, whose "No channel sources loaded yet" and "Channel discovery arrives in a future update" were wrong in 1.0.0. The hero shows Continue watching (the newest Recently Played entry still in a turned-on source) or else Featured (the most reliable Working channel, by Discover's Reliability order; Unstable is never featured), or a note pointing to Discover. A status line gives channel and source counts, the last check, and Check now or Stop. Rows of up to 12 with See all: Recently Played, My Playlists (most recently changed), News, Movies, Sports, Music, Kids (Working and Unstable only) and Recently added (Not working left out); empty rows are hidden, and rows wrap instead of scrolling sideways. Everything is read from local data in one command with no schema change; with 50,000 channels it stays within a Discover page's budget. With no source, or every source turned off, Home says so and links to Settings. Found while building it: byte-range HLS segments were fetched whole (fixed in the gateway), and Recently Played's query scanned every primary channel per entry on large libraries (fixed).)*
 
 ## 14. Definition of done
 

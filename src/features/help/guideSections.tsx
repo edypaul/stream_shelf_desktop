@@ -31,6 +31,14 @@ export function GettingStarted() {
           <Ui>Recently Played</Ui>.
         </li>
       </ol>
+      <p>
+        <Ui>Home</Ui> (Ctrl+1) brings it together: <Ui>Continue watching</Ui> plays the last channel
+        you played again, or a <Ui>Featured</Ui> channel that worked at its last check is shown
+        instead. Below it are how many channels you have and when they were last checked, then rows
+        for Recently Played, My Playlists, News, Movies, Sports, Music, Kids and Recently added.
+        Genre rows only list channels that worked at their last check; <Ui>See all</Ui> opens the
+        full list.
+      </p>
     </HelpSection>
   );
 }

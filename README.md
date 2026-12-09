@@ -125,6 +125,26 @@ exactly like a file. Only add catalogs you are allowed to use; StreamShelf ships
 - The app shows only the catalog's host and path. The full address (which may contain a key) is
   stored locally and used only to download it; logs show the host only.
 
+## Home
+
+**Home** (Ctrl+1) is the start page. What it shows depends on your library:
+
+- **No sources**: a welcome panel with **Add a source** (opens Settings at Sources) and **How it
+  works** (opens Help). **All sources turned off**: a note with **Manage sources**.
+- **Hero**: **Continue watching** with the last channel you played that a turned-on source still
+  lists, or else **Featured**, the most reliable channel that was Working at its last check. With
+  neither, a note says no channel worked (or none was checked yet) with **Browse all channels**.
+  **Play** starts it; **Details** opens its panel.
+- **Status line**: how many channels from how many sources, and when they were last checked, with
+  **Check now**; during a check, its progress and **Stop**.
+- **Rows** of up to 12, each with **See all**: Recently Played, My Playlists (most recently
+  changed first), News, Movies, Sports, Music, Kids (only Working and Unstable channels, most
+  reliable first) and Recently added (newest first, without Not working channels). A row with
+  nothing to show is not shown. Rows wrap instead of scrolling sideways; Tab reaches each row once
+  and the arrow keys move inside it.
+- Home reads only what is stored on this computer. During a check, health labels update in place;
+  the rows are rebuilt when the check ends ("Home updated." is announced).
+
 ## Checking channels
 
 StreamShelf checks whether each channel's stream actually delivers video. A check contacts the

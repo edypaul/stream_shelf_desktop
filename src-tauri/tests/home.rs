@@ -3,7 +3,7 @@
 
 mod common;
 
-use common::{Check, Env, entry, env};
+use common::{Check, Env, TIMED_RUNS, entry, env, median_time, page_budget};
 use streamshelf_lib::db::sources;
 use streamshelf_lib::models::channel::Genre;
 use streamshelf_lib::models::home::{HomeHero, HomeRow, HomeView};
@@ -363,4 +363,47 @@ fn playlists_newest_change_first() {
     let view = home(&env);
     assert_eq!(view.state, streamshelf_lib::models::home::HomeState::AllOff);
     assert_eq!(row_kinds(&view), ["playlists"]);
+}
+
+// ---------- 008 T027: speed (research.md R11, SC-001) ----------
+
+/// `get_home` with 50,000 channels, a full history (200 plays) and a few playlists: the
+/// median of 5 runs after a warm-up stays within a Discover page's budget.
+#[test]
+fn home_with_50000_channels_is_fast() {
+    let env = env();
+    env.bulk_library(50_000);
+    env.sql(|c| {
+        c.execute(
+            "INSERT INTO playback_history (stream_key, channel_name, last_played_at)
+             SELECT stream_key, name, printf('2026-12-08T10:%02d:%02d.000Z', rowid / 60 % 60, rowid % 60)
+             FROM channels ORDER BY rowid LIMIT 200",
+            [],
+        )
+        .unwrap();
+        // The bulk library has Working channels only in News and Kids: make a fifth of the
+        // Sports, Movies and Music channels Unstable so every genre row has work to do.
+        c.execute(
+            "UPDATE channels SET health_status = 'degraded'
+             WHERE CAST(substr(id, 6) AS INTEGER) % 6 IN (1, 2, 4)
+               AND CAST(substr(id, 6) AS INTEGER) % 5 = 0",
+            [],
+        )
+        .unwrap()
+    });
+    for i in 0..5 {
+        env.playlist_with(&format!("List {i}"), &[]);
+    }
+    let budget = page_budget(150);
+    env.state.home().unwrap(); // warm-up
+    let (took, view) = median_time(TIMED_RUNS, || env.state.home().unwrap());
+    eprintln!(
+        "get_home with 50,000 channels: median {took:?}, {} rows",
+        view.rows.len()
+    );
+    assert_eq!(view.rows.len(), 8, "every row has something to show");
+    assert!(
+        took < budget,
+        "get_home took {took:?} (budget {budget:?}, median of {TIMED_RUNS})"
+    );
 }

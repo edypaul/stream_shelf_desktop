@@ -161,9 +161,9 @@
 
 ## Phase 7: Polish & Cross-Cutting Concerns
 
-- [ ] T027 Timing test `home_with_50000_channels_is_fast` in `src-tauri/tests/home.rs` with `bulk_library(50_000)` and history: the median of 5 runs after a warm-up under `page_budget(150)` (150 ms release, 300 ms debug), the message naming the budget (research.md R11).
-- [ ] T028 [P] Docs: Help → Getting started describes Home (`src/features/help/guideSections.tsx`); a Home section in `README.md`; in `docs/StreamShelf_Product_Specification.md`, mark §7.2 Home as built and add an italic 008 note under §13 (research.md R13).
-- [ ] T029 Write `specs/008-home-screen/validation.md`: the accessibility check of Home (names, focus order, contrast, forced colours, 200% text, reduced motion), the full gate from quickstart.md with bindings clean and capabilities unchanged, and the manual table H1–H7 ready for the run with the user.
+- [X] T027 Timing test `home_with_50000_channels_is_fast` in `src-tauri/tests/home.rs` with `bulk_library(50_000)` and history: the median of 5 runs after a warm-up under `page_budget(150)` (150 ms release, 300 ms debug), the message naming the budget (research.md R11).
+- [X] T028 [P] Docs: Help → Getting started describes Home (`src/features/help/guideSections.tsx`); a Home section in `README.md`; in `docs/StreamShelf_Product_Specification.md`, mark §7.2 Home as built and add an italic 008 note under §13 (research.md R13).
+- [X] T029 Write `specs/008-home-screen/validation.md`: the accessibility check of Home (names, focus order, contrast, forced colours, 200% text, reduced motion), the full gate from quickstart.md with bindings clean and capabilities unchanged, and the manual table H1–H7 ready for the run with the user.
 
 ---
 
