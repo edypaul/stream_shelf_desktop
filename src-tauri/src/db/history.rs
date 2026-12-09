@@ -57,13 +57,16 @@ pub fn count(conn: &Connection) -> Result<u32, AppError> {
 pub fn list_recent(conn: &Connection, offset: u32, limit: u32) -> Result<RecentPage, AppError> {
     let limit = limit.clamp(1, HISTORY_LIMIT);
     let total = count(conn)?;
-    // `is_primary` is set only on channels of turned-on sources, one per stream.
+    // `is_primary` is set only on channels of turned-on sources, one per stream. The `+` keeps
+    // SQLite from looking channels up by `is_primary` (an index over every primary channel)
+    // instead of by `stream_key`: with 50,000 channels and 200 history rows that was about
+    // 7 s instead of a few ms (found in specs/008 T027).
     let mut stmt = conn.prepare(
         "SELECT h.stream_key, c.id, coalesce(c.name, h.channel_name), h.last_played_at,
                 c.country_name, c.logo_url IS NOT NULL, c.health_status, c.last_checked_at,
                 c.last_error
          FROM playback_history h
-         LEFT JOIN channels c ON c.stream_key = h.stream_key AND c.is_primary = 1
+         LEFT JOIN channels c ON c.stream_key = h.stream_key AND +c.is_primary = 1
          ORDER BY h.last_played_at DESC, h.stream_key
          LIMIT ?1 OFFSET ?2",
     )?;
