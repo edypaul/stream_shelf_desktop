@@ -36,7 +36,9 @@ async fn pick_and_import(app: AppHandle, target: ImportTarget) -> Result<ImportO
         let Some(path) = pick_playlist(&app) else {
             return Ok(ImportOutcome::Cancelled);
         };
-        ingest::import_from_path(&state, &guard, &path, target)
+        let outcome = ingest::import_from_path(&state, &guard, &path, target)?;
+        state.scans().sources_changed();
+        Ok(outcome)
     })
     .await
     .map_err(AppError::internal)?
@@ -91,7 +93,10 @@ pub async fn add_source_from_url(
         .net()
         .cloned()
         .ok_or_else(|| AppError::internal("network client unavailable"))?;
-    catalog_fetch::add_from_url(state.db(), &net, state.imports(), &url, display_name).await
+    let outcome =
+        catalog_fetch::add_from_url(state.db(), &net, state.imports(), &url, display_name).await?;
+    state.scans().sources_changed();
+    Ok(outcome)
 }
 
 /// Refresh one web catalog now (FR-032).
@@ -102,14 +107,16 @@ pub async fn refresh_source(app: AppHandle, source_id: String) -> Result<Refresh
         .net()
         .cloned()
         .ok_or_else(|| AppError::internal("network client unavailable"))?;
-    catalog_fetch::refresh_source(
+    let outcome = catalog_fetch::refresh_source(
         state.db(),
         &net,
         state.imports(),
         &source_id,
         &CancellationToken::new(),
     )
-    .await
+    .await?;
+    state.scans().sources_changed();
+    Ok(outcome)
 }
 
 #[tauri::command]
@@ -127,7 +134,9 @@ pub fn set_source_enabled(
     source_id: String,
     enabled: bool,
 ) -> Result<SourceSummary, AppError> {
-    state.with_db(|conn| sources::set_enabled(conn, &source_id, enabled))
+    let source = state.with_db(|conn| sources::set_enabled(conn, &source_id, enabled))?;
+    state.scans().sources_changed();
+    Ok(source)
 }
 
 /// 007 contracts/commands.md → open_source_terms: the stored terms page, opened from Rust.
@@ -146,5 +155,7 @@ pub fn remove_source(state: tauri::State<'_, AppState>, source_id: String) -> Re
     if state.is_importing() {
         return Err(AppError::busy());
     }
-    state.with_db(|conn| sources::remove(conn, &source_id))
+    state.with_db(|conn| sources::remove(conn, &source_id))?;
+    state.scans().sources_changed();
+    Ok(())
 }

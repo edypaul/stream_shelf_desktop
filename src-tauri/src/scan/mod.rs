@@ -22,7 +22,9 @@ use crate::db::{self, channels, health, scans};
 use crate::discovery::stream_url;
 use crate::errors::AppError;
 use crate::models::channel::ChannelDetail;
-use crate::models::scan::{ChannelHealthUpdate, ScanState, ScanStatus, ScanTrigger};
+use crate::models::scan::{
+    ChannelHealthUpdate, NOTICE_NOTHING_DUE, ScanState, ScanStatus, ScanTrigger,
+};
 use crate::net::Net;
 use crate::state::{Db, ImportLock};
 use crate::validation::{CheckContext, RETRY_DELAY, check_stream};
@@ -195,6 +197,17 @@ impl ScanManager {
     /// The current snapshot (`get_scan_status`).
     pub fn status(&self) -> ScanStatus {
         self.inner.snapshot()
+    }
+
+    /// Sources were added, updated, refreshed, turned on or off, or removed: "All channels
+    /// were checked recently." described the last check and may no longer hold, so it is
+    /// cleared. Other notices, the summary of the last check and a running check are kept.
+    pub fn sources_changed(&self) {
+        self.inner.update_status(|s| {
+            if s.state == ScanState::Idle && s.notice.as_deref() == Some(NOTICE_NOTHING_DUE) {
+                s.notice = None;
+            }
+        });
     }
 
     /// Start a scan (contracts/commands.md `start_scan`). Must be called inside a tokio

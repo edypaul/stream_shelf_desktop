@@ -163,6 +163,19 @@ export const useScanStore = create<ScanState>()((set, get) => {
     init: async () => {
       if (get().subscribed) return;
       set({ subscribed: true });
+      // When the sources list changes (a source added, updated, turned on or off, removed),
+      // the backend drops "All channels were checked recently.": read the status again so the
+      // sidebar and Home follow (found in specs/008 H2).
+      useSourcesStore.subscribe((now, before) => {
+        if (now.sources === before.sources || !now.sources || !before.sources) return;
+        if (get().status?.state !== "idle") return;
+        getScanStatus().then(
+          (status) => {
+            if (status && !isStale(status, get().status)) set({ status });
+          },
+          () => {},
+        );
+      });
       try {
         await onScanStatus(onStatus);
         await onChannelHealthUpdated((updates) => get().applyUpdates(updates));

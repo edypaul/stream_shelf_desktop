@@ -1,8 +1,9 @@
 // 003 T035 — scan status indicator (contracts/ui.md "Scan status indicator")
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { ScanStatus } from "../lib/tauri";
-import { initialScanState, useScanStore } from "../stores/scanStore";
+import { NOTHING_DUE, initialScanState, useScanStore } from "../stores/scanStore";
+import { useSourcesStore } from "../stores/sourcesStore";
 import { initialSettingsState, useSettingsStore } from "../stores/settingsStore";
 import { renderRoute } from "../test/renderRoute";
 import {
@@ -10,6 +11,7 @@ import {
   emitScanStatus,
   makeScanStatus,
   makeScanSummary,
+  makeSource,
   mockSourcesBackend,
   running,
 } from "../test/sourcesBackend";
@@ -148,5 +150,20 @@ describe("ScanStatusIndicator", () => {
     screen.getByRole("link", { name: "Help" }).focus();
     await user.tab();
     expect(within(indicator()).getByRole("button", { name: "Check now" })).toHaveFocus();
+  });
+
+  // Found in specs/008 H2: the message described the last check and stayed after sources
+  // changed. The backend now clears it, and the sidebar reads the status again.
+  it("drops All channels were checked recently when the sources change", async () => {
+    let status = makeScanStatus({ lastScan: makeScanSummary(), notice: NOTHING_DUE });
+    mockSourcesBackend({ get_scan_status: () => status });
+    useSourcesStore.setState({ sources: [makeSource()] });
+    renderRoute("/");
+    expect(await within(indicator()).findByText(NOTHING_DUE)).toBeInTheDocument();
+
+    status = { ...status, notice: null };
+    act(() => useSourcesStore.setState({ sources: [makeSource(), makeSource({ id: "src_2" })] }));
+    await waitFor(() => expect(within(indicator()).queryByText(NOTHING_DUE)).toBeNull());
+    expect(within(indicator()).getByRole("button", { name: "Check now" })).toBeEnabled();
   });
 });

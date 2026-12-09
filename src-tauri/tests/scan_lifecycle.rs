@@ -330,6 +330,29 @@ async fn nothing_due_means_no_requests() {
     assert_eq!(status.last_scan.unwrap().checked, 0);
 }
 
+// "All channels were checked recently." describes the last check; once sources change (a new
+// or turned-on source may bring channels that are due), it no longer holds and is cleared.
+// Other notices stay. Found during 008 manual check H2.
+#[tokio::test(flavor = "multi_thread")]
+async fn nothing_due_is_cleared_when_sources_change() {
+    let server = MockServer::start().await;
+    serve(&server, "/ok.ts", 200, ts()).await;
+    let env = env();
+    env.add_playlist("p.m3u", &[("Ok", &at(&server, "a.test", "/ok.ts"))]);
+    scan(&env, true).await;
+    let status = scan(&env, false).await;
+    assert_eq!(status.notice.as_deref(), Some(NOTICE_NOTHING_DUE));
+
+    env.state.scans().sources_changed();
+    let status = env.state.scans().status();
+    assert_eq!(status.notice, None);
+    assert_eq!(status.state, ScanState::Idle);
+    assert!(
+        status.last_scan.is_some(),
+        "the last check's summary is kept"
+    );
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn only_due_channels_are_checked() {
     let server = MockServer::start().await;
