@@ -1,0 +1,3 @@
+# Store and check out text files with LF line endings on every platform (constitution:
+# source files use LF). Git detects binary files (icons, test fixtures) and leaves them alone.
+* text=auto eol=lf
