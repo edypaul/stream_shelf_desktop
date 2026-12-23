@@ -75,7 +75,7 @@ Index: `(guide_channel_id, end_at, start_at)`. Kept only inside the window (R5).
 ### GuideReport
 
 `guideChannels`, `programmesKept`, `outsideWindow`, `matchedChannels` (the user's primary
-channels matched, by ID or name, at read time), `withoutOffset`, `skipped: { reason, count }[]`
+channels matched, by ID or name, at read time; shown as "matched when read"), `withoutOffset`, `skipped: { reason, count }[]`
 with reasons `invalid_time`, `ends_before_start`, `unknown_channel`, `duplicate`.
 
 ### GuideError (refusals and failed refreshes)

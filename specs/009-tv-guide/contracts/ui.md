@@ -12,7 +12,7 @@ minute). Programme text is plain text only.
 - Empty: "No guides yet."
 - One row per guide, in precedence order: name (rename like sources), attribution or "Added by
   you", "File" or "Web" badge with the file name or host + path, "Read <time ago>", counts
-  ("1,240 guide channels · 38,900 programmes · 860 of your channels matched"), "Last refresh
+  ("1,240 guide channels · 38,900 programmes · 860 of your channels matched when read"; the match count is taken when the guide is read), "Last refresh
   failed: <reason> (<time ago>)" when set, **Use this guide** switch, **Refresh now** (web) or
   **Update from file…** (file), **Remove** (confirm: "Remove <name>? Its programmes will be
   deleted. Channels are not affected."), and "Last read details" with the report.

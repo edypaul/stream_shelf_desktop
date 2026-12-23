@@ -102,14 +102,14 @@ nothing is downloaded until the user confirms.
 
 **Independent Test**: Add a playlist whose header names a guide address: the source row says
 "This playlist names a TV guide" with **Add this guide**; choosing it opens the add-from-address
-step with the address filled in, and nothing is fetched before the user confirms.
+step for that address, showing its host and path (the full address stays in the app's backend, FR-020), and nothing is fetched before the user confirms.
 
 **Acceptance Scenarios**:
 
 1. **Given** a source whose playlist header names a guide address, **When** Settings → Sources
    shows it, **Then** its row offers **Add this guide**, showing only the address's host.
 2. **Given** that offer, **When** the user chooses it, **Then** the add-guide step opens with the
-   address filled in, and the guide is downloaded only after the user confirms there.
+   address's host and path shown, and the guide is downloaded only after the user confirms there.
 3. **Given** a guide with the same address is already added, **When** the row is shown, **Then**
    the offer is not shown.
 
