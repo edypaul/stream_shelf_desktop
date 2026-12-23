@@ -44,7 +44,7 @@ Indexes: `(guide_id, id_key)` unique, `(guide_id, name_key)`.
 | `title` | TEXT | ≤ 200, "Untitled programme" when empty |
 | `description` | TEXT NULL | ≤ 1,000 |
 
-Index: `(guide_channel_id, end_at, start_at)`. Kept only inside the window (R5).
+Index: `(guide_channel_id, start_at)` (Now: the last programme starting at or before the moment; Next: the first starting after it), and `(end_at)` for pruning. Kept only inside the window (R5).
 
 ## sources (changed)
 

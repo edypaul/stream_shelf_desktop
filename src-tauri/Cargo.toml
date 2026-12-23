@@ -43,6 +43,10 @@ tokio-util = "0.7"
 roxmltree = "0.20"
 # Phase 4 logos (research.md R7): image dimensions from headers only.
 imagesize = "0.15"
+# 009 research.md R1, R2, R13: XMLTV guides are read as a stream (no DTD or custom entities
+# are ever expanded) and may be gzip-compressed (pure-Rust backend).
+quick-xml = "0.43.0"
+flate2 = { version = "1.1.11", default-features = false, features = ["rust_backend"] }
 
 # 007 research.md R7, R9: Windows version for the diagnostics report and the Text size setting.
 [target.'cfg(windows)'.dependencies]

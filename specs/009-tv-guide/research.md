@@ -5,8 +5,9 @@ Decisions for [spec.md](spec.md). Each records what was chosen, why, and what wa
 ## R1 — Reading XMLTV: a streaming parser, no document type handling
 
 - **Decision**: parse guides with **`quick-xml`** (new dependency) as a pull parser over a
-  `BufRead`, one event at a time. A `DOCTYPE` event refuses the file ("The guide uses a document
-  type declaration, which StreamShelf doesn't accept"). Only the five predefined XML entities and
+  `BufRead`, one event at a time. A `DOCTYPE` that defines anything (an internal subset, `[...]`) refuses the
+  file; a plain one such as `<!DOCTYPE tv SYSTEM "xmltv.dtd">`, which most real guides carry, is
+  accepted, and the DTD it names is never fetched. Only the five predefined XML entities and
   numeric character references are unescaped; any other entity reference refuses the file.
   Nesting deeper than 16 levels refuses the file. Nothing the file names (icons, URLs) is fetched.
 - **Rationale**: a 500 MB guide can't be loaded as a tree; `roxmltree` (already used for DASH
@@ -92,8 +93,9 @@ Decisions for [spec.md](spec.md). Each records what was chosen, why, and what wa
 
 - **Decision**: one command, `get_now_next(channelId)`, returns `NowNext` (data-model.md): the
   current programme (if any), the next one, the match kind and the guide's name. Queries use the
-  index `programmes (guide_channel_id, end_at)`: first programme with `end_at > now` (and
-  `start_at <= now` for Now), then the next by `start_at`. Under 20 ms with 20,000 guide channels
+  index `programmes (guide_channel_id, start_at)`: Now is the last programme with
+  `start_at <= now` whose end is after now (or unknown); Next is the first with `start_at` after
+  Now's start (or after now). Under 20 ms with 20,000 guide channels
   and 1,000,000 programmes (SC-001).
 - **Rationale**: the details panel, the player and the Home hero each ask for one channel; no
   bulk lookups are needed because lists show no guide (FR-018a).

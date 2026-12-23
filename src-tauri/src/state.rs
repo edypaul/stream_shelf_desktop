@@ -19,6 +19,7 @@ use crate::playback::{PlaybackService, StartError, StartRequest};
 use crate::scan::{ScanManager, ScanTuning};
 
 mod diagnostics;
+mod guides;
 mod home;
 mod playlists;
 
@@ -438,7 +439,10 @@ mod tests {
         let data_dir = dir.path().join("nested").join("data");
         let state = AppState::initialize(&data_dir, "0.1.0".into());
         assert!(state.status().data_store.is_ready());
-        assert_eq!(state.status().schema_version, Some(6));
+        assert_eq!(
+            state.status().schema_version,
+            Some(crate::db::supported_schema_version())
+        );
         assert!(data_dir.join(DB_FILE_NAME).exists());
     }
 

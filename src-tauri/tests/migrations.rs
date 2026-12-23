@@ -20,6 +20,22 @@ fn sha256(path: &Path) -> Vec<u8> {
     Sha256::digest(fs::read(path).unwrap()).to_vec()
 }
 
+/// Columns compared between an old store and its upgrade: all but those later migrations add
+/// (they are null on old rows and say nothing about whether data was kept).
+fn compared_columns(stmt: &rusqlite::Statement<'_>) -> Vec<usize> {
+    const ADDED_LATER: &[&str] = &["guide_url"];
+    stmt.column_names()
+        .enumerate()
+        .filter(|(_, name)| !ADDED_LATER.contains(name))
+        .map(|(i, _)| i)
+        .collect()
+}
+
+/// The schema version this build upgrades to; later migrations raise it (009: 7).
+fn latest() -> u32 {
+    db::supported_schema_version()
+}
+
 fn user_version(conn: &Connection) -> i64 {
     conn.pragma_query_value(None, "user_version", |r| r.get(0))
         .unwrap()
@@ -44,9 +60,9 @@ fn fresh_file_creates_all_tables_indexes_and_current_version() {
     let opened = db::open_verified(&db_path(&dir)).unwrap();
     let conn = &opened.conn;
 
-    assert_eq!(opened.schema_version, 6);
-    assert_eq!(db::supported_schema_version(), 6);
-    assert_eq!(user_version(conn), 6);
+    assert_eq!(opened.schema_version, latest());
+    assert_eq!(db::supported_schema_version(), 7, "0001-0007");
+    assert_eq!(user_version(conn), i64::from(latest()));
 
     let names: Vec<String> = conn
         .prepare("SELECT name FROM sqlite_master WHERE type IN ('table','index') AND name NOT LIKE 'sqlite_%'")
@@ -84,6 +100,13 @@ fn fresh_file_creates_all_tables_indexes_and_current_version() {
         "idx_logo_cache_used",
         "playback_history",
         "playback_history_recent",
+        "guide_sources",
+        "guide_channels",
+        "programmes",
+        "guide_channels_id_key",
+        "guide_channels_name_key",
+        "programmes_by_channel",
+        "programmes_by_end",
     ] {
         assert!(names.iter().any(|n| n == expected), "missing {expected}");
     }
@@ -103,7 +126,7 @@ fn reopening_current_version_is_a_noop_that_preserves_data() {
         insert_setting(&opened.conn);
     }
     let opened = db::open_verified(&path).unwrap();
-    assert_eq!(opened.schema_version, 6);
+    assert_eq!(opened.schema_version, latest());
     assert_eq!(setting_count(&opened.conn), 1);
 }
 
@@ -117,7 +140,7 @@ fn upgrade_with_extra_migration_preserves_existing_rows() {
     }
     let extra = vec![M::up("CREATE TABLE test_extra (x INTEGER) STRICT;")];
     let opened = db::open_verified_with(&path, extra).unwrap();
-    assert_eq!(opened.schema_version, 7);
+    assert_eq!(opened.schema_version, latest() + 1);
     assert_eq!(
         setting_count(&opened.conn),
         1,
@@ -138,7 +161,11 @@ fn failed_migration_leaves_previous_state() {
     assert_eq!(err.code, DataStoreErrorCode::MigrationFailed);
 
     let conn = Connection::open(&path).unwrap();
-    assert_eq!(user_version(&conn), 6, "FR-015: version unchanged");
+    assert_eq!(
+        user_version(&conn),
+        i64::from(latest()),
+        "FR-015: version unchanged"
+    );
     assert_eq!(setting_count(&conn), 1, "FR-015: data unchanged");
 }
 
@@ -183,7 +210,7 @@ fn phase1_database_upgrades_to_v2_keeping_settings() {
         insert_setting(&conn);
     }
     let opened = db::open_verified(&path).unwrap();
-    assert_eq!(opened.schema_version, 6);
+    assert_eq!(opened.schema_version, latest());
     assert_eq!(setting_count(&opened.conn), 1);
     let value: String = opened
         .conn
@@ -286,7 +313,7 @@ fn empty_file_is_treated_as_a_new_database() {
     let path = db_path(&dir);
     fs::write(&path, b"").unwrap();
     let opened = db::open_verified(&path).unwrap();
-    assert_eq!(opened.schema_version, 6);
+    assert_eq!(opened.schema_version, latest());
 }
 
 #[test]
@@ -438,7 +465,7 @@ fn phase2_database_upgrades_to_v3() {
     };
 
     let opened = db::open_verified(&path).unwrap();
-    assert_eq!(opened.schema_version, 6);
+    assert_eq!(opened.schema_version, latest());
     let conn = &opened.conn;
     assert_eq!(dump(conn), before, "every row and value is kept");
 
@@ -585,7 +612,7 @@ fn phase3_database_upgrades_to_v4() {
     };
 
     let opened = db::open_verified(&path).unwrap();
-    assert_eq!(opened.schema_version, 6);
+    assert_eq!(opened.schema_version, latest());
     let conn = &opened.conn;
     assert_eq!(dump(conn), before, "every row and value is kept");
 
@@ -660,11 +687,12 @@ fn phase4_database_upgrades_to_v5() {
             let mut stmt = conn
                 .prepare(&format!("SELECT * FROM {table} ORDER BY 1, 2"))
                 .unwrap();
-            let n = stmt.column_count();
+            let kept = compared_columns(&stmt);
             let rows = stmt
                 .query_map([], |r| {
-                    let vals: Vec<String> = (0..n)
-                        .map(|i| format!("{:?}", r.get_ref(i).unwrap()))
+                    let vals: Vec<String> = kept
+                        .iter()
+                        .map(|&i| format!("{:?}", r.get_ref(i).unwrap()))
                         .collect();
                     Ok(format!("{table}: {}", vals.join(" | ")))
                 })
@@ -710,7 +738,7 @@ fn phase4_database_upgrades_to_v5() {
     };
 
     let opened = db::open_verified(&path).unwrap();
-    assert_eq!(opened.schema_version, 6);
+    assert_eq!(opened.schema_version, latest());
     let conn = &opened.conn;
     assert_eq!(dump(conn), before, "every row and value is kept");
 
@@ -769,11 +797,12 @@ fn phase5_database_upgrades_to_v6() {
             let mut stmt = conn
                 .prepare(&format!("SELECT * FROM {table} ORDER BY 1"))
                 .unwrap();
-            let n = stmt.column_count();
+            let kept = compared_columns(&stmt);
             out.extend(
                 stmt.query_map([], |r| {
-                    Ok((0..n)
-                        .map(|i| format!("{:?}", r.get_ref(i).unwrap()))
+                    Ok(kept
+                        .iter()
+                        .map(|&i| format!("{:?}", r.get_ref(i).unwrap()))
                         .collect::<Vec<_>>()
                         .join(" | "))
                 })
@@ -825,7 +854,7 @@ fn phase5_database_upgrades_to_v6() {
     };
 
     let opened = db::open_verified(&path).unwrap();
-    assert_eq!(opened.schema_version, 6);
+    assert_eq!(opened.schema_version, latest());
     let conn = &opened.conn;
     assert_eq!(
         kept(conn),
@@ -970,15 +999,20 @@ fn marker_count(path: &Path) -> i64 {
 fn upgrade_makes_a_checked_backup_first() {
     let (dir, path) = common::data_dir_at(0);
     let opened = db::open_verified_with(&path, common::noop_migrations(1)).unwrap();
-    assert_eq!(opened.schema_version, 7);
+    assert_eq!(opened.schema_version, latest() + 1);
     db::close(opened.conn);
 
     let backups = backup::list_backups(dir.path());
     assert_eq!(backups.len(), 1);
     let copy = &backups[0];
-    assert_eq!(copy.schema_version, 6, "the backup holds the old version");
+    assert_eq!(
+        copy.schema_version,
+        latest(),
+        "the backup holds the old version"
+    );
     assert!(
-        copy.file_name().starts_with("streamshelf-v6-"),
+        copy.file_name()
+            .starts_with(&format!("streamshelf-v{}-", latest())),
         "{}",
         copy.file_name()
     );
@@ -986,9 +1020,9 @@ fn upgrade_makes_a_checked_backup_first() {
         backup::is_readable(&copy.path),
         "the backup passes quick_check"
     );
-    assert_eq!(common::user_version(&copy.path), 6);
+    assert_eq!(common::user_version(&copy.path), i64::from(latest()));
     assert_eq!(marker_count(&copy.path), 1, "the backup holds the data");
-    assert_eq!(common::user_version(&path), 7);
+    assert_eq!(common::user_version(&path), i64::from(latest() + 1));
 }
 
 #[test]
@@ -1000,7 +1034,11 @@ fn failed_backup_leaves_data_unchanged() {
 
     let err = db::open_verified_with(&path, common::noop_migrations(1)).unwrap_err();
     assert_eq!(err.code, DataStoreErrorCode::BackupFailed);
-    assert_eq!(common::user_version(&path), 6, "the upgrade did not run");
+    assert_eq!(
+        common::user_version(&path),
+        i64::from(latest()),
+        "the upgrade did not run"
+    );
     assert_eq!(sha256(&path), before, "the data file is unchanged");
     assert_eq!(marker_count(&path), 1);
 }
@@ -1010,14 +1048,18 @@ fn only_three_backups_are_kept() {
     let (dir, path) = common::data_dir_at(0);
     for n in 1..=5 {
         let opened = db::open_verified_with(&path, common::noop_migrations(n)).unwrap();
-        assert_eq!(opened.schema_version, 6 + n as u32);
+        assert_eq!(opened.schema_version, latest() + n as u32);
         db::close(opened.conn);
     }
     let versions: Vec<u32> = backup::list_backups(dir.path())
         .iter()
         .map(|b| b.schema_version)
         .collect();
-    assert_eq!(versions, [10, 9, 8], "the three newest are kept");
+    assert_eq!(
+        versions,
+        [latest() + 4, latest() + 3, latest() + 2],
+        "the three newest are kept"
+    );
     assert_eq!(
         fs::read_dir(dir.path().join(BACKUP_FOLDER))
             .unwrap()
@@ -1043,5 +1085,95 @@ fn no_backup_for_a_new_or_current_store() {
     assert!(
         !empty.path().join(BACKUP_FOLDER).exists(),
         "an empty file is new"
+    );
+}
+
+// ---------- 009 T010: guide tables ----------
+
+/// A store as version 6 left it: the latest store without what 0007 adds.
+fn v6_store(path: &Path) {
+    {
+        let opened = db::open_verified(path).unwrap();
+        insert_setting(&opened.conn);
+        db::close(opened.conn);
+    }
+    let conn = Connection::open(path).unwrap();
+    conn.execute_batch(
+        "DROP TABLE programmes; DROP TABLE guide_channels; DROP TABLE guide_sources;
+         ALTER TABLE sources DROP COLUMN guide_url;
+         PRAGMA user_version = 6;",
+    )
+    .unwrap();
+}
+
+#[test]
+fn v6_upgrades_to_v7_with_a_backup() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = db_path(&dir);
+    v6_store(&path);
+
+    let opened = db::open_verified(&path).unwrap();
+    assert_eq!(opened.schema_version, 7);
+    assert_eq!(setting_count(&opened.conn), 1, "data kept");
+    let columns: Vec<String> = opened
+        .conn
+        .prepare("SELECT name FROM pragma_table_info('sources')")
+        .unwrap()
+        .query_map([], |r| r.get(0))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    assert!(columns.iter().any(|c| c == "guide_url"));
+    db::close(opened.conn);
+
+    let backups = backup::list_backups(dir.path());
+    assert_eq!(backups.len(), 1);
+    assert_eq!(backups[0].schema_version, 6);
+    assert!(backups[0].file_name().starts_with("streamshelf-v6-"));
+}
+
+#[test]
+fn guide_rows_cascade_and_respect_their_limits() {
+    let dir = tempfile::tempdir().unwrap();
+    let opened = db::open_verified(&db_path(&dir)).unwrap();
+    let conn = &opened.conn;
+    conn.execute_batch(
+        "INSERT INTO guide_sources (id, name, kind, location, added_at)
+             VALUES ('gs_1', 'Guide', 'file', 'g.xml', 't');
+         INSERT INTO guide_channels (id, guide_id, channel_id, id_key, display_name, name_key,
+                                     name_unique)
+             VALUES (1, 'gs_1', 'A', 'a', 'A', 'a', 1);
+         INSERT INTO programmes (guide_channel_id, start_at, end_at, title)
+             VALUES (1, 's', 'e', 'Show');",
+    )
+    .unwrap();
+    // Names are 1-80 characters; titles at most 200.
+    assert!(
+        conn.execute(
+            "INSERT INTO guide_sources (id, name, kind, location, added_at)
+             VALUES ('gs_2', '', 'file', 'g.xml', 't')",
+            [],
+        )
+        .is_err()
+    );
+    assert!(
+        conn.execute(
+            "INSERT INTO programmes (guide_channel_id, start_at, title) VALUES (1, 's', ?1)",
+            [&"x".repeat(201)],
+        )
+        .is_err()
+    );
+    conn.execute("DELETE FROM guide_sources WHERE id = 'gs_1'", [])
+        .unwrap();
+    let left: i64 = conn
+        .query_row(
+            "SELECT (SELECT count(*) FROM guide_channels) + (SELECT count(*) FROM programmes)",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(
+        left, 0,
+        "removing a guide removes its channels and programmes"
     );
 }

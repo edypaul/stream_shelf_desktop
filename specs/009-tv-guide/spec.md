@@ -156,8 +156,10 @@ step for that address, showing its host and path (the full address stays in the 
   100 MB, a decompressed guide larger than 500 MB, more than 20,000 guide channels or more than
   1,000,000 programmes in the file MUST be refused with a plain reason, before reading
   completes, and leave stored data unchanged.
-- **FR-003**: Reading a guide MUST refuse document type declarations, entity expansion and
-  external entities, and MUST NOT fetch anything the file refers to (icons, other files, links).
+- **FR-003**: Reading a guide MUST refuse document type declarations that define anything
+  (entities or other declarations inside the file), entity expansion and external entities, while
+  accepting a plain reference to the XMLTV document type (most guides carry one, and it is never
+  fetched), and MUST NOT fetch anything the file refers to (icons, other files, links).
 - **FR-004**: Web guide addresses MUST follow the catalog rules: http or https only, no user
   name or password, no addresses on this computer or the local network (also after redirects),
   a time limit and a size limit, and logs that name the host only.

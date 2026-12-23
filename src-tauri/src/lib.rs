@@ -11,6 +11,8 @@ pub mod diagnostics;
 pub mod discovery;
 pub mod display;
 pub mod errors;
+pub mod guide;
+pub mod guide_fetch;
 pub mod ingest;
 pub mod logos;
 pub mod models;

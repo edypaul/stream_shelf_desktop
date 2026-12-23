@@ -1,6 +1,7 @@
 pub mod app_status;
 pub mod channel;
 pub mod discover;
+pub mod guide;
 pub mod health;
 pub mod home;
 pub mod import;

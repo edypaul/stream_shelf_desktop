@@ -439,6 +439,69 @@ impl Env {
     }
 }
 
+// ---------- 009 TV guide fixtures (T003) ----------
+
+/// A guide fixture from `tests/fixtures/guides/` with its `{T<minutes>,<form>}` placeholders
+/// filled relative to `now` (`<form>`: an offset such as `+0100`, `none` or `short`).
+pub fn guide_text(name: &str, now: chrono::DateTime<chrono::Utc>) -> String {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/guides")
+        .join(name);
+    let text = std::fs::read_to_string(path).unwrap();
+    let re = regex::Regex::new(r"\{T([+-]\d+),([^}]+)\}").unwrap();
+    let out = re.replace_all(&text, |c: &regex::Captures<'_>| {
+        let t = now + chrono::Duration::minutes(c[1].parse().unwrap());
+        match &c[2] {
+            "none" => t.format("%Y%m%d%H%M%S").to_string(),
+            "short" => t.format("%Y%m%d%H%M").to_string(),
+            offset => {
+                let sign = if offset.starts_with('-') { -1 } else { 1 };
+                let h: i32 = offset[1..3].parse().unwrap();
+                let m: i32 = offset[3..5].parse().unwrap();
+                let tz = chrono::FixedOffset::east_opt(sign * (h * 3600 + m * 60)).unwrap();
+                format!("{} {offset}", t.with_timezone(&tz).format("%Y%m%d%H%M%S"))
+            }
+        }
+    });
+    out.replace("{LONG}", &"X".repeat(300))
+}
+
+/// gzip-compressed `bytes`.
+pub fn gzip(bytes: &[u8]) -> Vec<u8> {
+    use std::io::Write;
+    let mut e = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+    e.write_all(bytes).unwrap();
+    e.finish().unwrap()
+}
+
+/// Serve `bytes` as a guide at `p`, with an ETag; a matching `If-None-Match` gets `304`.
+pub async fn serve_guide(server: &MockServer, p: &str, bytes: Vec<u8>, etag: &str) {
+    Mock::given(method("GET"))
+        .and(path(p))
+        .and(wiremock::matchers::header("If-None-Match", etag))
+        .respond_with(ResponseTemplate::new(304))
+        .mount(server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path(p))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .insert_header("ETag", etag)
+                .set_body_bytes(bytes),
+        )
+        .mount(server)
+        .await;
+}
+
+impl Env {
+    /// Write `bytes` as `name` in this test's folder and return its path.
+    pub fn write_guide(&self, name: &str, bytes: &[u8]) -> PathBuf {
+        let path = self.dir.path().join(name);
+        std::fs::write(&path, bytes).unwrap();
+        path
+    }
+}
+
 // ---------- fixture library (004 T003) ----------
 
 /// One playlist entry with the metadata Discover searches and filters on.

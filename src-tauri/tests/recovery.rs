@@ -36,7 +36,7 @@ fn marker_count(path: &Path) -> i64 {
 }
 
 /// A data folder whose store was upgraded `upgrades` times (one backup each), then damaged.
-/// The store is at version 6 + `upgrades` before the damage.
+/// The store is at version [`latest`] + `upgrades` before the damage.
 fn damaged_with_backups(upgrades: usize) -> (tempfile::TempDir, std::path::PathBuf) {
     let (dir, path) = common::data_dir_at(0);
     for n in 1..=upgrades {
@@ -54,6 +54,11 @@ fn damaged_with_backups(upgrades: usize) -> (tempfile::TempDir, std::path::PathB
     (dir, path)
 }
 
+/// The schema version this build upgrades to.
+fn latest() -> u32 {
+    db::supported_schema_version()
+}
+
 fn names_in(dir: &Path) -> Vec<String> {
     let mut names: Vec<String> = fs::read_dir(dir)
         .unwrap()
@@ -69,7 +74,7 @@ fn restore_latest_moves_damaged_aside() {
     let damaged = sha256(&path);
 
     let restored = recovery::restore_latest(dir.path(), at("2026-12-07 14:15:16")).unwrap();
-    assert_eq!(restored.backup_version, 6);
+    assert_eq!(restored.backup_version, latest());
     assert_eq!(
         restored.kept.as_deref(),
         Some("streamshelf.damaged-20261207-141516.db")
@@ -82,7 +87,7 @@ fn restore_latest_moves_damaged_aside() {
         1,
         "the restored store opens with its data"
     );
-    assert_eq!(common::user_version(&path), 6);
+    assert_eq!(common::user_version(&path), i64::from(latest()));
 }
 
 #[test]
@@ -91,13 +96,14 @@ fn skips_a_damaged_backup() {
     let backups = backup::list_backups(dir.path());
     assert_eq!(
         backups.iter().map(|b| b.schema_version).collect::<Vec<_>>(),
-        [7, 6]
+        [latest() + 1, latest()]
     );
     common::write_damaged_db(&backups[0].path);
 
     let restored = recovery::restore_latest(dir.path(), at("2026-12-07 14:15:16")).unwrap();
     assert_eq!(
-        restored.backup_version, 6,
+        restored.backup_version,
+        latest(),
         "the older, readable backup is used"
     );
     assert_eq!(marker_count(&path), 1);

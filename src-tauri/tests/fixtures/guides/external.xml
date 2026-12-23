@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE tv [ <!ENTITY xxe SYSTEM "file:///C:/Windows/win.ini"> ]>
+<tv><channel id="x"><display-name>&xxe;</display-name></channel></tv>
