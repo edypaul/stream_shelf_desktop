@@ -4,7 +4,16 @@
 
 pub mod detect;
 pub mod gateway;
+pub mod live;
 pub mod rewrite;
+pub mod segmenter;
+pub mod ts;
+
+/// 010 T002: the transport-stream builder shared with the integration tests, which reach it
+/// as `common::ts`. It lives under `tests/` so the library carries no test code.
+#[cfg(test)]
+#[path = "../../tests/common/ts.rs"]
+pub(crate) mod tsgen;
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard};

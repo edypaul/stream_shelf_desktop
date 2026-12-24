@@ -1,9 +1,14 @@
 //! Shared helpers for the integration tests (003 tasks T003; 004 fixture library T003; 005
-//! playback servers T003).
+//! playback servers T003; 010 transport streams and live server T002, T003).
 //! Everything runs against local `wiremock` servers through `NetPolicy::for_tests`; nothing
 //! contacts the internet.
 
 #![allow(dead_code)]
+
+/// 010 T003: the endless local server for live streams.
+pub mod live_server;
+/// 010 T002: generated transport streams.
+pub mod ts;
 
 use std::collections::HashMap;
 use std::net::IpAddr;
