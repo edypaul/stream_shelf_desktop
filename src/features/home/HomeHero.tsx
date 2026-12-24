@@ -4,6 +4,7 @@
 import { Play, Info } from "lucide-react";
 import { ChannelLogo } from "../../components/ChannelLogo";
 import { CheckedAgo, HealthChip } from "../../components/HealthChip";
+import { NowHero } from "../../components/NowNext";
 import type { ChannelCard, HomeHero as Hero } from "../../lib/tauri";
 import { relativeTime } from "../../lib/time";
 import { useScanStore } from "../../stores/scanStore";
@@ -62,6 +63,9 @@ export function HomeHero({
             {checkedAt && health !== "checking" && <CheckedAgo at={checkedAt} />}
             {hero.kind === "continue_watching" && <span>Played {relativeTime(hero.playedAt)}</span>}
           </p>
+          <div className="mt-1">
+            <NowHero channelId={card.id} />
+          </div>
           <div className="mt-5 flex flex-wrap gap-3">
             <button
               type="button"

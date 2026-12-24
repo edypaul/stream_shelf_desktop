@@ -37,7 +37,7 @@ Under the channel's facts, when `match ≠ none`:
 ## Player (changed)
 
 In the top bar, after the channel's health: "Now: <title> · 25 min left" (truncated to one line,
-full text in its accessible name and tooltip). Next appears in the player's info area. Updates by
+full text in its accessible name and tooltip). Next appears at the right of the bottom control bar, before **Close** ("Next: <title> · 21:00"). Updates by
 itself at the programme's end. Nothing when `match = none`.
 
 ## Home hero (changed)

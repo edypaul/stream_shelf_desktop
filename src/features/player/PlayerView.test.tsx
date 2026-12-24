@@ -51,9 +51,13 @@ const ready = (channel: PlayerChannel, kind: "hls" | "progressive" = "hls"): Pla
   channel,
 });
 
-function backend(kind: "hls" | "progressive" = "hls") {
+function backend(
+  kind: "hls" | "progressive" = "hls",
+  extra: Parameters<typeof mockSourcesBackend>[0] = {},
+) {
   let settings: Settings = { ...SETTINGS };
   return mockSourcesBackend({
+    ...extra,
     get_settings: () => settings,
     update_settings: (a) => {
       settings = { ...settings, ...(a.patch as Partial<Settings>) };
@@ -137,6 +141,41 @@ describe("PlayerView", () => {
     expect(within(dialog).getByText("LIVE")).toBeVisible();
     expect(within(dialog).getByText("Channel ch_1")).toHaveAttribute("dir", "auto");
     expect(within(dialog).getByRole("button", { name: "Pause" })).toHaveFocus();
+  });
+
+  it("shows Now in the top bar and Next in the control bar (009)", async () => {
+    backend("hls", {
+      get_now_next: () => ({
+        match: "id",
+        guideName: "Sample guide",
+        now: {
+          title: "World Report",
+          description: null,
+          startAt: "2020-01-01T00:00:00Z",
+          endAt: "2099-01-01T00:00:00Z",
+        },
+        next: {
+          title: "Late Film",
+          description: null,
+          startAt: "2099-01-01T00:00:00Z",
+          endAt: null,
+        },
+      }),
+    });
+    const { user } = renderPlayer();
+    await open(user);
+    const now = await within(screen.getByTestId("player-top")).findByText(/^Now: World Report · /);
+    expect(now).toHaveAccessibleName(/^Now: World Report, /);
+    expect(within(controls()).getByText(/^Next: Late Film · /)).toBeInTheDocument();
+  });
+
+  it("shows no guide line for an unmatched channel (009)", async () => {
+    backend("hls", {
+      get_now_next: () => ({ match: "none", guideName: null, now: null, next: null }),
+    });
+    const { user } = renderPlayer();
+    const dialog = await open(user);
+    await waitFor(() => expect(dialog).not.toHaveTextContent(/Now:|Next:/));
   });
 
   it("records the first frame for Recently Played, once (005 T047)", async () => {

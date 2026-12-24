@@ -6,7 +6,9 @@ mod common;
 use std::time::Duration;
 
 use chrono::Utc;
-use common::{Env, at, env, guide_text, gzip, logs, serve_guide};
+use common::{
+    Env, TIMED_RUNS, at, env, guide_text, gzip, logs, median_time, page_budget, serve_guide,
+};
 use streamshelf_lib::db::guides;
 use streamshelf_lib::errors::ErrorCode;
 use streamshelf_lib::guide_fetch;
@@ -424,4 +426,90 @@ async fn summaries_and_logs_carry_no_address_or_titles() {
         assert!(!all.contains(secret), "{secret} in the log");
     }
     assert!(all.contains("guide read kind=web host=c.test"), "{all}");
+}
+
+// ---------- 009 T020: User Story 1 ----------
+
+#[test]
+fn now_next_through_app_state_for_each_kind_of_match() {
+    let env = env();
+    library(&env);
+    read(env.add_guide_file(&env.write_guide("g.xml", sample().as_bytes())));
+
+    let by_id = env.state.now_next(&env.id_of("BBC News")).unwrap();
+    assert_eq!(by_id.matched, GuideMatch::Id);
+    assert_eq!(
+        by_id.now.as_ref().unwrap().title,
+        "Evening & News \u{2014} live"
+    );
+    assert_eq!(by_id.next.as_ref().unwrap().title, "Weather");
+    assert_eq!(by_id.guide_name.as_deref(), Some("g.xml"));
+
+    let by_name = env.state.now_next(&env.id_of("Movies Two")).unwrap();
+    assert_eq!(by_name.matched, GuideMatch::Name);
+    assert!(by_name.now.is_some());
+
+    // "Shared Name" is on two guide channels, so it matches none; "Nothing" isn't listed.
+    for name in ["Shared Name", "Nothing"] {
+        assert_eq!(
+            env.state.now_next(&env.id_of(name)).unwrap().matched,
+            GuideMatch::None
+        );
+    }
+    assert_eq!(
+        env.state.now_next("no-such-channel").unwrap().matched,
+        GuideMatch::None
+    );
+}
+
+#[test]
+fn a_channel_whose_programmes_ran_out_keeps_its_match() {
+    let env = env();
+    library(&env);
+    // A guide read four days ago: its programmes have all ended.
+    let old = guide_text("sample.xml", Utc::now() - chrono::Duration::days(4));
+    read(env.add_guide_file(&env.write_guide("old.xml", old.as_bytes())));
+    let n = env.state.now_next(&env.id_of("BBC News")).unwrap();
+    assert_eq!(n.matched, GuideMatch::Id);
+    assert_eq!((n.now, n.next), (None, None));
+}
+
+/// SC-001: with the largest allowed guide (20,000 guide channels, 1,000,000 programmes)
+/// and 50,000 channels, Now and Next for one channel stays fast.
+#[test]
+fn now_next_is_fast_with_the_largest_guide() {
+    let env = env();
+    env.bulk_library(50_000);
+    // 50 programmes of 12 minutes per guide channel, from 6 hours ago to 4 hours ahead.
+    let start = guides::stamp(Utc::now() - chrono::Duration::hours(6));
+    env.sql(|c| {
+        c.execute_batch(&format!(
+            "INSERT INTO guide_sources (id, name, kind, location, enabled, added_at)
+                 VALUES ('gs_big', 'Big', 'file', 'big.xml', 1, 't');
+             WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < 19999)
+             INSERT INTO guide_channels (id, guide_id, channel_id, id_key, display_name,
+                                         name_key, name_unique)
+                 SELECT i + 1, 'gs_big', 'ch' || i, 'ch' || i, 'Channel ' || i,
+                        'channel' || i, 1 FROM n;
+             WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < 999999)
+             INSERT INTO programmes (guide_channel_id, start_at, end_at, title)
+                 SELECT (i % 20000) + 1,
+                        strftime('%Y-%m-%dT%H:%M:%fZ', '{start}', '+' || ((i / 20000) * 12) || ' minutes'),
+                        strftime('%Y-%m-%dT%H:%M:%fZ', '{start}', '+' || ((i / 20000) * 12 + 12) || ' minutes'),
+                        'Programme ' || i FROM n;
+             UPDATE channels SET epg_id = 'CH123' WHERE id = 'bulk-00007';"
+        ))
+        .unwrap()
+    });
+    assert_eq!(env.count("SELECT count(*) FROM programmes"), 1_000_000);
+    env.state.now_next("bulk-00007").unwrap(); // warm-up
+    let (took, n) = median_time(TIMED_RUNS, || env.state.now_next("bulk-00007").unwrap());
+    eprintln!("now_next with the largest guide: median {took:?}");
+    assert_eq!(n.matched, GuideMatch::Id);
+    assert!(n.now.is_some() && n.next.is_some());
+    let budget = page_budget(20);
+    assert!(
+        took < budget,
+        "now_next took {took:?} (budget {budget:?}, median of {TIMED_RUNS})"
+    );
 }

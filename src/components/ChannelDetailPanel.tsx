@@ -17,6 +17,7 @@ import {
 } from "../lib/tauri";
 import { absoluteTime, nextCheckText } from "../lib/time";
 import { patchChannel, useScanStore } from "../stores/scanStore";
+import { NowNextDetails } from "./NowNext";
 import { ChannelLogo } from "./ChannelLogo";
 import { CheckedAgo, HealthChip } from "./HealthChip";
 
@@ -320,6 +321,8 @@ export function ChannelDetailPanel({
                   </div>
                 ))}
               </dl>
+
+              <NowNextDetails channelId={detail.id} />
 
               <section aria-label="Sources" className="mt-5">
                 <h3 className="text-sm font-semibold">Sources</h3>

@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { AddToPlaylistMenu } from "../../components/AddToPlaylistMenu";
 import { CheckedAgo, HealthChip } from "../../components/HealthChip";
+import { NextLine, NowCompact } from "../../components/NowNext";
 import { HEALTH_LABEL } from "../../lib/health";
 import { checkChannel, errorMessage } from "../../lib/tauri";
 import { relativeTime } from "../../lib/time";
@@ -361,6 +362,9 @@ export function PlayerView() {
                 </span>
               )
             )}
+            {channelHealth && !channelHealth.notInSources && (
+              <NowCompact channelId={channelHealth.id} className="text-white/80" />
+            )}
             {/* An entry that is not in your sources has no channel to add (contracts/ui.md
                 "Player"). */}
             {canAdd && (
@@ -443,7 +447,12 @@ export function PlayerView() {
               )}
               {s.fullscreen ? "Exit full screen" : "Full screen"}
             </button>
-            <button type="button" className={`${controlButton} ml-auto`} onClick={s.close}>
+            <span className="ml-auto flex min-w-0 justify-end">
+              {channelHealth && !channelHealth.notInSources && (
+                <NextLine channelId={channelHealth.id} className="text-white/80" />
+              )}
+            </span>
+            <button type="button" className={controlButton} onClick={s.close}>
               <X aria-hidden="true" className="h-5 w-5" />
               Close
             </button>

@@ -91,9 +91,10 @@ const CONTINUE = view({
   rows: [RECENT_ROW],
 });
 
-function backend(home: HomeView) {
+function backend(home: HomeView, extra: Parameters<typeof mockSourcesBackend>[0] = {}) {
   const source = makeSource();
   return mockSourcesBackend({
+    ...extra,
     get_home: () => home,
     // "See all Recently Played" opens that page.
     list_recent: () => ({ total: 0, offset: 0, items: [] }),
@@ -126,6 +127,32 @@ describe("HomePage", () => {
     expect(within(hero).getByText("Working", { selector: "[data-health]" })).toBeVisible();
     expect(hero).toHaveTextContent(/checked .* ago|checked just now/i);
     expect(hero).toHaveTextContent("Played 5 minutes ago");
+  });
+
+  it("shows what is on now in the hero when the guide has it (009)", async () => {
+    backend(CONTINUE, {
+      get_now_next: () => ({
+        match: "id",
+        guideName: "Sample guide",
+        now: {
+          title: "World Report",
+          description: null,
+          startAt: "2020-01-01T00:00:00Z",
+          endAt: "2099-01-01T00:00:00Z",
+        },
+        next: {
+          title: "Late Film",
+          description: null,
+          startAt: "2099-01-01T00:00:00Z",
+          endAt: null,
+        },
+      }),
+    });
+    renderRoute("/");
+    const hero = (await screen.findByRole("heading", { level: 2, name: "Euronews" })).closest(
+      "section",
+    ) as HTMLElement;
+    expect(await within(hero).findByText(/^Now: World Report · /)).toBeInTheDocument();
   });
 
   it("plays from the hero, with the Play button as the opener focus returns to", async () => {

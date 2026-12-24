@@ -84,9 +84,10 @@ function detailOf(channel: ChannelSummary): ChannelDetail {
   };
 }
 
-function backend() {
+function backend(extra: Parameters<typeof mockSourcesBackend>[0] = {}) {
   const channels = [EURONEWS, PLAIN, GONE, NEW, OFF];
   return mockSourcesBackend({
+    ...extra,
     list_sources: () => [SOURCE],
     discover_channels: () => ({
       total: channels.length,
@@ -180,6 +181,39 @@ describe("ChannelDetailPanel", () => {
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     expect(panel).not.toHaveTextContent(/may not play/);
+  });
+
+  it("shows Now and Next under the channel's facts when the guide has it (009)", async () => {
+    backend({
+      get_now_next: (a) =>
+        a.channelId === EURONEWS.id
+          ? {
+              match: "id",
+              guideName: "Sample guide",
+              now: {
+                title: "World Report",
+                description: null,
+                startAt: "2020-01-01T00:00:00Z",
+                endAt: "2099-01-01T00:00:00Z",
+              },
+              next: null,
+            }
+          : { match: "none", guideName: null, now: null, next: null },
+    });
+    const { user } = renderRoute("/discover");
+    const panel = await openCard(user, "Euronews");
+    const guide = await within(panel).findByRole("region", { name: "TV guide" });
+    expect(guide).toHaveTextContent("World Report");
+    expect(within(guide).getByRole("progressbar", { name: "Programme progress" })).toBeVisible();
+    expect(guide).toHaveTextContent("Guide: Sample guide");
+    // After the facts list.
+    const facts = within(panel).getAllByRole("term")[0].closest("dl") as HTMLElement;
+    expect(facts.compareDocumentPosition(guide) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    await user.keyboard("{Escape}");
+    const plain = await openCard(user, "Plain TV");
+    await within(plain).findByRole("heading", { name: "Plain TV" });
+    expect(within(plain).queryByRole("region", { name: "TV guide" })).toBeNull();
   });
 
   it("says Unknown for missing values and omits Originally when the name is unchanged", async () => {

@@ -98,16 +98,16 @@
 
 ### Tests for User Story 1
 
-- [ ] T020 [P] [US1] Integration tests in `src-tauri/tests/guide.rs`: `get_now_next` through `AppState` for an ID match, a name match (`match: name`), an unmatched channel, a channel whose programmes ran out (`now` and `next` null, `match` set), a turned-off guide; `now_next_is_fast_with_the_largest_guide` (20,000 guide channels and 1,000,000 programmes generated in SQL; median of 5 under 20 ms release / 40 ms debug).
-- [ ] T021 [P] [US1] Vitest:
+- [X] T020 [P] [US1] Integration tests in `src-tauri/tests/guide.rs`: `get_now_next` through `AppState` for an ID match, a name match (`match: name`), an unmatched channel, a channel whose programmes ran out (`now` and `next` null, `match` set), a turned-off guide; `now_next_is_fast_with_the_largest_guide` (20,000 guide channels and 1,000,000 programmes generated in SQL; median of 5 under 20 ms release / 40 ms debug).
+- [X] T021 [P] [US1] Vitest:
   - `src/components/NowNext.test.tsx`: full and compact forms; times in local format (with a fixed time zone, across a daylight-saving change); "25 min left" and the named progress bar; no bar or time left without an end; description with More/Less; "No guide information right now"; "Matched by channel name"; nothing for `match: none`; refetch at the programme's end (fake timers);
   - cases in `src/components/ChannelDetailPanel.test.tsx`, `src/features/player/PlayerView.test.tsx` and `src/features/home/HomePage.test.tsx` that the block appears where contracts/ui.md says.
 
 ### Implementation for User Story 1
 
-- [ ] T022 [US1] `get_now_next` in `src-tauri/src/commands/guides.rs` and `AppState::now_next` in `src-tauri/src/state/guides.rs` (contracts/commands.md); wrapper in `src/lib/tauri.ts`.
-- [ ] T023 [US1] `src/components/NowNext.tsx`: fetches when shown, refetches at the Now programme's end or every 60 s, and at once when the guides store's list changes (a guide turned off or removed disappears immediately, spec Edge Cases), stops while hidden; full (details) and compact (player, hero) forms; accessible names (contracts/ui.md "Accessibility").
-- [ ] T024 [US1] Show it in `src/components/ChannelDetailPanel.tsx` (full), `src/features/player/PlayerView.tsx` (compact Now in the top bar, Next in the info area) and `src/features/home/HomeHero.tsx` (Now line).
+- [X] T022 [US1] `get_now_next` in `src-tauri/src/commands/guides.rs` and `AppState::now_next` in `src-tauri/src/state/guides.rs` (contracts/commands.md); wrapper in `src/lib/tauri.ts`. *As built: done with US2 (Phase 3), since the Settings list and the tests needed it.*
+- [X] T023 [US1] `src/components/NowNext.tsx`: fetches when shown, refetches at the Now programme's end or every 60 s, and at once when the guides store's list changes (a guide turned off or removed disappears immediately, spec Edge Cases), stops while hidden; full (details) and compact (player, hero) forms; accessible names (contracts/ui.md "Accessibility").
+- [X] T024 [US1] Show it in `src/components/ChannelDetailPanel.tsx` (full), `src/features/player/PlayerView.tsx` (compact Now in the top bar, Next in the info area) and `src/features/home/HomeHero.tsx` (Now line). *As built: the player has no separate info area, so Next sits at the right of the bottom control bar, before Close.*
 
 **Checkpoint**: MVP: US2 + US1. Run G1–G4.
 
