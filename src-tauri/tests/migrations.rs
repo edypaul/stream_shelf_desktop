@@ -23,7 +23,7 @@ fn sha256(path: &Path) -> Vec<u8> {
 /// Columns compared between an old store and its upgrade: all but those later migrations add
 /// (they are null on old rows and say nothing about whether data was kept).
 fn compared_columns(stmt: &rusqlite::Statement<'_>) -> Vec<usize> {
-    const ADDED_LATER: &[&str] = &["guide_url"];
+    const ADDED_LATER: &[&str] = &["guide_url", "cannot_play"];
     stmt.column_names()
         .enumerate()
         .filter(|(_, name)| !ADDED_LATER.contains(name))
@@ -31,7 +31,7 @@ fn compared_columns(stmt: &rusqlite::Statement<'_>) -> Vec<usize> {
         .collect()
 }
 
-/// The schema version this build upgrades to; later migrations raise it (009: 7).
+/// The schema version this build upgrades to; later migrations raise it (009: 7, 010: 8).
 fn latest() -> u32 {
     db::supported_schema_version()
 }
@@ -61,7 +61,7 @@ fn fresh_file_creates_all_tables_indexes_and_current_version() {
     let conn = &opened.conn;
 
     assert_eq!(opened.schema_version, latest());
-    assert_eq!(db::supported_schema_version(), 7, "0001-0007");
+    assert_eq!(db::supported_schema_version(), 8, "0001-0008");
     assert_eq!(user_version(conn), i64::from(latest()));
 
     let names: Vec<String> = conn
@@ -1101,6 +1101,7 @@ fn v6_store(path: &Path) {
     conn.execute_batch(
         "DROP TABLE programmes; DROP TABLE guide_channels; DROP TABLE guide_sources;
          ALTER TABLE sources DROP COLUMN guide_url;
+         ALTER TABLE channels DROP COLUMN cannot_play;
          PRAGMA user_version = 6;",
     )
     .unwrap();
@@ -1113,7 +1114,7 @@ fn v6_upgrades_to_v7_with_a_backup() {
     v6_store(&path);
 
     let opened = db::open_verified(&path).unwrap();
-    assert_eq!(opened.schema_version, 7);
+    assert_eq!(opened.schema_version, db::supported_schema_version());
     assert_eq!(setting_count(&opened.conn), 1, "data kept");
     let columns: Vec<String> = opened
         .conn
@@ -1130,6 +1131,54 @@ fn v6_upgrades_to_v7_with_a_backup() {
     assert_eq!(backups.len(), 1);
     assert_eq!(backups[0].schema_version, 6);
     assert!(backups[0].file_name().starts_with("streamshelf-v6-"));
+}
+
+/// A v7 store with a setting.
+fn v7_store(path: &Path) {
+    {
+        let opened = db::open_verified(path).unwrap();
+        insert_setting(&opened.conn);
+        db::close(opened.conn);
+    }
+    let conn = Connection::open(path).unwrap();
+    conn.execute_batch("ALTER TABLE channels DROP COLUMN cannot_play; PRAGMA user_version = 7;")
+        .unwrap();
+}
+
+/// 010 T023: the column is added, every row is NULL, a backup is written; nothing else.
+#[test]
+fn v7_upgrades_to_v8_with_a_backup() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = db_path(&dir);
+    v7_store(&path);
+
+    let opened = db::open_verified(&path).unwrap();
+    assert_eq!(opened.schema_version, 8);
+    assert_eq!(setting_count(&opened.conn), 1, "data kept");
+    let columns: Vec<String> = opened
+        .conn
+        .prepare("SELECT name FROM pragma_table_info('channels')")
+        .unwrap()
+        .query_map([], |r| r.get(0))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    assert!(columns.iter().any(|c| c == "cannot_play"));
+    let judged: i64 = opened
+        .conn
+        .query_row(
+            "SELECT COUNT(*) FROM channels WHERE cannot_play IS NOT NULL",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(judged, 0, "every row is NULL");
+    db::close(opened.conn);
+
+    let backups = backup::list_backups(dir.path());
+    assert_eq!(backups.len(), 1);
+    assert_eq!(backups[0].schema_version, 7);
+    assert!(backups[0].file_name().starts_with("streamshelf-v7-"));
 }
 
 #[test]

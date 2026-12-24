@@ -3,4 +3,4 @@
 /**
  * Which channels a list shows (contracts/commands.md `HealthFilter`).
  */
-export type HealthFilter = "playable" | "all" | "unavailable" | "unknown";
+export type HealthFilter = "playable" | "all" | "unavailable" | "unknown" | "cannot_play";

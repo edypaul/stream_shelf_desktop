@@ -7,7 +7,14 @@ import { Loader2, Play, RefreshCw, X } from "lucide-react";
 import { usePlayerStore } from "../features/player/playerStore";
 import { AddToPlaylistMenu } from "./AddToPlaylistMenu";
 import { GENRE_LABEL } from "../lib/genres";
-import { HEALTH_LABEL, REASON_TEXT, healthReasonText } from "../lib/health";
+import {
+  CANNOT_PLAY_TEXT,
+  HEALTH_LABEL,
+  REASON_TEXT,
+  healthLabel,
+  healthReasonText,
+  showsCannotPlay,
+} from "../lib/health";
 import {
   checkChannel,
   errorMessage,
@@ -107,6 +114,7 @@ export function ChannelDetailPanel({
           lastCheckedAt: d.lastCheckedAt,
           reason: d.healthReason,
           failureKind: d.failureKind,
+          cannotPlay: d.cannotPlay,
         },
       ]);
       const reason = healthReasonText({
@@ -115,7 +123,7 @@ export function ChannelDetailPanel({
         failureKind: d.failureKind,
       });
       setAnnouncement(
-        `Check finished: ${HEALTH_LABEL[d.healthStatus]}${reason ? `, ${reason}` : ""}`,
+        `Check finished: ${healthLabel(d.healthStatus, d.cannotPlay)}${reason ? `, ${reason}` : ""}`,
       );
     } catch (e: unknown) {
       if (isAppError(e) && e.code === "not_found") {
@@ -256,9 +264,12 @@ export function ChannelDetailPanel({
 
               <section aria-label="Health" className="mt-5 rounded-lg border border-border p-4">
                 <div className="flex flex-wrap items-center gap-2 text-sm">
-                  <HealthChip status={detail.healthStatus} />
+                  <HealthChip status={detail.healthStatus} cannotPlay={detail.cannotPlay} />
                   {reason && <span className="text-text">{reason}</span>}
                 </div>
+                {showsCannotPlay(detail.healthStatus, detail.cannotPlay) && (
+                  <p className="mt-2 text-sm text-text">{CANNOT_PLAY_TEXT[detail.cannotPlay]}</p>
+                )}
                 <p className="mt-2 text-sm text-muted">
                   {detail.lastCheckedAt ? (
                     <CheckedAgo at={detail.lastCheckedAt} />

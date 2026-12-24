@@ -9,7 +9,7 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 use crate::discovery::normalize::country::lookup_code;
 use crate::errors::AppError;
 use crate::models::channel::HealthStatus;
-use crate::models::health::HealthReason;
+use crate::models::health::{CannotPlay, HealthReason};
 use crate::models::playlist::{
     AddToPlaylistResult, ImportChoice, ImportMode, ImportResult, MergedPlaylist, MoveResult,
     PlaylistEntry, PlaylistEntryPage, PlaylistMembership, PlaylistSummary,
@@ -714,7 +714,7 @@ pub fn entries_page(
     let mut stmt = conn.prepare(
         "SELECT e.entry_id, e.position, e.name, c.id, c.country_name, e.country_code,
                 c.logo_url IS NOT NULL, c.health_status, c.last_checked_at, c.last_error,
-                e.source_name
+                e.source_name, c.cannot_play
          FROM playlist_entries e
          LEFT JOIN channels c ON c.stream_key = e.stream_key AND +c.is_primary = 1
          WHERE e.playlist_id = ?1
@@ -748,6 +748,7 @@ pub fn entries_page(
                     .get::<_, Option<String>>(9)?
                     .as_deref()
                     .and_then(HealthReason::parse),
+                cannot_play: CannotPlay::from_db(r.get(11)?),
                 source_name: r.get(10)?,
             })
         })?

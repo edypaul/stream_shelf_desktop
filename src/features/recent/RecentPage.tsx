@@ -13,6 +13,7 @@ import { relativeTime } from "../../lib/time";
 import { useScanStore } from "../../stores/scanStore";
 import { useSettingsStore } from "../../stores/settingsStore";
 import { usePlayerStore } from "../player/playerStore";
+import { liveCannotPlay } from "../../lib/health";
 
 /** Entries fetched per request (contracts/commands.md `list_recent`, at most 200). */
 export const RECENT_PAGE_SIZE = 50;
@@ -58,6 +59,7 @@ export function RecentEntryContent({ entry }: { entry: RecentEntry }) {
   const update = entry.channelId ? live.get(entry.channelId) : undefined;
   const health = update?.health ?? entry.healthStatus;
   const checkedAt = update?.lastCheckedAt ?? entry.lastCheckedAt;
+  const cannotPlay = liveCannotPlay(update, entry.cannotPlay);
   const available = entry.channelId !== null;
   return (
     <>
@@ -82,7 +84,7 @@ export function RecentEntryContent({ entry }: { entry: RecentEntry }) {
           {available ? (
             <>
               {entry.countryName && <span>{entry.countryName}</span>}
-              {health && <HealthChip status={health} />}
+              {health && <HealthChip status={health} cannotPlay={cannotPlay} />}
               {checkedAt && <CheckedAgo at={checkedAt} />}
             </>
           ) : (

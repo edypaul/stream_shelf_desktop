@@ -56,10 +56,13 @@ const CHANNELS: ChannelSummary[] = [
 ];
 
 const MATCH: Record<HealthFilter, (c: ChannelSummary) => boolean> = {
-  playable: (c) => c.healthStatus === "healthy" || c.healthStatus === "degraded",
+  playable: (c) =>
+    (c.healthStatus === "healthy" || c.healthStatus === "degraded") && c.cannotPlay === null,
   all: () => true,
   unavailable: (c) => c.healthStatus === "unavailable",
   unknown: (c) => c.healthStatus === "unknown" || c.healthStatus === "checking",
+  cannot_play: (c) =>
+    (c.healthStatus === "healthy" || c.healthStatus === "degraded") && c.cannotPlay !== null,
 };
 
 function backend(
@@ -140,8 +143,9 @@ describe("SourceChannelsPage health", () => {
     await user.keyboard("{ArrowRight}");
     expect(radio("Not working")).toHaveFocus();
     expect(await screen.findByText("1 channel shown")).toBeInTheDocument();
+    // Left from the first wraps to the last: 010's "Can't be played here".
     await user.keyboard("{ArrowLeft}{ArrowLeft}{ArrowLeft}");
-    expect(radio("Not checked yet")).toHaveAttribute("aria-checked", "true");
+    expect(radio("Can't be played here")).toHaveAttribute("aria-checked", "true");
   });
 
   it("keeps the chosen filter for the session", async () => {
@@ -197,6 +201,7 @@ describe("SourceChannelsPage health", () => {
         lastCheckedAt: null,
         reason: null,
         failureKind: null,
+        cannotPlay: null,
       },
     ]);
     const alpha = within(list()).getAllByRole("listitem")[0];
@@ -209,6 +214,7 @@ describe("SourceChannelsPage health", () => {
         lastCheckedAt: NOW,
         reason: "dns_failed",
         failureKind: "temporary",
+        cannotPlay: null,
       },
     ]);
     expect(await within(alpha).findByText("Not working")).toBeInTheDocument();

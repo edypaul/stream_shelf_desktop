@@ -319,6 +319,8 @@ impl Writer {
                             last_checked_at: None,
                             reason: None,
                             failure_kind: None,
+                            // A marker: the frontend keeps the stored label until the result.
+                            cannot_play: None,
                         })
                         .collect();
                     send(self.reporter.as_ref(), &live);

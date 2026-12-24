@@ -35,6 +35,7 @@ export function card(i: number, overrides: Partial<ChannelCard> = {}): ChannelCa
     lastCheckedAt: NOW,
     healthReason: null,
     failureKind: null,
+    cannotPlay: null,
     hasLogo: false,
     ...overrides,
   };
@@ -51,6 +52,7 @@ function recent(i: number, overrides: Partial<RecentEntry> = {}): RecentEntry {
     healthStatus: "healthy",
     lastCheckedAt: NOW,
     healthReason: null,
+    cannotPlay: null,
     ...overrides,
   };
 }
@@ -405,6 +407,7 @@ describe("HomePage", () => {
               lastCheckedAt: NOW,
               reason: "timeout",
               failureKind: "temporary",
+              cannotPlay: null,
             },
           ],
         ]),
@@ -553,5 +556,42 @@ describe("HomePage", () => {
     );
     expect(await screen.findByText("Home updated.")).toHaveAttribute("aria-live", "polite");
     expect(calls.filter((c) => c.cmd === "get_home").length).toBe(before + 1);
+  });
+});
+
+// 010 T025: Continue watching and Recently Played show the label.
+describe("HomePage playability", () => {
+  beforeEach(() => {
+    resetPlayerStore();
+    useScanStore.setState(initialScanState);
+    useHomeStore.setState(initialHomeState);
+    useSettingsStore.setState({ ...initialSettingsState });
+    useDiscoverStore.setState(useDiscoverStore.getInitialState());
+  });
+
+  it("labels the hero and the row entry", async () => {
+    backend(
+      view({
+        hero: {
+          kind: "continue_watching",
+          card: card(1, { name: "Euronews", cannotPlay: "video_hevc" }),
+          playedAt: minutesAgo(5),
+        },
+        rows: [
+          {
+            kind: "recently_played",
+            total: 1,
+            items: [recent(2, { name: "Sport TV", cannotPlay: "dash" })],
+          },
+        ],
+      }),
+    );
+    renderRoute("/");
+    const hero = (await screen.findByRole("heading", { level: 2, name: "Euronews" })).closest(
+      "section",
+    ) as HTMLElement;
+    expect(within(hero).getByText("Working · Can't be played here")).toBeVisible();
+    const list = await row("Recently Played");
+    expect(within(list).getByText("Working · Can't be played here")).toBeVisible();
   });
 });

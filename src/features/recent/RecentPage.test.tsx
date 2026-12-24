@@ -35,6 +35,7 @@ function entry(i: number, overrides: Partial<RecentEntry> = {}): RecentEntry {
     healthStatus: "healthy",
     lastCheckedAt: NOW,
     healthReason: null,
+    cannotPlay: null,
     ...overrides,
   };
 }
@@ -237,6 +238,7 @@ describe("RecentPage", () => {
             lastCheckedAt: NOW,
             reason: "timeout",
             failureKind: "temporary",
+            cannotPlay: null,
           },
         ],
       ]),
@@ -244,5 +246,21 @@ describe("RecentPage", () => {
     await waitFor(() =>
       expect(within(row).getByText("Not working", { selector: "[data-health]" })).toBeVisible(),
     );
+  });
+});
+
+// 010 T025: Recently Played keeps a channel that can't be played here, with the label.
+describe("RecentPage playability", () => {
+  beforeEach(() => {
+    resetPlayerStore();
+    useScanStore.setState(initialScanState);
+    useSettingsStore.setState({ ...initialSettingsState });
+  });
+
+  it("shows Can't be played here on the row", async () => {
+    backend({ entries: [{ ...NEWS, cannotPlay: "video_hevc" }, SPORT] });
+    renderRoute("/recent");
+    const rows = within(await list()).getAllByRole("listitem");
+    expect(within(rows[0]).getByText("Working · Can't be played here")).toBeVisible();
   });
 });

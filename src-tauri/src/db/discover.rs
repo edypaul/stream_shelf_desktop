@@ -15,7 +15,7 @@ use crate::models::discover::{
     BrowseEntry, BrowseKind, ChannelCard, DiscoverFacets, DiscoverPage, DiscoverQuery,
     DiscoverSort, FacetValue, HealthCounts, MAX_TEXT_CHARS,
 };
-use crate::models::health::{FailureKind, HealthFilter, HealthReason};
+use crate::models::health::{CannotPlay, FailureKind, HealthFilter, HealthReason};
 
 /// Most search words used (research.md R2).
 pub const MAX_WORDS: usize = 8;
@@ -181,7 +181,8 @@ pub fn order_by(sort: DiscoverSort) -> &'static str {
 
 /// The columns [`card`] reads, in order, from a `channels c` row (also used by `db::home`).
 pub(crate) const CARD_COLUMNS: &str = "c.id, c.name, c.country_code, c.country_name, c.quality,
-     c.health_status, c.last_checked_at, c.last_error, c.failure_kind, c.logo_url IS NOT NULL";
+     c.health_status, c.last_checked_at, c.last_error, c.failure_kind, c.logo_url IS NOT NULL,
+     c.cannot_play";
 
 pub(crate) fn card(row: &rusqlite::Row<'_>) -> rusqlite::Result<ChannelCard> {
     Ok(ChannelCard {
@@ -201,6 +202,7 @@ pub(crate) fn card(row: &rusqlite::Row<'_>) -> rusqlite::Result<ChannelCard> {
             .as_deref()
             .and_then(FailureKind::parse),
         has_logo: row.get(9)?,
+        cannot_play: CannotPlay::from_db(row.get(10)?),
     })
 }
 
@@ -405,10 +407,11 @@ pub fn facets(conn: &Connection, query: &DiscoverQuery) -> Result<DiscoverFacets
     };
     let health = conn.query_row(
         &format!(
-            "SELECT {}, count(*), {}, {} FROM channels c WHERE {}",
+            "SELECT {}, count(*), {}, {}, {} FROM channels c WHERE {}",
             sum(HealthFilter::Playable),
             sum(HealthFilter::Unavailable),
             sum(HealthFilter::Unknown),
+            sum(HealthFilter::CannotPlay),
             w.sql
         ),
         params_from_iter(w.params.iter()),
@@ -418,6 +421,7 @@ pub fn facets(conn: &Connection, query: &DiscoverQuery) -> Result<DiscoverFacets
                 all: count_u32(r.get(1)?),
                 unavailable: count_u32(r.get(2)?),
                 unknown: count_u32(r.get(3)?),
+                cannot_play: count_u32(r.get(4)?),
             })
         },
     )?;
@@ -547,7 +551,8 @@ mod tests {
         assert_eq!(where_clause(&q, None, false).sql, "c.is_primary = 1");
         assert_eq!(
             where_clause(&q, None, true).sql,
-            "c.is_primary = 1 AND c.health_status IN ('healthy', 'degraded')"
+            "c.is_primary = 1 AND c.health_status IN ('healthy', 'degraded') \
+             AND c.cannot_play IS NULL"
         );
         q.health = HealthFilter::All;
         assert_eq!(where_clause(&q, None, true).sql, "c.is_primary = 1");

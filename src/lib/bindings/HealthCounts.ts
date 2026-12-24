@@ -3,4 +3,8 @@
 /**
  * Count for each health choice, given the search and every filter.
  */
-export type HealthCounts = { playable: number, all: number, unavailable: number, unknown: number, };
+export type HealthCounts = { playable: number, all: number, unavailable: number, unknown: number, 
+/**
+ * 010: Working or Unstable channels that can't be played here.
+ */
+cannotPlay: number, };

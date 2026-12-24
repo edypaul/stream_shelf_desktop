@@ -214,6 +214,11 @@ impl CannotPlay {
         Self::ALL.into_iter().find(|c| c.as_db() == s)
     }
 
+    /// The stored column value (NULL or a code).
+    pub fn from_db(value: Option<String>) -> Option<Self> {
+        value.as_deref().and_then(Self::parse)
+    }
+
     /// The reason line in channel details (research.md R10).
     pub fn user_text(self) -> &'static str {
         match self {
@@ -233,19 +238,26 @@ impl CannotPlay {
 #[serde(rename_all = "snake_case")]
 #[ts(export)]
 pub enum HealthFilter {
-    /// Working and Unstable.
+    /// Working and Unstable that can be played here.
     #[default]
     Playable,
     All,
     Unavailable,
     Unknown,
+    /// 010 research.md R9: Working and Unstable that can't be played here.
+    CannotPlay,
 }
 
 impl HealthFilter {
-    /// SQL condition on `c.health_status`, or `None` for every channel.
+    /// SQL condition on `c.health_status` (and `c.cannot_play`), or `None` for every channel.
     pub fn sql(self) -> Option<&'static str> {
         match self {
-            Self::Playable => Some("c.health_status IN ('healthy', 'degraded')"),
+            Self::Playable => {
+                Some("c.health_status IN ('healthy', 'degraded') AND c.cannot_play IS NULL")
+            }
+            Self::CannotPlay => {
+                Some("c.health_status IN ('healthy', 'degraded') AND c.cannot_play IS NOT NULL")
+            }
             Self::All => None,
             Self::Unavailable => Some("c.health_status = 'unavailable'"),
             Self::Unknown => Some("c.health_status IN ('unknown', 'checking')"),

@@ -403,11 +403,29 @@ describe("Entry states", () => {
           lastCheckedAt: NOW,
           reason: "timeout",
           failureKind: "temporary",
+          cannotPlay: null,
         },
       ]);
     });
     await waitFor(() =>
       expect(rows()[0]).toHaveTextContent("Not working — this channel failed its last check"),
     );
+  });
+});
+
+// 010 T025: playlist entries show the label; Play still starts playback (FR-015).
+describe("Playlist page playability", () => {
+  beforeEach(() => {
+    resetToasts();
+    resetPlayerStore();
+    useScanStore.setState(initialScanState);
+    useSettingsStore.setState(initialSettingsState);
+  });
+
+  it("shows Can't be played here on the entry", async () => {
+    backend([{ ...NEWS, cannotPlay: "flv" }, SPORT]);
+    renderRoute(`/playlists/${MORNING.id}`);
+    await screen.findByText("Euronews");
+    expect(within(rows()[0]).getByText("Working · Can't be played here")).toBeVisible();
   });
 });

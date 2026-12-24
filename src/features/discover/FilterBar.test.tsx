@@ -41,6 +41,7 @@ function card(i: number): ChannelCard {
     lastCheckedAt: NOW,
     healthReason: null,
     failureKind: null,
+    cannotPlay: null,
     hasLogo: false,
   };
 }
@@ -61,7 +62,7 @@ function facetsFor(query: DiscoverQuery): DiscoverFacets {
     ],
     genres: [value("news", "News", 12), value("kids", "Kids", 4)],
     sources: [value("src_1", "Home", 28)],
-    health: { playable: 28, all: 40, unavailable: 7, unknown: 5 },
+    health: { playable: 28, all: 40, unavailable: 7, unknown: 5, cannotPlay: 3 },
   };
 }
 
@@ -186,7 +187,13 @@ describe("FilterBar", () => {
       within(list)
         .getAllByRole("option")
         .map((o) => o.textContent),
-    ).toEqual(["All40", "Working & unstable28", "Not working7", "Not checked yet5"]);
+    ).toEqual([
+      "All40",
+      "Working & unstable28",
+      "Not working7",
+      "Not checked yet5",
+      "Can't be played here3",
+    ]);
     expect(within(list).getByRole("option", { name: /Working & unstable/ })).toHaveFocus();
     await user.click(within(list).getByRole("option", { name: /Not working/ }));
     await waitFor(() => expect(lastQuery(calls).health).toBe("unavailable"));

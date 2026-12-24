@@ -407,3 +407,37 @@ fn home_with_50000_channels_is_fast() {
         "get_home took {took:?} (budget {budget:?}, median of {TIMED_RUNS})"
     );
 }
+
+// ---------- 010 T024: channels that can't be played here ----------
+
+#[test]
+fn channels_that_cant_play_here_stay_off_home_but_keep_their_label() {
+    use streamshelf_lib::models::health::CannotPlay;
+    let env = env();
+    env.genre_library();
+    let before = home(&env).library.playable;
+    env.mark("General Working", Check::Unplayable(CannotPlay::VideoHevc));
+    env.mark("Kids Working", Check::Unplayable(CannotPlay::Flv));
+    let list = env.playlist_with("Mine", &["Kids Working"]);
+
+    let view = home(&env);
+    assert_eq!(featured(&view).as_deref(), Some("Movies Working"));
+    // (After this, Continue watching takes the hero's place.)
+    env.played("Kids Working", 1);
+    assert!(
+        genre_rows(&view).iter().all(|(g, _, _)| *g != Genre::Kids),
+        "Kids has no playable channel left"
+    );
+    assert_eq!(view.library.playable, before - 2);
+
+    // Recently Played and playlists still list it, with the label.
+    let recent = env.state.list_recent(0, 10).unwrap();
+    let kids = recent
+        .items
+        .iter()
+        .find(|e| e.name == "Kids Working")
+        .unwrap();
+    assert_eq!(kids.cannot_play, Some(CannotPlay::Flv));
+    let entries = env.state.list_playlist_entries(&list.id, 0, 10).unwrap();
+    assert_eq!(entries.items[0].cannot_play, Some(CannotPlay::Flv));
+}

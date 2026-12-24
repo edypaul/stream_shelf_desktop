@@ -18,7 +18,7 @@ import {
 import { AddToPlaylistMenu } from "../../components/AddToPlaylistMenu";
 import { CheckedAgo, HealthChip } from "../../components/HealthChip";
 import { NextLine, NowCompact } from "../../components/NowNext";
-import { HEALTH_LABEL } from "../../lib/health";
+import { healthLabel, liveCannotPlay } from "../../lib/health";
 import { checkChannel, errorMessage } from "../../lib/tauri";
 import { relativeTime } from "../../lib/time";
 import { useScanStore } from "../../stores/scanStore";
@@ -96,10 +96,11 @@ function FailurePanel() {
           lastCheckedAt: d.lastCheckedAt,
           reason: d.healthReason,
           failureKind: d.failureKind,
+          cannotPlay: d.cannotPlay,
         },
       ]);
       const when = d.lastCheckedAt ? relativeTime(d.lastCheckedAt) : "just now";
-      setChecked(`Checked ${when}: ${HEALTH_LABEL[d.healthStatus]}`);
+      setChecked(`Checked ${when}: ${healthLabel(d.healthStatus, d.cannotPlay)}`);
     } catch (e: unknown) {
       setChecked(errorMessage(e));
     } finally {
@@ -158,6 +159,7 @@ export function PlayerView() {
   const liveHealth = channelHealth ? live.get(channelHealth.id) : undefined;
   const health = liveHealth?.health ?? channelHealth?.healthStatus;
   const checkedAt = liveHealth?.lastCheckedAt ?? channelHealth?.lastCheckedAt ?? null;
+  const cannotPlay = liveCannotPlay(liveHealth, channelHealth?.cannotPlay);
   const canAdd = channelHealth !== null && !channelHealth.notInSources;
 
   // The engine follows the session: a new `src` replaces it, closing destroys it.
@@ -380,7 +382,7 @@ export function PlayerView() {
             ) : (
               health && (
                 <span className="flex items-center gap-2 text-sm text-white/80">
-                  <HealthChip status={health} />
+                  <HealthChip status={health} cannotPlay={cannotPlay} />
                   {checkedAt && <CheckedAgo at={checkedAt} />}
                 </span>
               )

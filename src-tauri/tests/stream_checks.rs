@@ -6,9 +6,11 @@ mod common;
 
 use std::time::Duration;
 
+use common::live_server::{LiveConfig, LiveServer};
+use common::ts::{self as tsgen, Es, TsStream, st};
 use common::{at, media, serve, serve_delayed, test_net};
 use streamshelf_lib::models::channel::HealthStatus;
-use streamshelf_lib::models::health::{CheckStage, FailureKind, HealthReason};
+use streamshelf_lib::models::health::{CannotPlay, CheckStage, FailureKind, HealthReason};
 use streamshelf_lib::net::Net;
 use streamshelf_lib::net::fetch::{FetchOptions, fetch_bounded};
 use streamshelf_lib::validation::{CheckContext, CheckOutcome, apply_recent_history, check_stream};
@@ -484,4 +486,210 @@ async fn cancellation_ends_a_check_without_a_result() {
     let started = std::time::Instant::now();
     assert!(check_stream(&url, &ctx).await.is_err());
     assert!(started.elapsed() < Duration::from_secs(1));
+}
+
+// 010 T022: what checks record about playability (research.md R8). Health is the same as
+// before in every case (FR-012): each passing case is plain Working.
+
+fn assert_working_code(o: &CheckOutcome, code: Option<CannotPlay>) {
+    assert_working(o);
+    assert_eq!(o.cannot_play, code, "{o:?}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn transport_streams_record_whether_they_can_play() {
+    let server = MockServer::start().await;
+    let mut scrambled = TsStream::h264_aac();
+    scrambled.scrambled = true;
+    let cases: Vec<(&str, Vec<u8>, Option<CannotPlay>)> = vec![
+        ("/h264.ts", TsStream::h264_aac().seconds(1.0), None),
+        (
+            "/hevc.ts",
+            TsStream::video_aac(st::HEVC).seconds(1.0),
+            Some(CannotPlay::VideoHevc),
+        ),
+        (
+            "/mpeg2.ts",
+            TsStream::video_aac(st::MPEG2_VIDEO).seconds(1.0),
+            Some(CannotPlay::VideoMpeg2),
+        ),
+        (
+            "/scrambled.ts",
+            scrambled.seconds(1.0),
+            Some(CannotPlay::Protected),
+        ),
+        (
+            "/dolby.ts",
+            TsStream::new(vec![
+                Es::new(st::H264, tsgen::VIDEO_PID),
+                Es::new(st::AC3, tsgen::AUDIO_PID),
+            ])
+            .seconds(1.0),
+            None,
+        ),
+        ("/two-packets.ts", media("ts_two_packets.bin"), None),
+    ];
+    for (p, body, _) in &cases {
+        serve(&server, p, 200, body.clone()).await;
+    }
+    for (p, _, code) in cases {
+        let o = check(&at(&server, "a.test", p)).await;
+        assert_working_code(&o, code);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn other_formats_record_whether_they_can_play() {
+    let server = MockServer::start().await;
+    serve(&server, "/aac", 200, media("aac_adts.bin")).await;
+    serve(
+        &server,
+        "/mp3",
+        200,
+        vec![0xFF, 0xFB, 0x90, 0x64, 0, 0, 0, 0],
+    )
+    .await;
+    serve(&server, "/mp4", 200, media("fmp4_init.bin")).await;
+    serve(
+        &server,
+        "/flv",
+        200,
+        b"FLV\x01\x05\x00\x00\x00\x09".to_vec(),
+    )
+    .await;
+    serve(
+        &server,
+        "/dash/live/manifest.mpd",
+        200,
+        media("dash_plain.mpd"),
+    )
+    .await;
+    serve(
+        &server,
+        "/dash/live/video/v720/init-2500000.mp4",
+        200,
+        media("fmp4_init.bin"),
+    )
+    .await;
+    for (p, code) in [
+        ("/aac", None),
+        ("/mp3", None),
+        ("/mp4", None),
+        ("/flv", Some(CannotPlay::Flv)),
+        ("/dash/live/manifest.mpd", Some(CannotPlay::Dash)),
+    ] {
+        let o = check(&at(&server, "a.test", p)).await;
+        assert_working_code(&o, code);
+    }
+    // A failed check records nothing.
+    let o = check(&at(&server, "a.test", "/missing")).await;
+    assert_eq!(o.status, HealthStatus::Unavailable);
+    assert_eq!(o.cannot_play, None);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn hls_records_hevc_from_the_master_or_the_sample() {
+    let server = MockServer::start().await;
+    let master = |codecs: &str| {
+        format!(
+            "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=2000000,CODECS=\"{codecs}\"\nlow/index.m3u8\n"
+        )
+        .into_bytes()
+    };
+    serve(
+        &server,
+        "/hevc/master.m3u8",
+        200,
+        master("hvc1.1.6.L93.B0,mp4a.40.2"),
+    )
+    .await;
+    serve(
+        &server,
+        "/hevc/low/index.m3u8",
+        200,
+        media("hls_media.m3u8"),
+    )
+    .await;
+    serve(
+        &server,
+        "/hevc/low/seg-102.ts",
+        200,
+        TsStream::h264_aac().seconds(1.0),
+    )
+    .await;
+    serve(
+        &server,
+        "/avc/master.m3u8",
+        200,
+        master("avc1.64001f,mp4a.40.2"),
+    )
+    .await;
+    serve(&server, "/avc/low/index.m3u8", 200, media("hls_media.m3u8")).await;
+    serve(
+        &server,
+        "/avc/low/seg-102.ts",
+        200,
+        TsStream::h264_aac().seconds(1.0),
+    )
+    .await;
+    serve(&server, "/seg/index.m3u8", 200, media("hls_media.m3u8")).await;
+    serve(
+        &server,
+        "/seg/seg-102.ts",
+        200,
+        TsStream::video_aac(st::HEVC).seconds(1.0),
+    )
+    .await;
+    for (p, code) in [
+        ("/hevc/master.m3u8", Some(CannotPlay::VideoHevc)),
+        ("/avc/master.m3u8", None),
+        ("/seg/index.m3u8", Some(CannotPlay::VideoHevc)),
+    ] {
+        let o = check(&at(&server, "a.test", p)).await;
+        assert_working_code(&o, code);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_endless_stream_reads_on_until_its_program_table() {
+    // 300 KB of video packets before the first PAT and PMT, then a normal stream.
+    let config = LiveConfig::endless("video/mp2t", Duration::from_millis(20), || {
+        let mut sent = 0usize;
+        let mut pk = tsgen::Packetizer::new();
+        let mut s = TsStream::video_aac(st::HEVC);
+        move || {
+            if sent < 300 * 1024 {
+                let pes = tsgen::pes(0xE0, Some(900_000), &vec![1u8; 30 * 1024]);
+                let out = pk.packets(tsgen::VIDEO_PID, &pes, false, false);
+                sent += out.len();
+                out
+            } else {
+                s.seconds(0.2)
+            }
+        }
+    });
+    let server = LiveServer::start(config).await;
+    let o = check(&server.url("a.test", "/")).await;
+    assert_working_code(&o, Some(CannotPlay::VideoHevc));
+    assert!(
+        server.wait_closed(Duration::from_secs(2)).await,
+        "the connection is closed"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_slow_stream_without_a_program_table_still_passes() {
+    // Ten packets every 50 ms and never a PMT: the 2 MB cap is not reached before the time
+    // limit, and the check passes as it did before reading on (FR-012).
+    let config = LiveConfig::endless("video/mp2t", Duration::from_millis(50), || {
+        let mut pk = tsgen::Packetizer::new();
+        move || {
+            let pes = tsgen::pes(0xE0, Some(900_000), &vec![1u8; 1700]);
+            pk.packets(tsgen::VIDEO_PID, &pes, false, false)
+        }
+    });
+    let server = LiveServer::start(config).await;
+    let o = check(&server.url("a.test", "/")).await;
+    assert_working_code(&o, None);
+    assert!(o.duration_ms < TIMEOUT.as_millis() as u32 * 2, "{o:?}");
 }

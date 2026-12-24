@@ -7,7 +7,7 @@ use sha2::{Digest, Sha256};
 use crate::discovery::identity::hex;
 use crate::errors::AppError;
 use crate::models::channel::HealthStatus;
-use crate::models::health::HealthReason;
+use crate::models::health::{CannotPlay, HealthReason};
 use crate::models::playback::{RecentEntry, RecentPage};
 
 /// Most rows kept; older ones are deleted after each write (data-model.md).
@@ -64,7 +64,7 @@ pub fn list_recent(conn: &Connection, offset: u32, limit: u32) -> Result<RecentP
     let mut stmt = conn.prepare(
         "SELECT h.stream_key, c.id, coalesce(c.name, h.channel_name), h.last_played_at,
                 c.country_name, c.logo_url IS NOT NULL, c.health_status, c.last_checked_at,
-                c.last_error
+                c.last_error, c.cannot_play
          FROM playback_history h
          LEFT JOIN channels c ON c.stream_key = h.stream_key AND +c.is_primary = 1
          ORDER BY h.last_played_at DESC, h.stream_key
@@ -87,6 +87,7 @@ pub fn list_recent(conn: &Connection, offset: u32, limit: u32) -> Result<RecentP
                     .get::<_, Option<String>>(8)?
                     .as_deref()
                     .and_then(HealthReason::parse),
+                cannot_play: CannotPlay::from_db(r.get(9)?),
             })
         })?
         .collect::<Result<Vec<_>, _>>()?;

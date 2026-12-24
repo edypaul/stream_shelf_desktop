@@ -1066,3 +1066,65 @@ fn browse_ignores_copies_and_turned_off_sources() {
     assert_eq!(browse(&env, BrowseKind::Language), Vec::new());
     assert_eq!(browse(&env, BrowseKind::Genre), Vec::new());
 }
+
+// ---------- 010 T024: channels that can't be played here ----------
+
+use streamshelf_lib::models::health::CannotPlay;
+
+#[test]
+fn cannot_play_channels_leave_the_default_and_have_their_own_choice() {
+    let env = library();
+    let telefe = env.id_of("Telefé");
+    env.record_history(&telefe, &[Check::Unplayable(CannotPlay::VideoHevc)]);
+    let names = |health: HealthFilter| -> Vec<String> {
+        ask(
+            &env,
+            &DiscoverQuery {
+                health,
+                ..DiscoverQuery::default()
+            },
+        )
+        .items
+        .into_iter()
+        .map(|c| c.name)
+        .collect()
+    };
+    assert!(!names(HealthFilter::Playable).contains(&"Telefé".to_owned()));
+    assert_eq!(names(HealthFilter::CannotPlay), ["Telefé"]);
+    let all = ask(
+        &env,
+        &DiscoverQuery {
+            health: HealthFilter::All,
+            ..DiscoverQuery::default()
+        },
+    );
+    let card = all.items.iter().find(|c| c.name == "Telefé").unwrap();
+    assert_eq!(card.cannot_play, Some(CannotPlay::VideoHevc));
+    assert!(
+        all.items
+            .iter()
+            .filter(|c| c.name != "Telefé")
+            .all(|c| c.cannot_play.is_none())
+    );
+
+    let f = facets(&env, &DiscoverQuery::default());
+    assert_eq!(
+        (f.health.playable, f.health.cannot_play, f.health.all),
+        (4, 1, 8)
+    );
+
+    // Only Working or Unstable channels count: a stale code on a Not working channel
+    // (never written by a check) is not listed.
+    env.sql(|c| {
+        c.execute(
+            "UPDATE channels SET cannot_play = 'dash' WHERE name = 'France 24'",
+            [],
+        )
+        .unwrap()
+    });
+    assert_eq!(names(HealthFilter::CannotPlay), ["Telefé"]);
+
+    // A later playable pass clears it.
+    env.record_history(&telefe, &[Check::Ok]);
+    assert!(names(HealthFilter::CannotPlay).is_empty());
+}

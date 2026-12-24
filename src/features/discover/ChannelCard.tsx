@@ -2,7 +2,7 @@
 // `dir="auto"`), country with quality, and the health chip. One button per card.
 import { ChannelLogo } from "../../components/ChannelLogo";
 import { CheckedAgo, HealthChip } from "../../components/HealthChip";
-import { HEALTH_LABEL } from "../../lib/health";
+import { healthLabel } from "../../lib/health";
 import type { ChannelCard as Card } from "../../lib/tauri";
 import { relativeTime } from "../../lib/time";
 
@@ -12,7 +12,10 @@ export const MISSING_TEXT = "This channel is no longer in your sources";
 export function cardLabel(card: Card): string {
   const parts = [card.name];
   if (card.quality) parts.push(card.quality);
-  parts.push(card.countryName ?? "Unknown country", HEALTH_LABEL[card.healthStatus]);
+  parts.push(
+    card.countryName ?? "Unknown country",
+    healthLabel(card.healthStatus, card.cannotPlay),
+  );
   if (card.lastCheckedAt && card.healthStatus !== "checking") {
     parts.push(`checked ${relativeTime(card.lastCheckedAt)}`);
   }
@@ -63,7 +66,7 @@ export function ChannelCard({ card, index, missing, tabbable, onOpen, onFocus }:
             )}
           </span>
           <span className="mt-auto flex w-full flex-col items-start gap-0.5 pt-1.5 text-xs text-muted">
-            <HealthChip status={card.healthStatus} />
+            <HealthChip status={card.healthStatus} cannotPlay={card.cannotPlay} />
             {card.lastCheckedAt && card.healthStatus !== "checking" && (
               <CheckedAgo at={card.lastCheckedAt} />
             )}

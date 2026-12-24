@@ -255,3 +255,47 @@ fn detail_of_a_removed_channel_is_not_found() {
     let err = env.sql(|c| channels::detail(c, &id).unwrap_err());
     assert_eq!(err.code, ErrorCode::NotFound);
 }
+
+// ---------- 010 T024: the stored playability code ----------
+
+#[test]
+fn checks_store_the_playability_code_on_pass_and_clear_it_on_fail() {
+    use common::Check;
+    use streamshelf_lib::models::health::CannotPlay;
+    let env = env();
+    env.add_library(
+        "one.m3u",
+        &[entry("One", "https://one.example.com/live.ts")],
+    );
+    let id = env.id_of("One");
+    let code = |env: &Env| -> Option<String> {
+        env.sql(|c| {
+            c.query_row(
+                "SELECT cannot_play FROM channels WHERE name = 'One'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap()
+        })
+    };
+    env.record_history(&id, &[Check::Unplayable(CannotPlay::Dash)]);
+    assert_eq!(code(&env).as_deref(), Some("dash"));
+    let detail = env.sql(|c| channels::detail(c, &id).unwrap());
+    assert_eq!(detail.summary.cannot_play, Some(CannotPlay::Dash));
+    env.record_history(&id, &[Check::Fail]);
+    assert_eq!(code(&env), None, "a failed check clears it");
+
+    // The event a scan sends carries it.
+    let updates = env.sql(|c| {
+        streamshelf_lib::db::health::record_results(
+            c,
+            &[streamshelf_lib::db::health::CheckResult {
+                channel_ids: vec![id.clone()],
+                outcome: Check::Unplayable(CannotPlay::VideoMpeg2).outcome(),
+                checked_at: streamshelf_lib::db::now(),
+            }],
+        )
+        .unwrap()
+    });
+    assert_eq!(updates[0].cannot_play, Some(CannotPlay::VideoMpeg2));
+}

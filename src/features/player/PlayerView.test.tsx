@@ -47,6 +47,7 @@ const EURONEWS: PlayerChannel = {
   healthStatus: "healthy",
   lastCheckedAt: NOW,
   healthReason: null,
+  cannotPlay: null,
   hasLogo: false,
   notInSources: false,
 };
@@ -63,6 +64,7 @@ function backend(
   kind: PlaybackKind = "hls",
   extra: Parameters<typeof mockSourcesBackend>[0] = {},
   soundNote: string | null = null,
+  channel: Partial<PlayerChannel> = {},
 ) {
   let settings: Settings = { ...SETTINGS };
   return mockSourcesBackend({
@@ -73,7 +75,10 @@ function backend(
       return settings;
     },
     start_playback: (a) => ({
-      ...ready({ ...EURONEWS, id: a.channelId as string, name: `Channel ${a.channelId}` }, kind),
+      ...ready(
+        { ...EURONEWS, id: a.channelId as string, name: `Channel ${a.channelId}`, ...channel },
+        kind,
+      ),
       soundNote,
     }),
     playlists_for_channel: () => [
@@ -446,6 +451,7 @@ describe("PlayerView", () => {
               lastCheckedAt: NOW,
               reason: "timeout",
               failureKind: "temporary",
+              cannotPlay: null,
             },
           ],
         ]),
@@ -895,5 +901,24 @@ describe("PlayerView format messages", () => {
     const { user } = renderPlayer();
     const dialog = await open(user);
     expect(within(dialog).queryByText(/The sound uses/)).toBeNull();
+  });
+});
+
+// 010 T025: Play still starts a channel that can't be played here (FR-015); the top bar says so.
+describe("PlayerView playability label", () => {
+  beforeEach(() => {
+    engine.attached = [];
+    engine.destroyed = 0;
+    resetPlayerStore();
+    useSettingsStore.setState({ ...initialSettingsState });
+    useScanStore.setState(initialScanState);
+  });
+
+  it("starts playback and shows the label in the top bar", async () => {
+    backend("live_ts", {}, null, { cannotPlay: "video_hevc" });
+    const { user } = renderPlayer();
+    const dialog = await open(user);
+    expect(lastEngine().src).toContain("session_ch_1");
+    expect(within(dialog).getByText("Working · Can't be played here")).toBeVisible();
   });
 });

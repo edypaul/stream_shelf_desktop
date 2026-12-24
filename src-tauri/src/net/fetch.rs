@@ -40,6 +40,11 @@ pub struct FetchOptions {
     pub deadline: Option<Instant>,
     /// Stop reading early once this returns `true` for the bytes so far.
     pub stop_when: Option<fn(&[u8]) -> bool>,
+    /// 010 research.md R8: when reading the body runs into the time limit and this returns
+    /// `true` for the bytes so far, they are returned (`truncated`) instead of a timeout. A
+    /// check reading on for a transport stream's program table uses it, so the extra reading
+    /// never turns a pass into a failure (FR-012).
+    pub keep_on_timeout: Option<fn(&[u8]) -> bool>,
     /// Extra request headers (conditional GET for catalogs, `Range` for playback).
     pub headers: Vec<(HeaderName, String)>,
     /// Skip the per-host gates. Only playback sets this: one viewer is not an automated
@@ -55,6 +60,7 @@ impl FetchOptions {
             timeout,
             deadline: None,
             stop_when: None,
+            keep_on_timeout: None,
             headers: Vec::new(),
             ungated: false,
         }
@@ -138,6 +144,9 @@ async fn fetch_inner(
             }
             timeout = timeout.min(left);
         }
+        // Reading ends quietly a little before the request's own timeout (see
+        // `keep_on_timeout`); the outer deadline is never earlier than the request's end.
+        let soft_end = Instant::now() + timeout.mul_f32(0.9);
         let mut request = net.client.get(current.clone()).timeout(timeout);
         for (name, value) in &opts.headers {
             request = request.header(name, value);
@@ -174,7 +183,25 @@ async fn fetch_inner(
         if !status.is_success() {
             return Ok(out);
         }
-        while let Some(chunk) = resp.chunk().await.map_err(|e| map_error(&e))? {
+        let mut soft = opts.keep_on_timeout;
+        loop {
+            let read = match soft {
+                Some(keep) => match tokio::time::timeout_at(soft_end, resp.chunk()).await {
+                    Ok(read) => read,
+                    Err(_) if keep(&out.body) => {
+                        out.truncated = true;
+                        break;
+                    }
+                    Err(_) => {
+                        soft = None;
+                        resp.chunk().await
+                    }
+                },
+                None => resp.chunk().await,
+            };
+            let Some(chunk) = read.map_err(|e| map_error(&e))? else {
+                break;
+            };
             if chunk.is_empty() {
                 continue;
             }

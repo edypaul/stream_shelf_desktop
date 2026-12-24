@@ -43,6 +43,7 @@ import { channelCount } from "./PlaylistsPage";
 import { SavedEntryPanel } from "./SavedEntryPanel";
 import { exportToFile, exportToM3u } from "./exportPlaylists";
 import { usePointerReorder } from "./usePointerReorder";
+import { liveCannotPlay } from "../../lib/health";
 
 /** Entries per request (contracts/commands.md `list_playlist_entries`, at most 200). */
 export const ENTRY_PAGE_SIZE = 200;
@@ -66,9 +67,10 @@ function EntryStatus({ entry }: { entry: PlaylistEntry }) {
   const update = live.get(entry.channelId);
   const health = update?.health ?? entry.healthStatus;
   const checkedAt = update?.lastCheckedAt ?? entry.lastCheckedAt;
+  const cannotPlay = liveCannotPlay(update, entry.cannotPlay);
   return (
     <>
-      {health && <HealthChip status={health} />}
+      {health && <HealthChip status={health} cannotPlay={cannotPlay} />}
       {checkedAt && <CheckedAgo at={checkedAt} />}
       {health === "unavailable" && (
         <span className="inline-flex items-center gap-1 text-text">

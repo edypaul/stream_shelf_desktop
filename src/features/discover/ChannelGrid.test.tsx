@@ -22,6 +22,7 @@ function card(i: number, overrides: Partial<ChannelCard> = {}): ChannelCard {
     lastCheckedAt: null,
     healthReason: null,
     failureKind: null,
+    cannotPlay: null,
     hasLogo: false,
     ...overrides,
   };

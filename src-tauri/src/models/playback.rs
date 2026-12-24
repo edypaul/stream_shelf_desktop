@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use super::channel::HealthStatus;
-use super::health::HealthReason;
+use super::health::{CannotPlay, HealthReason};
 
 /// data-model.md `PlaybackKind`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -82,6 +82,8 @@ pub struct PlayerChannel {
     pub health_status: HealthStatus,
     pub last_checked_at: Option<String>,
     pub health_reason: Option<HealthReason>,
+    /// 010 research.md R10: why a channel whose check passed can't be played here.
+    pub cannot_play: Option<CannotPlay>,
     pub has_logo: bool,
     /// 006: a playlist entry no turned-on source lists, played from its saved address
     /// (research.md R12). The player shows "Not in your sources" instead of health and offers
@@ -132,6 +134,8 @@ pub struct RecentEntry {
     pub health_status: Option<HealthStatus>,
     pub last_checked_at: Option<String>,
     pub health_reason: Option<HealthReason>,
+    /// 010 research.md R10: why a channel whose check passed can't be played here.
+    pub cannot_play: Option<CannotPlay>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
@@ -187,6 +191,7 @@ mod tests {
             health_status: HealthStatus::Unknown,
             last_checked_at: None,
             health_reason: None,
+            cannot_play: None,
             has_logo: false,
             not_in_sources: false,
         };

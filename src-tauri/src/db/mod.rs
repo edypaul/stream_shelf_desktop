@@ -41,6 +41,7 @@ const BASE_MIGRATIONS: &[&str] = &[
     include_str!("migrations/0005_playback.sql"),
     include_str!("migrations/0006_playlists.sql"),
     include_str!("migrations/0007_tv_guide.sql"),
+    include_str!("migrations/0008_playability.sql"),
 ];
 
 /// Schema version whose migration needs the Rust back-fill hook (research.md R9).

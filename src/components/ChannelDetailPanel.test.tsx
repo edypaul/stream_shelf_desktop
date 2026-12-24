@@ -35,6 +35,7 @@ const toCard = (c: ChannelSummary): ChannelCard => ({
   lastCheckedAt: c.lastCheckedAt,
   healthReason: c.healthReason,
   failureKind: c.failureKind,
+  cannotPlay: null,
   hasLogo: false,
 });
 
@@ -87,7 +88,6 @@ function detailOf(channel: ChannelSummary): ChannelDetail {
 function backend(extra: Parameters<typeof mockSourcesBackend>[0] = {}) {
   const channels = [EURONEWS, PLAIN, GONE, NEW, OFF];
   return mockSourcesBackend({
-    ...extra,
     list_sources: () => [SOURCE],
     discover_channels: () => ({
       total: channels.length,
@@ -121,6 +121,8 @@ function backend(extra: Parameters<typeof mockSourcesBackend>[0] = {}) {
         hasLogo: false,
       },
     }),
+    // Last, so a test can replace any command.
+    ...extra,
   });
 }
 
@@ -333,5 +335,38 @@ describe("ChannelDetailPanel", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(cardButton("Gone TV")).toHaveTextContent("This channel is no longer in your sources");
     expect(cardButton("Gone TV")).toHaveFocus();
+  });
+});
+
+// 010 T025: a channel that can't be played here (specs/010 contracts/ui.md "Health label").
+describe("ChannelDetailPanel playability", () => {
+  beforeEach(() => {
+    resetDiscoverStore();
+    resetPlayerStore();
+    useScanStore.setState(initialScanState);
+    useSourcesStore.setState(initialSourcesState);
+  });
+
+  it("shows the label and its reason, updates the card, and still offers Play", async () => {
+    backend({
+      check_channel: () => ({
+        ...detailOf(PLAIN),
+        healthStatus: "healthy",
+        lastCheckedAt: NOW,
+        cannotPlay: "video_hevc",
+      }),
+    });
+    const { user } = renderRoute("/discover");
+    const panel = await openCard(user, "Plain TV");
+    await user.click(await within(panel).findByRole("button", { name: "Check again" }));
+    const health = within(panel).getByRole("region", { name: "Health" });
+    expect(await within(health).findByText("Working · Can't be played here")).toBeVisible();
+    expect(within(health).getByText("Uses H.265 (HEVC) video")).toBeVisible();
+    // Play is still offered (FR-015); the player names the format if it fails.
+    expect(within(panel).getByRole("button", { name: "Play" })).toBeEnabled();
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(cardButton("Plain TV")).toHaveAccessibleName(/Working · Can't be played here/);
   });
 });

@@ -14,7 +14,7 @@ use crate::errors::AppError;
 use crate::models::channel::{
     ChannelDetail, ChannelPage, ChannelSourceRef, ChannelSummary, Genre, HealthStatus, Language,
 };
-use crate::models::health::{FailureKind, HealthFilter, HealthReason};
+use crate::models::health::{CannotPlay, FailureKind, HealthFilter, HealthReason};
 use crate::models::import::{ImportReport, SkipCount};
 use crate::models::source::SourceFormat;
 use crate::validation::schedule;
@@ -365,9 +365,9 @@ pub fn apply_import_from(
 }
 
 const SUMMARY_COLUMNS: &str = "c.id, c.name, c.quality, c.notes, c.country_code, c.country_name,
-     c.health_status, c.last_checked_at, c.last_error, c.failure_kind";
+     c.health_status, c.last_checked_at, c.last_error, c.failure_kind, c.cannot_play";
 /// Number of columns in [`SUMMARY_COLUMNS`].
-const SUMMARY_LEN: usize = 10;
+const SUMMARY_LEN: usize = 11;
 
 fn languages_of(conn: &Connection, id: &str) -> rusqlite::Result<Vec<Language>> {
     let mut stmt =
@@ -419,6 +419,7 @@ fn summary_from_row(conn: &Connection, row: &Row<'_>) -> rusqlite::Result<Channe
             .get::<_, Option<String>>(9)?
             .as_deref()
             .and_then(FailureKind::parse),
+        cannot_play: CannotPlay::from_db(row.get(10)?),
         languages: languages_of(conn, &id)?,
         genres: genres_of(conn, &id)?,
         id,
@@ -605,7 +606,7 @@ pub struct PlaybackTarget {
 pub fn playback_target(conn: &Connection, channel_id: &str) -> Result<PlaybackTarget, AppError> {
     conn.query_row(
         "SELECT c.name, c.stream_url, c.stream_key, c.health_status, c.last_checked_at,
-                c.last_error, c.logo_url IS NOT NULL, s.enabled
+                c.last_error, c.logo_url IS NOT NULL, s.enabled, c.cannot_play
          FROM channels c JOIN sources s ON s.id = c.source_id
          WHERE c.id = ?1",
         [channel_id],
@@ -623,6 +624,7 @@ pub fn playback_target(conn: &Connection, channel_id: &str) -> Result<PlaybackTa
                         .get::<_, Option<String>>(5)?
                         .as_deref()
                         .and_then(HealthReason::parse),
+                    cannot_play: CannotPlay::from_db(r.get(8)?),
                     has_logo: r.get(6)?,
                     not_in_sources: false,
                 },

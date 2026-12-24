@@ -76,6 +76,7 @@ export function makeChannel(i: number, overrides: Partial<ChannelSummary> = {}):
     lastCheckedAt: null,
     healthReason: null,
     failureKind: null,
+    cannotPlay: null,
     ...overrides,
   };
 }

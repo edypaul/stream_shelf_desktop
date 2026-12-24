@@ -26,6 +26,7 @@ export const FILTERS: readonly { value: HealthFilter; label: string }[] = [
   { value: "all", label: "All" },
   { value: "unavailable", label: "Not working" },
   { value: "unknown", label: "Not checked yet" },
+  { value: "cannot_play", label: "Can't be played here" },
 ];
 
 /** The filter is kept for the session (not stored). */
@@ -62,6 +63,7 @@ function ChannelRowContent({ channel }: { channel: ChannelSummary }) {
           reason={channel.healthReason}
           failureKind={channel.failureKind}
           lastCheckedAt={channel.lastCheckedAt}
+          cannotPlay={channel.cannotPlay}
         />
       </span>
     </>

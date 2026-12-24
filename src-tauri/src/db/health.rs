@@ -7,7 +7,7 @@ use rusqlite::{Connection, params};
 
 use crate::errors::AppError;
 use crate::models::channel::HealthStatus;
-use crate::models::health::{CheckStage, FailureKind, HealthCheckEntry, HealthReason};
+use crate::models::health::{CannotPlay, CheckStage, FailureKind, HealthCheckEntry, HealthReason};
 use crate::models::scan::ChannelHealthUpdate;
 use crate::validation::schedule::{self, ScheduleInput};
 use crate::validation::{CheckOutcome, apply_recent_history};
@@ -185,7 +185,7 @@ pub fn record_results(
         // (`last_error`), Channel.failureKind, Channel.consecutiveFailures.
         let mut update = tx.prepare_cached(
             "UPDATE channels SET health_status = ?2, last_checked_at = ?3, last_error = ?4,
-                 failure_kind = ?5,
+                 failure_kind = ?5, cannot_play = ?6,
                  consecutive_failures = CASE WHEN ?2 = 'unavailable'
                                              THEN consecutive_failures + 1 ELSE 0 END
              WHERE id = ?1 AND source_id IN (SELECT id FROM sources WHERE enabled = 1)",
@@ -230,8 +230,20 @@ pub fn record_results(
                 let status = status_db(outcome.status);
                 let reason = outcome.reason.map(HealthReason::as_db);
                 let kind = outcome.failure_kind.map(FailureKind::as_db);
-                let changed =
-                    update.execute(params![id, status, result.checked_at, reason, kind])?;
+                // 010 data-model.md `channels.cannot_play`: the code on a pass, NULL on a fail.
+                let cannot_play = if outcome.status == HealthStatus::Unavailable {
+                    None
+                } else {
+                    outcome.cannot_play
+                };
+                let changed = update.execute(params![
+                    id,
+                    status,
+                    result.checked_at,
+                    reason,
+                    kind,
+                    cannot_play.map(CannotPlay::as_db)
+                ])?;
                 if changed == 0 {
                     continue; // removed, or its source was turned off
                 }
@@ -253,6 +265,7 @@ pub fn record_results(
                     last_checked_at: Some(result.checked_at.clone()),
                     reason: outcome.reason,
                     failure_kind: outcome.failure_kind,
+                    cannot_play,
                 });
             }
         }
@@ -311,7 +324,7 @@ pub fn stored_health(
     ids: &[String],
 ) -> Result<Vec<ChannelHealthUpdate>, AppError> {
     let mut stmt = conn.prepare_cached(
-        "SELECT c.health_status, c.last_checked_at, c.last_error, c.failure_kind
+        "SELECT c.health_status, c.last_checked_at, c.last_error, c.failure_kind, c.cannot_play
          FROM channels c JOIN sources s ON s.id = c.source_id
          WHERE c.id = ?1 AND s.enabled = 1",
     )?;
@@ -331,6 +344,7 @@ pub fn stored_health(
                     .get::<_, Option<String>>(3)?
                     .as_deref()
                     .and_then(FailureKind::parse),
+                cannot_play: CannotPlay::from_db(r.get(4)?),
             });
         }
     }

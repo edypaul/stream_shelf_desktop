@@ -27,7 +27,13 @@ export const HEALTH_CHOICES: readonly { value: HealthFilter; label: string }[] =
   { value: "playable", label: "Working & unstable" },
   { value: "unavailable", label: "Not working" },
   { value: "unknown", label: "Not checked yet" },
+  // 010 (specs/010 contracts/ui.md "Health filter").
+  { value: "cannot_play", label: "Can't be played here" },
 ];
+
+/** The facet count for a health choice (counts are keyed in camelCase). */
+const healthCount = (counts: DiscoverFacets["health"], value: HealthFilter): number =>
+  value === "cannot_play" ? counts.cannotPlay : counts[value];
 
 export const SORTS: readonly { value: DiscoverSort; label: string }[] = [
   { value: "name", label: "Name" },
@@ -351,7 +357,7 @@ export function FilterBar() {
             multi={false}
             options={HEALTH_CHOICES.map((h) => ({
               ...h,
-              count: facets ? facets.health[h.value] : null,
+              count: facets ? healthCount(facets.health, h.value) : null,
               selected: h.value === query.health,
             }))}
             onChoose={(value) => {

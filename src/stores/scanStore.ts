@@ -18,6 +18,7 @@ import {
 } from "../lib/tauri";
 import { useSettingsStore } from "./settingsStore";
 import { useSourcesStore } from "./sourcesStore";
+import { liveCannotPlay } from "../lib/health";
 
 export const NOTHING_DUE = "All channels were checked recently.";
 
@@ -29,6 +30,7 @@ export function patchChannel<
     lastCheckedAt: string | null;
     healthReason: ChannelHealthUpdate["reason"];
     failureKind: ChannelHealthUpdate["failureKind"];
+    cannotPlay: ChannelHealthUpdate["cannotPlay"];
   },
 >(channel: T, live: ReadonlyMap<string, ChannelHealthUpdate>): T {
   const u = live.get(channel.id);
@@ -39,6 +41,8 @@ export function patchChannel<
     lastCheckedAt: u.lastCheckedAt ?? channel.lastCheckedAt,
     healthReason: u.reason,
     failureKind: u.failureKind,
+    // 010: a "checking" marker keeps the stored label until the result.
+    cannotPlay: liveCannotPlay(u, channel.cannotPlay),
   };
 }
 
@@ -247,10 +251,11 @@ export const useScanStore = create<ScanState>()((set, get) => {
         const live = new Map(s.live);
         for (const u of updates) {
           const prev = live.get(u.channelId);
-          // A "checking" marker keeps the last known check time.
+          // A "checking" marker keeps the last known check time and playability.
           live.set(u.channelId, {
             ...u,
             lastCheckedAt: u.lastCheckedAt ?? prev?.lastCheckedAt ?? null,
+            cannotPlay: u.health === "checking" ? (prev?.cannotPlay ?? null) : u.cannotPlay,
           });
         }
         return { live };

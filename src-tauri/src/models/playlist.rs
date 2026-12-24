@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use super::channel::HealthStatus;
-use super::health::HealthReason;
+use super::health::{CannotPlay, HealthReason};
 
 /// One playlist as My Playlists lists it (data-model.md `Playlist`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
@@ -42,6 +42,8 @@ pub struct PlaylistEntry {
     pub health_status: Option<HealthStatus>,
     pub last_checked_at: Option<String>,
     pub health_reason: Option<HealthReason>,
+    /// 010 research.md R10: why a channel whose check passed can't be played here.
+    pub cannot_play: Option<CannotPlay>,
     pub source_name: Option<String>,
 }
 

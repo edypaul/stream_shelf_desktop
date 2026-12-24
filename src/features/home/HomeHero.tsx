@@ -9,6 +9,7 @@ import type { ChannelCard, HomeHero as Hero } from "../../lib/tauri";
 import { relativeTime } from "../../lib/time";
 import { useScanStore } from "../../stores/scanStore";
 import { usePlayerStore } from "../player/playerStore";
+import { liveCannotPlay } from "../../lib/health";
 
 const button =
   "inline-flex items-center gap-2 rounded-md px-4 py-2 text-sm font-semibold motion-safe:transition-colors";
@@ -29,6 +30,7 @@ export function HomeHero({
   const live = useScanStore((s) => s.live.get(card.id));
   const health = live?.health ?? card.healthStatus;
   const checkedAt = live?.lastCheckedAt ?? card.lastCheckedAt;
+  const cannotPlay = liveCannotPlay(live, card.cannotPlay);
   const label = hero.kind === "continue_watching" ? "Continue watching" : "Featured";
   const titleId = `home-hero-${card.id}`;
 
@@ -59,7 +61,7 @@ export function HomeHero({
           </h2>
           <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
             <span>{card.countryName ?? "Unknown country"}</span>
-            <HealthChip status={health} />
+            <HealthChip status={health} cannotPlay={cannotPlay} />
             {checkedAt && health !== "checking" && <CheckedAgo at={checkedAt} />}
             {hero.kind === "continue_watching" && <span>Played {relativeTime(hero.playedAt)}</span>}
           </p>

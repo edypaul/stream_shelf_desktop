@@ -218,6 +218,7 @@ impl AppState {
                     health_status: HealthStatus::Unknown,
                     last_checked_at: None,
                     health_reason: None,
+                    cannot_play: None,
                     has_logo: false,
                     not_in_sources: true,
                 };

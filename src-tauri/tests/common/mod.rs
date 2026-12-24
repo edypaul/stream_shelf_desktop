@@ -19,7 +19,7 @@ use std::time::Duration;
 use streamshelf_lib::db::health::{CheckResult, record_results};
 use streamshelf_lib::ingest::{ImportTarget, import_from_path};
 use streamshelf_lib::models::channel::HealthStatus;
-use streamshelf_lib::models::health::{CheckStage, FailureKind, HealthReason};
+use streamshelf_lib::models::health::{CannotPlay, CheckStage, FailureKind, HealthReason};
 use streamshelf_lib::models::import::ImportReport;
 use streamshelf_lib::models::playlist::PlaylistSummary;
 use streamshelf_lib::models::scan::{ChannelHealthUpdate, ScanStatus};
@@ -613,12 +613,14 @@ pub enum Check {
     Slow,
     /// Not working, confirmed.
     Fail,
+    /// 010: Working, but it can't be played here.
+    Unplayable(CannotPlay),
 }
 
 impl Check {
     pub fn outcome(self) -> CheckOutcome {
         let (status, stage, reason, failure_kind) = match self {
-            Check::Ok => (HealthStatus::Healthy, None, None, None),
+            Check::Ok | Check::Unplayable(_) => (HealthStatus::Healthy, None, None, None),
             Check::Slow => (HealthStatus::Degraded, None, Some(HealthReason::Slow), None),
             Check::Fail => (
                 HealthStatus::Unavailable,
@@ -634,6 +636,10 @@ impl Check {
             failure_kind,
             duration_ms: 100,
             time_to_media_ms: None,
+            cannot_play: match self {
+                Check::Unplayable(code) => Some(code),
+                _ => None,
+            },
         }
     }
 }

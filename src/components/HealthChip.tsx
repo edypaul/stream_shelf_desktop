@@ -1,6 +1,7 @@
 // Health chip (contracts/ui.md "Health display"): an icon and a text label for every state,
 // so meaning never depends on colour alone (FR-024).
 import {
+  Ban,
   CircleCheck,
   CircleDashed,
   CircleX,
@@ -8,7 +9,8 @@ import {
   TriangleAlert,
   type LucideIcon,
 } from "lucide-react";
-import { HEALTH_LABEL, healthReasonText } from "../lib/health";
+import { healthLabel, healthReasonText, showsCannotPlay } from "../lib/health";
+import type { CannotPlay } from "../lib/bindings/CannotPlay";
 import type { FailureKind, HealthReason, HealthStatus } from "../lib/tauri";
 import { absoluteTime, relativeTime } from "../lib/time";
 
@@ -33,21 +35,35 @@ type HealthProps = {
   reason?: HealthReason | null;
   failureKind?: FailureKind | null;
   lastCheckedAt?: string | null;
+  cannotPlay?: CannotPlay | null;
 };
 
-/** The chip alone: icon + label. */
-export function HealthChip({ status }: { status: HealthStatus }) {
-  const Icon = ICON[status];
+/** The chip alone: icon + label. A Working or Unstable channel that can't be played here
+ *  says so in text, with its own icon and a dashed border (specs/010 contracts/ui.md). */
+export function HealthChip({
+  status,
+  cannotPlay,
+}: {
+  status: HealthStatus;
+  cannotPlay?: CannotPlay | null;
+}) {
+  const unplayable = showsCannotPlay(status, cannotPlay);
+  const Icon = unplayable ? Ban : ICON[status];
   return (
     <span
-      className={`inline-flex shrink-0 items-center gap-1 rounded border px-1.5 py-0.5 text-xs leading-none ${STYLE[status]}`}
+      className={`inline-flex max-w-full items-center gap-1 rounded border px-1.5 py-0.5 text-xs ${
+        unplayable
+          ? "border-dashed border-text/70 leading-tight text-text forced-colors:border-dashed"
+          : `shrink-0 leading-none ${STYLE[status]}`
+      }`}
       data-health={status}
+      data-cannot-play={unplayable ? cannotPlay : undefined}
     >
       <Icon
         aria-hidden="true"
-        className={`h-3.5 w-3.5 ${status === "checking" ? "motion-safe:animate-spin" : ""}`}
+        className={`h-3.5 w-3.5 shrink-0 ${status === "checking" ? "motion-safe:animate-spin" : ""}`}
       />
-      {HEALTH_LABEL[status]}
+      {healthLabel(status, cannotPlay)}
     </span>
   );
 }
@@ -66,7 +82,7 @@ export function HealthSummary(props: HealthProps) {
   const reason = healthReasonText(props);
   return (
     <span className="inline-flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
-      <HealthChip status={props.status} />
+      <HealthChip status={props.status} cannotPlay={props.cannotPlay} />
       {reason && <span className="text-text">{reason}</span>}
       {props.lastCheckedAt && props.status !== "checking" && (
         <span className="text-muted">

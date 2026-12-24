@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use super::channel::HealthStatus;
-use super::health::{FailureKind, HealthReason};
+use super::health::{CannotPlay, FailureKind, HealthReason};
 
 /// Event payload version (contracts/events.md).
 pub const EVENT_VERSION: u8 = 1;
@@ -185,6 +185,8 @@ pub struct ChannelHealthUpdate {
     pub last_checked_at: Option<String>,
     pub reason: Option<HealthReason>,
     pub failure_kind: Option<FailureKind>,
+    /// 010 research.md R10: why a channel whose check passed can't be played here.
+    pub cannot_play: Option<CannotPlay>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
@@ -220,12 +222,14 @@ mod tests {
             health: HealthStatus::Checking,
             last_checked_at: None,
             reason: None,
-            failure_kind: None,
+            failure_kind: Some(FailureKind::Temporary),
+            cannot_play: Some(CannotPlay::VideoHevc),
         }]);
         let json = serde_json::to_value(ev).unwrap();
         assert_eq!(json["v"], 1);
         assert_eq!(json["updates"][0]["channelId"], "ch_1");
         assert_eq!(json["updates"][0]["health"], "checking");
+        assert_eq!(json["updates"][0]["cannotPlay"], "video_hevc");
     }
 
     #[test]

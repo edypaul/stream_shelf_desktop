@@ -600,6 +600,17 @@ impl StreamFormats {
     }
 }
 
+/// 010 research.md R8: the PAT and PMTs in `bytes` read so far, or `None` when they don't
+/// hold packet sync. Used by checks, which see the whole body at once.
+pub fn psi_in(bytes: &[u8]) -> Option<PsiReader> {
+    let SyncSearch::Found(at) = find_sync(bytes) else {
+        return None;
+    };
+    let mut psi = PsiReader::new();
+    PacketReader::new().push(&bytes[at..], |p| psi.push_packet(p));
+    Some(psi)
+}
+
 /// Reads PAT and PMTs from packets until the program can be chosen (R4).
 #[derive(Debug, Default)]
 pub struct PsiReader {

@@ -99,13 +99,15 @@ fn playlists_row(conn: &Connection) -> Result<Option<HomeRow>, AppError> {
 }
 
 /// The Featured channel (research.md R3): the first primary Working channel in Discover's
-/// Reliability order. Unstable channels are never featured.
+/// Reliability order. Unstable channels, and channels that can't be played here (010
+/// research.md R9), are never featured.
 fn featured(conn: &Connection) -> Result<Option<ChannelCard>, AppError> {
     Ok(conn
         .query_row(
             &format!(
                 "SELECT {CARD_COLUMNS} FROM channels c
                  WHERE c.is_primary = 1 AND c.health_status = 'healthy'
+                   AND c.cannot_play IS NULL
                  ORDER BY {RELIABILITY_ORDER} LIMIT 1"
             ),
             [],
@@ -131,13 +133,13 @@ fn genre_rows(conn: &Connection) -> Result<Vec<HomeRow>, AppError> {
                       ROW_NUMBER() OVER (PARTITION BY g.genre ORDER BY {RELIABILITY_ORDER}) AS rank
                FROM channels c JOIN channel_genres g ON g.channel_id = c.id
                WHERE c.is_primary = 1 AND c.health_status IN ('healthy', 'degraded')
-                 AND g.genre IN ({genres})) r
+                 AND c.cannot_play IS NULL AND g.genre IN ({genres})) r
          JOIN channels c ON c.id = r.channel_id
          WHERE r.rank <= {take}
          ORDER BY r.genre, r.rank"
     ))?;
     let ranked = stmt
-        .query_map([], |row| Ok((row.get::<_, String>(10)?, card(row)?)))?
+        .query_map([], |row| Ok((row.get::<_, String>(11)?, card(row)?)))?
         .collect::<Result<Vec<_>, _>>()?;
     Ok(HOME_GENRES
         .iter()
@@ -198,7 +200,7 @@ fn library(conn: &Connection) -> Result<LibrarySummary, AppError> {
     )?;
     let (channels, checked, playable, last_checked_at) = conn.query_row(
         "SELECT count(*), count(last_checked_at),
-                coalesce(sum(health_status IN ('healthy', 'degraded')), 0),
+                coalesce(sum(health_status IN ('healthy', 'degraded') AND cannot_play IS NULL), 0),
                 max(last_checked_at)
          FROM channels WHERE is_primary = 1",
         [],

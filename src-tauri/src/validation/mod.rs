@@ -16,10 +16,11 @@ use url::Url;
 
 use crate::discovery::stream_url;
 use crate::models::channel::HealthStatus;
-use crate::models::health::{CheckStage, FailureKind, HealthReason};
+use crate::models::health::{CannotPlay, CheckStage, FailureKind, HealthReason};
 use crate::net::Net;
 use crate::net::address::{self, AddressError};
 use crate::net::fetch::{FetchError, FetchOptions, FetchResponse, fetch_bounded};
+use crate::playback::ts;
 
 /// Most bytes read of a playlist or manifest (FR-003).
 pub const MANIFEST_CAP: usize = 2 * 1024 * 1024;
@@ -50,6 +51,9 @@ pub struct CheckOutcome {
     /// Start of the check (after waiting for a check slot on the server) to the first byte
     /// of media data.
     pub time_to_media_ms: Option<u32>,
+    /// 010 research.md R8: why a passing stream can't be played in the built-in player.
+    /// Always `None` for a failed check; health above is computed as before (FR-012).
+    pub cannot_play: Option<CannotPlay>,
 }
 
 /// The check was stopped; there is no result to store.
@@ -57,20 +61,73 @@ pub struct CheckOutcome {
 pub struct Cancelled;
 
 enum Attempt {
-    Pass { time_to_media: Duration },
+    Pass {
+        time_to_media: Duration,
+        cannot_play: Option<CannotPlay>,
+    },
     Fail(CheckStage, HealthReason),
     Cancelled,
+}
+
+/// Stop reading a sample once it is recognized media (a transport stream once its program
+/// table is read), or there are enough bytes to decide either way.
+fn sample_done(bytes: &[u8]) -> bool {
+    if sniff::is_media(bytes) {
+        return media_done(bytes);
+    }
+    sniff::enough_to_decide(bytes)
+}
+
+/// 010 research.md R8: what a passing media body says about playing it here. A transport
+/// stream is judged by R4's table when its program table was read; without one it counts as
+/// playable (nothing is guessed).
+pub fn cannot_play_media(body: &[u8]) -> Option<CannotPlay> {
+    if sniff::is_flv(body) {
+        return Some(CannotPlay::Flv);
+    }
+    let psi = ts::psi_in(body)?;
+    let formats = psi.formats().or_else(|| psi.formats_so_far())?;
+    match formats.decide() {
+        ts::Decision::Protected => Some(CannotPlay::Protected),
+        ts::Decision::UnsupportedVideo(_) => formats.video.map(|(_, codec)| video_code(codec)),
+        // Playable picture with unplayable sound plays with a note (R6); sound-only streams
+        // with nothing playable have no code of their own.
+        ts::Decision::Play { .. } | ts::Decision::Unsupported => None,
+    }
+}
+
+fn video_code(codec: ts::VideoCodec) -> CannotPlay {
+    match codec {
+        ts::VideoCodec::Hevc => CannotPlay::VideoHevc,
+        ts::VideoCodec::Mpeg2 => CannotPlay::VideoMpeg2,
+        ts::VideoCodec::Mpeg4 => CannotPlay::VideoMpeg4,
+        ts::VideoCodec::H264 | ts::VideoCodec::Other(_) => CannotPlay::VideoOther,
+    }
 }
 
 fn millis(d: Duration) -> u32 {
     u32::try_from(d.as_millis()).unwrap_or(u32::MAX)
 }
 
-/// Stop reading a first response once it is recognized media, or once it is clearly
-/// binary data that is not a playlist or manifest.
+/// 010 research.md R8: a transport stream reads on until its program table can be judged
+/// (still within the size cap and the deadline); other media stops at once.
+fn media_done(bytes: &[u8]) -> bool {
+    if !sniff::is_ts(bytes) {
+        return true;
+    }
+    match ts::find_sync(bytes) {
+        ts::SyncSearch::NotTs => true,
+        ts::SyncSearch::NeedMore => false,
+        ts::SyncSearch::Found(_) => ts::psi_in(bytes).is_some_and(|psi| psi.formats().is_some()),
+    }
+}
+
+/// Stop reading a first response once it is recognized media (a transport stream once its
+/// program table is read), or once it is clearly binary data that is not a playlist or
+/// manifest.
 fn first_response_done(bytes: &[u8]) -> bool {
     if sniff::is_media(bytes) {
-        return true;
+        return media_done(bytes);
     }
     bytes.len() >= sniff::SNIFF_BYTES && {
         let start = sniff::text_start(bytes);
@@ -94,6 +151,7 @@ impl Run<'_, '_> {
     ) -> Result<FetchResponse, Attempt> {
         let opts = FetchOptions {
             stop_when: Some(stop),
+            keep_on_timeout: Some(sniff::is_media),
             deadline: Some(self.deadline),
             ..FetchOptions::new(cap, self.ctx.timeout)
         };
@@ -112,17 +170,18 @@ impl Run<'_, '_> {
         }
     }
 
-    fn passed_at(&self, resp: &FetchResponse) -> Attempt {
+    fn passed_at(&self, resp: &FetchResponse, cannot_play: Option<CannotPlay>) -> Attempt {
         let at = resp.first_byte_at.unwrap_or_else(Instant::now);
         Attempt::Pass {
             time_to_media: at.saturating_duration_since(self.start),
+            cannot_play,
         }
     }
 
     /// Stage 5: fetch a segment and recognize its bytes.
     async fn sample(&self, url: &Url, encrypted: bool) -> Attempt {
         let resp = match self
-            .get(url, SAMPLE_CAP, CheckStage::Sample, sniff::enough_to_decide)
+            .get(url, SAMPLE_CAP, CheckStage::Sample, sample_done)
             .await
         {
             Ok(resp) => resp,
@@ -132,8 +191,10 @@ impl Run<'_, '_> {
             return Attempt::Fail(CheckStage::Sample, HealthReason::NotMedia);
         }
         // AES-128 segments cannot be sniffed; a non-empty success passes (research.md R3).
-        if encrypted || sniff::is_media(&resp.body) {
-            self.passed_at(&resp)
+        if encrypted {
+            self.passed_at(&resp, None)
+        } else if sniff::is_media(&resp.body) {
+            self.passed_at(&resp, cannot_play_media(&resp.body))
         } else {
             Attempt::Fail(CheckStage::Sample, HealthReason::NotMedia)
         }
@@ -172,9 +233,11 @@ impl Run<'_, '_> {
         };
         // Stage 4: media.
         if sniff::is_media(&resp.body) {
-            return self.passed_at(&resp);
+            return self.passed_at(&resp, cannot_play_media(&resp.body));
         }
         if hls::is_hls(&resp.body) {
+            // 010 research.md R8: a master offering only H.265 video can't play here.
+            let only_hevc = hls::only_hevc(&resp.body);
             let mut playlist = hls::parse(&resp.body, &resp.final_url);
             if let Ok(hls::Hls::Master { variant }) = &playlist {
                 let variant_resp = match self
@@ -190,7 +253,15 @@ impl Run<'_, '_> {
                 playlist = hls::parse(&variant_resp.body, &variant_resp.final_url);
             }
             return match playlist {
-                Ok(hls::Hls::Media { target, encrypted }) => self.sample(&target, encrypted).await,
+                Ok(hls::Hls::Media { target, encrypted }) => {
+                    with_code(self.sample(&target, encrypted).await, |code| {
+                        if only_hevc {
+                            Some(CannotPlay::VideoHevc)
+                        } else {
+                            code
+                        }
+                    })
+                }
                 Ok(hls::Hls::Master { .. }) | Err(hls::HlsError::Unsupported) => {
                     Attempt::Fail(CheckStage::Media, HealthReason::UnsupportedFormat)
                 }
@@ -201,7 +272,7 @@ impl Run<'_, '_> {
         }
         if dash::is_mpd(&resp.body) {
             return match dash::sample_url(&resp.body, &resp.final_url) {
-                Ok(url) => self.sample(&url, false).await,
+                Ok(url) => with_code(self.sample(&url, false).await, |_| Some(CannotPlay::Dash)),
                 Err(dash::DashError::Protected) => {
                     Attempt::Fail(CheckStage::Media, HealthReason::Protected)
                 }
@@ -227,6 +298,23 @@ impl Run<'_, '_> {
             () = tokio::time::sleep(self.ctx.retry_delay) => {}
         }
         self.attempt(raw).await
+    }
+}
+
+/// A pass's playability code, changed by `f`; failures are unchanged.
+fn with_code(
+    attempt: Attempt,
+    f: impl FnOnce(Option<CannotPlay>) -> Option<CannotPlay>,
+) -> Attempt {
+    match attempt {
+        Attempt::Pass {
+            time_to_media,
+            cannot_play,
+        } => Attempt::Pass {
+            time_to_media,
+            cannot_play: f(cannot_play),
+        },
+        other => other,
     }
 }
 
@@ -256,7 +344,10 @@ pub async fn check_stream(raw: &str, ctx: &CheckContext<'_>) -> Result<CheckOutc
     let duration_ms = millis(start.elapsed());
     Ok(match attempt {
         Attempt::Cancelled => return Err(Cancelled),
-        Attempt::Pass { time_to_media } => {
+        Attempt::Pass {
+            time_to_media,
+            cannot_play,
+        } => {
             let slow = time_to_media > ctx.timeout / 2;
             CheckOutcome {
                 status: if slow {
@@ -269,6 +360,7 @@ pub async fn check_stream(raw: &str, ctx: &CheckContext<'_>) -> Result<CheckOutc
                 failure_kind: None,
                 duration_ms,
                 time_to_media_ms: Some(millis(time_to_media)),
+                cannot_play,
             }
         }
         Attempt::Fail(stage, reason) => CheckOutcome {
@@ -278,6 +370,7 @@ pub async fn check_stream(raw: &str, ctx: &CheckContext<'_>) -> Result<CheckOutc
             failure_kind: reason.kind(),
             duration_ms,
             time_to_media_ms: None,
+            cannot_play: None,
         },
     })
 }
@@ -308,6 +401,7 @@ mod tests {
             failure_kind: None,
             duration_ms: 10,
             time_to_media_ms: Some(5),
+            cannot_play: None,
         }
     }
 
@@ -336,5 +430,61 @@ mod tests {
         assert!(!first_response_done(b"#EXTM3U\n"));
         assert!(!first_response_done(&[b'#'; 5000]));
         assert!(first_response_done(&[0x01; 5000]));
+    }
+
+    /// 010 T022: a transport stream reads past two packets until its program table.
+    #[test]
+    fn a_transport_stream_reads_on_until_its_program_table() {
+        use crate::playback::tsgen::{self, TsStream};
+        // Video packets first, then the PAT and PMT.
+        let mut s = TsStream::h264_aac();
+        let mut pk = tsgen::Packetizer::new();
+        let pes = tsgen::pes(0xE0, Some(90_000), &vec![1u8; 20 * 1024]);
+        let mut bytes = pk.packets(tsgen::VIDEO_PID, &pes, false, false);
+        assert!(sniff::is_media(&bytes));
+        assert!(
+            !first_response_done(&bytes),
+            "two packets are not enough any more"
+        );
+        bytes.extend(s.seconds(1.0));
+        assert!(
+            first_response_done(&bytes),
+            "done once the PMT and a picture are read"
+        );
+        assert_eq!(cannot_play_media(&bytes), None);
+
+        for (stream_type, code) in [
+            (tsgen::st::HEVC, CannotPlay::VideoHevc),
+            (tsgen::st::MPEG2_VIDEO, CannotPlay::VideoMpeg2),
+            (tsgen::st::MPEG4_VIDEO, CannotPlay::VideoMpeg4),
+        ] {
+            let bytes = TsStream::video_aac(stream_type).seconds(1.0);
+            assert_eq!(cannot_play_media(&bytes), Some(code));
+        }
+        let mut scrambled = TsStream::h264_aac();
+        scrambled.scrambled = true;
+        assert_eq!(
+            cannot_play_media(&scrambled.seconds(1.0)),
+            Some(CannotPlay::Protected)
+        );
+        let mut dolby = TsStream::new(vec![
+            tsgen::Es::new(tsgen::st::H264, tsgen::VIDEO_PID),
+            tsgen::Es::new(tsgen::st::AC3, tsgen::AUDIO_PID),
+        ]);
+        assert_eq!(
+            cannot_play_media(&dolby.seconds(1.0)),
+            None,
+            "plays with a note"
+        );
+
+        // Other media stops at once, as before.
+        assert!(first_response_done(&[
+            0xFF, 0xF1, 0x50, 0x80, 0x02, 0x1F, 0xFC
+        ]));
+        assert_eq!(
+            cannot_play_media(b"FLV\x01\x05\x00\x00\x00\x09"),
+            Some(CannotPlay::Flv)
+        );
+        assert_eq!(cannot_play_media(&[0xFF, 0xFB, 0x90, 0x64]), None);
     }
 }

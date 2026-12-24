@@ -78,3 +78,32 @@ describe("HealthSummary", () => {
     expect(screen.queryByText(/checked .* ago/i)).not.toBeInTheDocument();
   });
 });
+
+// 010 T025: "Can't be played here" (specs/010 contracts/ui.md "Health label").
+describe("HealthChip that can't be played here", () => {
+  it("adds the text, its own icon and a dashed border for Working and Unstable", () => {
+    for (const [status, label] of [
+      ["healthy", "Working · Can't be played here"],
+      ["degraded", "Unstable · Can't be played here"],
+    ] as const) {
+      const { container, unmount } = render(<HealthChip status={status} cannotPlay="video_hevc" />);
+      const chip = screen.getByText(label);
+      expect(chip).toHaveClass("border-dashed");
+      expect(chip.textContent).toBe(label);
+      expect(container.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+      unmount();
+    }
+  });
+
+  it("is a plain label for other states, and without a code", () => {
+    render(<HealthChip status="unavailable" cannotPlay="dash" />);
+    expect(screen.getByText("Not working")).not.toHaveClass("border-dashed");
+    render(<HealthChip status="healthy" cannotPlay={null} />);
+    expect(screen.getByText("Working")).not.toHaveClass("border-dashed");
+  });
+
+  it("the summary carries it too", () => {
+    render(<HealthSummary status="healthy" cannotPlay="flv" />);
+    expect(screen.getByText("Working · Can't be played here")).toBeVisible();
+  });
+});

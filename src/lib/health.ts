@@ -1,5 +1,7 @@
 // Health wording (specs/003-stream-validation-scan/contracts/ui.md "Health display",
 // research.md R4). Never "guaranteed", "live" or "online" (constitution Principle III).
+import type { CannotPlay } from "./bindings/CannotPlay";
+import type { ChannelHealthUpdate } from "./bindings/ChannelHealthUpdate";
 import type { FailureKind } from "./bindings/FailureKind";
 import type { HealthStatus } from "./bindings/HealthStatus";
 import type { HealthReason } from "./bindings/HealthReason";
@@ -36,6 +38,39 @@ export const REASON_TEXT: Record<HealthReason, string> = {
 };
 
 export const MAY_BE_TEMPORARY = "May be temporary";
+
+/** 010 (specs/010 research.md R10): the label suffix for a channel that can't be played here. */
+export const CANNOT_PLAY_LABEL = "Can't be played here";
+
+/** Mirrors `CannotPlay::user_text` in src-tauri/src/models/health.rs. */
+export const CANNOT_PLAY_TEXT: Record<CannotPlay, string> = {
+  dash: "DASH stream",
+  flv: "FLV stream",
+  video_hevc: "Uses H.265 (HEVC) video",
+  video_mpeg2: "Uses MPEG-2 video",
+  video_mpeg4: "Uses MPEG-4 video",
+  video_other: "Uses a video format StreamShelf can't play",
+  protected: "Protected stream",
+};
+
+/** Whether the label shows "Can't be played here": only for Working and Unstable. */
+export const showsCannotPlay = (
+  status: HealthStatus,
+  cannotPlay: CannotPlay | null | undefined,
+): cannotPlay is CannotPlay => !!cannotPlay && (status === "healthy" || status === "degraded");
+
+/** The full health label: "Working · Can't be played here" when it applies. */
+export const healthLabel = (status: HealthStatus, cannotPlay?: CannotPlay | null): string =>
+  showsCannotPlay(status, cannotPlay)
+    ? `${HEALTH_LABEL[status]} · ${CANNOT_PLAY_LABEL}`
+    : HEALTH_LABEL[status];
+
+/** The playability code after a live health update: a "checking" marker keeps the stored one. */
+export const liveCannotPlay = (
+  update: ChannelHealthUpdate | undefined,
+  stored: CannotPlay | null | undefined,
+): CannotPlay | null =>
+  update && update.health !== "checking" ? update.cannotPlay : (stored ?? null);
 
 /** The reason line: "Timed out · May be temporary". Empty for Working and unchecked. */
 export function healthReasonText(h: {

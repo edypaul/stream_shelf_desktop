@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use super::channel::{Genre, HealthStatus};
-use super::health::{FailureKind, HealthFilter, HealthReason};
+use super::health::{CannotPlay, FailureKind, HealthFilter, HealthReason};
 use crate::errors::AppError;
 
 /// Characters of search text used; the rest is ignored (FR-005).
@@ -89,6 +89,8 @@ pub struct ChannelCard {
     pub last_checked_at: Option<String>,
     pub health_reason: Option<HealthReason>,
     pub failure_kind: Option<FailureKind>,
+    /// 010 research.md R10: why a channel whose check passed can't be played here.
+    pub cannot_play: Option<CannotPlay>,
     /// A logo address is stored (the address itself is never sent).
     pub has_logo: bool,
 }
@@ -125,6 +127,8 @@ pub struct HealthCounts {
     pub all: u32,
     pub unavailable: u32,
     pub unknown: u32,
+    /// 010: Working or Unstable channels that can't be played here.
+    pub cannot_play: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]

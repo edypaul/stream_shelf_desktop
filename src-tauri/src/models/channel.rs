@@ -5,7 +5,7 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use super::health::{FailureKind, HealthCheckEntry, HealthReason};
+use super::health::{CannotPlay, FailureKind, HealthCheckEntry, HealthReason};
 
 /// Fixed genre set (data-model.md `channel_genres.genre`; product spec §5).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
@@ -126,6 +126,8 @@ pub struct ChannelSummary {
     pub health_reason: Option<HealthReason>,
     /// data-model.md `Channel.failureKind`.
     pub failure_kind: Option<FailureKind>,
+    /// 010 research.md R10: why a channel whose check passed can't be played here.
+    pub cannot_play: Option<CannotPlay>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
@@ -208,6 +210,7 @@ mod tests {
                 last_checked_at: None,
                 health_reason: None,
                 failure_kind: None,
+                cannot_play: None,
             },
             original_name: "CNN HD".into(),
             group_title: None,

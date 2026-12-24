@@ -18,7 +18,7 @@ pub(crate) fn id3_len(b: &[u8]) -> Option<usize> {
     }
 }
 
-fn is_ts(b: &[u8]) -> bool {
+pub(crate) fn is_ts(b: &[u8]) -> bool {
     let start = id3_len(b).unwrap_or(0);
     b.len() > start + 188 && b[start] == 0x47 && b[start + 188] == 0x47
 }
@@ -32,7 +32,7 @@ fn is_webm(b: &[u8]) -> bool {
     b.starts_with(&[0x1A, 0x45, 0xDF, 0xA3])
 }
 
-fn is_flv(b: &[u8]) -> bool {
+pub(crate) fn is_flv(b: &[u8]) -> bool {
     b.starts_with(b"FLV")
 }
 

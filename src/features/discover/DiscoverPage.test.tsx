@@ -34,6 +34,7 @@ function card(i: number, name: string, overrides: Partial<ChannelCard> = {}): Ch
     lastCheckedAt: NOW,
     healthReason: null,
     failureKind: null,
+    cannotPlay: null,
     hasLogo: false,
     ...overrides,
   };
@@ -216,6 +217,7 @@ describe("DiscoverPage", () => {
           lastCheckedAt: NOW,
           reason: "timeout",
           failureKind: "temporary",
+          cannotPlay: null,
         },
       ]);
     });

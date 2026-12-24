@@ -38,6 +38,7 @@ export function makeEntry(i: number, overrides: Partial<PlaylistEntry> = {}): Pl
     healthStatus: "healthy",
     lastCheckedAt: NOW,
     healthReason: null,
+    cannotPlay: null,
     sourceName: "My list",
     ...overrides,
   };
@@ -210,6 +211,7 @@ export function mockPlaylistsBackend(
           healthStatus: "unknown",
           lastCheckedAt: null,
           healthReason: null,
+          cannotPlay: null,
           hasLogo: false,
           notInSources: entry?.channelId === null,
         },
