@@ -197,8 +197,8 @@ and stops downloading within 2 seconds of closing.
 - **FR-004**: The app MUST keep memory use bounded while a transport stream plays, however long
   it plays, and MUST stop reading from the server within 2 seconds of the player closing, another
   channel starting, or playback failing.
-- **FR-005**: Transport-stream playback MUST be live only: no seek bar position beyond the live
-  edge, and resuming after pause returns to the live edge.
+- **FR-005**: Transport-stream playback MUST be live only: no seeking back beyond the short live
+  buffer, and resuming after pause returns to the live edge.
 - **FR-006**: A stalled transport stream MUST get one automatic reconnect, then "The stream
   stopped" with **Try again**, as for HLS (005 FR-011). Going offline MUST show "No internet
   connection" and MUST NOT change the channel's health.
@@ -261,8 +261,8 @@ and stops downloading within 2 seconds of closing.
   (for example H.264, H.265, MPEG-2 video; AAC, MPEG audio, AC-3), used to decide playability and
   to word messages. Not stored per channel beyond the check result below.
 - **Playability** (per channel, from its latest check): playable, or not playable with a reason
-  (DASH, FLV, unsupported video format with its name, protected, other). Stored with the check
-  result alongside health; absent for channels not yet checked by this version.
+  (DASH, FLV, unsupported video format with its name, protected, another video format). Stored
+  with the check result alongside health; absent for channels not yet checked by this version.
 - **Playback session**: unchanged from 005 (one at a time, exists only while the player is open),
   with the new kind and a possible "sound can't be played" note.
 

@@ -47,6 +47,9 @@ Decisions for [plan.md](plan.md). Each has the decision, why, and what else was 
     **≤ 36 MB** per session, normally a few MB.
 - **Rationale**: hls.js plays segments that start at random-access points without glitches; 2 s
   segments give a start-up near HLS's (SC-001) and a live delay of about 6–10 s.
+- **Tradeoff**: above about 24 Mbit/s the 6 MB cap is reached before 2 s, so some cuts fall
+  between keyframes and may show a brief glitch. Such bitrates are rare for these channels; the
+  cap stays at 6 MB to keep the 36 MB memory bound.
 - **Alternatives considered**: fixed byte-size cuts (split pictures cause visible errors);
   longer segments (slower start, more memory).
 
@@ -70,9 +73,10 @@ Decisions for [plan.md](plan.md). Each has the decision, why, and what else was 
 ## R4 — Recognising a transport stream and its formats
 
 - **Decision**:
-  - Recognition uses the existing sniff rule (two sync bytes 188 bytes apart, after an optional
-    ID3 tag), never the address or `Content-Type`. 192- and 204-byte packets are not accepted
-    (generic unsupported message).
+  - Recognition looks at the data only, never the address or `Content-Type`: after an optional
+    ID3 tag, the first 8 KB are scanned for three sync bytes (`0x47`) 188 bytes apart; parsing
+    starts at the first of them, so junk or a cut packet before it is skipped (spec edge case).
+    192- and 204-byte packets are not accepted (generic unsupported message).
   - `start_playback` keeps reading until the PAT and the first program's PMT are parsed, up to
     2 MB or the start time limit. No PMT → `unsupported`.
   - Program choice: the first program with playable video; else the first with playable audio
@@ -96,7 +100,7 @@ Decisions for [plan.md](plan.md). Each has the decision, why, and what else was 
   - Scrambled packets (transport scrambling bits set) on the chosen video or audio → `protected`.
   - A change of video type in a later PMT ends playback with the video message (edge case).
 - **Risk**: MP2 audio (layer II) depends on the web engine decoding it inside fragmented MP4.
-  Task T-verify checks it on Windows 10 and 11; if it fails, MP2 moves to "audio not playable"
+  Task T021 checks it on Windows 10 and 11; if it fails, MP2 moves to "audio not playable"
   in this table and in the check (R8), with no other change.
 - **Rationale**: the decision is made before playing, so unplayable streams get their specific
   message within the start time (SC-005) instead of a black screen.
@@ -120,7 +124,9 @@ Decisions for [plan.md](plan.md). Each has the decision, why, and what else was 
   - `live_audio`, and `live_ts` with no video, show the sound-only view.
   - A playable picture with unplayable sound: the start result carries a `soundNote` (for
     example "AC-3 (Dolby Digital) audio"), shown as a non-blocking note in the player, announced
-    politely; the audio track is not offered to the engine.
+    politely; the audio track is not offered to the engine: each segment carries a rewritten
+    PMT listing only the chosen video and playable audio streams (CRC-32 recomputed), and the
+    unplayable audio packets are dropped.
   - Stall and reconnect: unchanged (005 R9). The gateway marks a stalled or ended upstream as
     `stream_stopped`, and the playlist then answers an error, which the player already handles.
 - **Rationale**: reuses the player's state machine; the only new UI is the note.
@@ -132,6 +138,9 @@ Decisions for [plan.md](plan.md). Each has the decision, why, and what else was 
   Advice: "StreamShelf can play H.264 video with AAC or MP3 sound." Actions: Check again, Close.
   The generic `unsupported` advice becomes "StreamShelf can play HLS streams, MPEG-TS streams and
   common MP4 or WebM video."
+  The HLS start path uses the same reason: a master playlist whose variants all declare only
+  HEVC codecs (`hvc1`, `hev1`, the R8 rule) fails with `unsupported_video` and
+  "H.265 (HEVC) video", so the label and the player's message agree.
 - **Rationale**: one new reason covers every codec case; the name comes from R4's table.
 
 ## R8 — What checks record about playability
@@ -147,6 +156,10 @@ Decisions for [plan.md](plan.md). Each has the decision, why, and what else was 
     `video_hevc`; a sampled transport-stream segment is judged as above when its PMT is in the
     sample.
   - DASH → `dash`; FLV → `flv`. MP3, ADTS, MP4, WebM → playable.
+  - Deliberate difference: a scrambled transport stream stays Working with "Can't be played
+    here (Protected)", while a DRM-protected HLS stream stays "Not working: Protected" as it is
+    today. FR-012 forbids changing how health is computed; unifying the two would be a separate
+    health-rule change.
 - **Cost**: at most the bytes until the PMT (usually under 200 KB) beyond today's two packets;
   per-host limits, spacing and backoff unchanged.
 
