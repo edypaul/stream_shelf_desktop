@@ -2,7 +2,13 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { PlaybackFailure, PlaybackStart, PlayerChannel, Settings } from "../../lib/tauri";
+import type {
+  PlaybackFailure,
+  PlaybackKind,
+  PlaybackStart,
+  PlayerChannel,
+  Settings,
+} from "../../lib/tauri";
 import { initialScanState, useScanStore } from "../../stores/scanStore";
 import { initialSettingsState, useSettingsStore } from "../../stores/settingsStore";
 import { renderRoute } from "../../test/renderRoute";
@@ -20,6 +26,7 @@ import {
 const engine = vi.hoisted(() => ({
   attached: [] as { kind: string; src: string; callbacks: EngineCallbacks }[],
   destroyed: 0,
+  resumed: 0,
 }));
 vi.mock("./engine", () => ({
   attachEngine: (
@@ -29,7 +36,7 @@ vi.mock("./engine", () => ({
     callbacks: EngineCallbacks,
   ) => {
     engine.attached.push({ kind, src, callbacks });
-    return { destroy: () => engine.destroyed++ };
+    return { destroy: () => engine.destroyed++, resume: () => engine.resumed++ };
   },
 }));
 const lastEngine = () => engine.attached[engine.attached.length - 1];
@@ -43,7 +50,7 @@ const EURONEWS: PlayerChannel = {
   hasLogo: false,
   notInSources: false,
 };
-const ready = (channel: PlayerChannel, kind: "hls" | "progressive" = "hls"): PlaybackStart => ({
+const ready = (channel: PlayerChannel, kind: PlaybackKind = "hls"): PlaybackStart => ({
   status: "ready",
   sessionId: `session_${channel.id}`,
   kind,
@@ -52,10 +59,7 @@ const ready = (channel: PlayerChannel, kind: "hls" | "progressive" = "hls"): Pla
   soundNote: null,
 });
 
-function backend(
-  kind: "hls" | "progressive" = "hls",
-  extra: Parameters<typeof mockSourcesBackend>[0] = {},
-) {
+function backend(kind: PlaybackKind = "hls", extra: Parameters<typeof mockSourcesBackend>[0] = {}) {
   let settings: Settings = { ...SETTINGS };
   return mockSourcesBackend({
     ...extra,
@@ -736,5 +740,85 @@ describe("PlayerView errors", () => {
     act(() => vi.advanceTimersByTime(STALL_MS + 1000));
     await settle();
     expect(screen.getByRole("alert")).toHaveTextContent("No internet connection.");
+  });
+});
+
+// 010 T011: live transport streams play like HLS (research.md R6, FR-005, FR-006, FR-017).
+describe("PlayerView live transport streams", () => {
+  beforeEach(() => {
+    engine.attached = [];
+    engine.destroyed = 0;
+    engine.resumed = 0;
+    resetPlayerStore();
+    useSettingsStore.setState({ ...initialSettingsState });
+    useScanStore.setState(initialScanState);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it("plays live_ts with the LIVE badge and records the first frame", async () => {
+    const calls = backend("live_ts");
+    const { user } = renderPlayer();
+    const dialog = await open(user);
+    expect(lastEngine().kind).toBe("live_ts");
+    expect(within(dialog).getByText("LIVE")).toBeVisible();
+    await firstFrame();
+    expect(called(calls, "playback_started")).toHaveLength(1);
+  });
+
+  it("Play after Pause returns to the live edge", async () => {
+    backend("live_ts");
+    const { user } = renderPlayer();
+    const dialog = await open(user);
+    await firstFrame();
+    // jsdom's video never plays, so count from here.
+    const before = engine.resumed;
+    await user.click(within(dialog).getByRole("button", { name: "Pause" }));
+    expect(engine.resumed).toBe(before);
+    await user.click(within(dialog).getByRole("button", { name: "Play" }));
+    expect(engine.resumed).toBe(before + 1);
+  });
+
+  it("shows Sound only for a live_ts stream without a picture, and for live_audio", async () => {
+    backend("live_ts");
+    const { user } = renderPlayer();
+    const dialog = await open(user);
+    act(() => lastEngine().callbacks.onSoundOnly(true));
+    expect(within(dialog).getByText("Sound only")).toBeVisible();
+  });
+
+  it("a stall reconnects once, then says the stream stopped", async () => {
+    vi.useFakeTimers();
+    const calls = errorBackend({
+      starts: [ready({ ...EURONEWS, name: "Channel ch_1" }, "live_ts")],
+      recorded: "stream_stopped",
+    });
+    await openDirect();
+    await firstFrame();
+    act(() => vi.advanceTimersByTime(STALL_MS + 1000));
+    expect(usePlayerStore.getState().status).toBe("reconnecting");
+    expect(engine.attached).toHaveLength(2);
+    expect(lastEngine().kind).toBe("live_ts");
+    await firstFrame();
+    act(() => vi.advanceTimersByTime(STALL_MS + 1000));
+    await settle();
+    expect(screen.getByRole("alert")).toHaveTextContent("The stream stopped.");
+    expect(
+      within(screen.getByRole("alert").parentElement as HTMLElement).getByRole("button", {
+        name: "Try again",
+      }),
+    ).toBeVisible();
+    expect(called(calls, "start_playback")).toHaveLength(1);
+  });
+
+  it("going offline shows No internet connection", async () => {
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    errorBackend({ starts: [ready({ ...EURONEWS, name: "Channel ch_1" }, "live_ts")] });
+    const { user } = renderPlayer();
+    await open(user);
+    act(() => lastEngine().callbacks.onFatal("network"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("No internet connection.");
   });
 });

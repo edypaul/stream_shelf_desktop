@@ -22,7 +22,7 @@ import { HEALTH_LABEL } from "../../lib/health";
 import { checkChannel, errorMessage } from "../../lib/tauri";
 import { relativeTime } from "../../lib/time";
 import { useScanStore } from "../../stores/scanStore";
-import { attachEngine } from "./engine";
+import { attachEngine, type Engine } from "./engine";
 import { ACTION_LABEL, FAILURES, actionsFor, type FailureAction } from "./failures";
 import { usePlayerStore } from "./playerStore";
 
@@ -163,6 +163,7 @@ export function PlayerView() {
   // The engine follows the session: a new `src` replaces it, closing destroys it.
   // A reconnect bumps `attempt`, which loads the session again from the live edge.
   const { src, kind, attempt, markPlaying, engineFailed, setSoundOnly, stall } = s;
+  const engineRef = useRef<Engine | null>(null);
   useEffect(() => {
     const video = videoRef.current;
     if (!open || !video || !src || !kind) return;
@@ -171,7 +172,11 @@ export function PlayerView() {
       onFatal: engineFailed,
       onSoundOnly: setSoundOnly,
     });
-    return () => engine.destroy();
+    engineRef.current = engine;
+    return () => {
+      engineRef.current = null;
+      engine.destroy();
+    };
   }, [open, src, kind, attempt, markPlaying, engineFailed, setSoundOnly]);
 
   // Stall watchdog (research.md R9): playing, yet the position has not moved for 8 s.
@@ -197,7 +202,11 @@ export function PlayerView() {
     const video = videoRef.current;
     if (!video) return;
     if (s.status === "paused") video.pause();
-    else if (s.status === "playing" && video.paused) void video.play().catch(() => {});
+    else if (s.status === "playing" && video.paused) {
+      // A live transport stream or radio resumes at the live edge (specs/010 FR-005).
+      if (engineRef.current) engineRef.current.resume();
+      else void video.play().catch(() => {});
+    }
   }, [s.status]);
 
   useEffect(() => {
@@ -382,7 +391,7 @@ export function PlayerView() {
                 />
               </span>
             )}
-            {s.kind === "hls" && (
+            {(s.kind === "hls" || s.kind === "live_ts" || s.kind === "live_audio") && (
               <span
                 className={`${canAdd ? "" : "ml-auto "}rounded border border-white/70 px-1.5 py-0.5 text-xs font-bold tracking-wide`}
               >

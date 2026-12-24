@@ -243,6 +243,10 @@ pub struct LiveResponse {
     /// The URL that answered, after redirects. Never logged or shown.
     pub final_url: Url,
     pub content_type: Option<String>,
+    /// `Content-Length`, when sent (a progressive file is detected from the same answer).
+    pub content_length: Option<u64>,
+    /// `Accept-Ranges` (for example `bytes`).
+    pub accept_ranges: Option<String>,
     pub reader: LiveReader,
 }
 
@@ -324,6 +328,8 @@ pub async fn open_live(
             return Ok(LiveResponse {
                 status: status.as_u16(),
                 content_type: header(&resp, CONTENT_TYPE),
+                content_length: resp.content_length(),
+                accept_ranges: header(&resp, ACCEPT_RANGES),
                 final_url: current,
                 reader: LiveReader {
                     response: Some(resp),

@@ -1,6 +1,7 @@
 // The media engine behind the player (specs/005-channel-playback research.md R1, R9): hls.js
-// on Media Source Extensions for HLS, the native <video> element for progressive MP4 and
-// WebM. Every URL it loads is a stream-scheme URL from the gateway; it never sees a stream
+// on Media Source Extensions for HLS and for the live playlists the gateway builds from
+// transport streams and radio (specs/010 research.md R1, R6), the native <video> element for
+// progressive MP4 and WebM. Every URL it loads is a stream-scheme URL from the gateway; it never sees a stream
 // address. Tests mock this module (jsdom has no media pipeline). hls.js is loaded on first
 // use, so it stays out of the app's main bundle.
 import type Hls from "hls.js";
@@ -21,7 +22,17 @@ export type EngineCallbacks = {
 
 export type Engine = {
   destroy: () => void;
+  /** Play again after a pause: live transport streams and radio jump to the live edge
+   *  (specs/010 FR-005); other kinds go on where they paused. */
+  resume: () => void;
 };
+
+/** Kinds served as a live playlist built by the gateway (specs/010 research.md R6). */
+const isGatewayLive = (kind: PlaybackKind) => kind === "live_ts" || kind === "live_audio";
+
+/** Live settings for gateway playlists: start two segments from the edge, keep little behind
+ *  and ahead (specs/010 research.md R6). */
+const LIVE_CONFIG = { liveSyncDurationCount: 2, backBufferLength: 10, maxBufferLength: 20 };
 
 /** Two retries per playlist, key or fragment, so a failure shows within the 15 s limit (R9). */
 function policy(timeoutMs: number): LoadPolicy {
@@ -80,7 +91,7 @@ export function attachEngine(
     play();
   };
 
-  if (kind === "hls") {
+  if (kind === "hls" || isGatewayLive(kind)) {
     import("hls.js").then(
       ({ default: HlsJs }) => {
         if (destroyed) return;
@@ -97,6 +108,7 @@ export function attachEngine(
           playlistLoadPolicy: policy(10_000),
           keyLoadPolicy: policy(8_000),
           fragLoadPolicy: policy(20_000),
+          ...(isGatewayLive(kind) ? LIVE_CONFIG : {}),
         });
         instance.on(HlsJs.Events.ERROR, (_event, data) => {
           if (!data.fatal) return;
@@ -119,6 +131,11 @@ export function attachEngine(
   }
 
   return {
+    resume() {
+      const edge = isGatewayLive(kind) ? hls?.liveSyncPosition : null;
+      if (typeof edge === "number" && Number.isFinite(edge)) video.currentTime = edge;
+      play();
+    },
     destroy() {
       destroyed = true;
       video.removeEventListener("playing", onPlaying);

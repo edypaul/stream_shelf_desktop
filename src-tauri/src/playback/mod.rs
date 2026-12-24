@@ -25,9 +25,11 @@ use url::Url;
 
 use crate::models::playback::{PlaybackFailure, PlaybackKind};
 use crate::net::Net;
-use crate::net::fetch::{self, FetchError, FetchOptions};
+use crate::net::fetch::{self, FetchError, FetchResponse, LiveError, LiveOptions, LiveReader};
 use crate::validation::MANIFEST_CAP;
+use live::LiveSession;
 use rewrite::ResourceKind;
+use segmenter::{Segmenter, TsProgram};
 
 /// Origin of the `stream` scheme as the webview sees it: Windows (WebView2) serves custom
 /// schemes as `http://<scheme>.localhost`, other platforms as `<scheme>://localhost`.
@@ -107,6 +109,8 @@ pub struct NewSession {
     pub media_type: &'static str,
     /// Length of a progressive file.
     pub total_len: Option<u64>,
+    /// 010: the live session of a `live_ts` or `live_audio` start.
+    pub live: Option<Arc<LiveSession>>,
 }
 
 /// data-model.md `PlaybackSession`: at most one exists (FR-005).
@@ -131,9 +135,16 @@ pub struct Session {
     resources: Mutex<Resources>,
     first_body: Mutex<Option<Vec<u8>>>,
     failures: Mutex<Failures>,
+    /// 010: the live playlist and segments of a `live_ts` or `live_audio` session.
+    live: Option<Arc<LiveSession>>,
 }
 
 impl Session {
+    /// The live session, for kinds `live_ts` and `live_audio`.
+    pub fn live(&self) -> Option<&Arc<LiveSession>> {
+        self.live.as_ref()
+    }
+
     /// The number for `url`, adding it if new. The same address keeps its number.
     pub fn add_resource(&self, url: Url, kind: ResourceKind) -> u64 {
         lock(&self.resources).add(url, kind)
@@ -270,6 +281,7 @@ impl PlaybackService {
             resources: Mutex::new(Resources::default()),
             first_body: Mutex::new(None),
             failures: Mutex::new(Failures::default()),
+            live: new.live,
         });
         let kind = match new.kind {
             PlaybackKind::Hls => ResourceKind::Playlist,
@@ -352,15 +364,59 @@ impl PlaybackService {
     ) -> Result<Arc<Session>, StartError> {
         let url = Url::parse(&req.address)
             .map_err(|_| StartError::Failed(PlaybackFailure::Unsupported))?;
-        let opts = FetchOptions {
-            stop_when: Some(detect::enough_to_decide),
-            ungated: true,
-            ..FetchOptions::new(MANIFEST_CAP, req.timeout)
+        // 010 research.md R3: one connection, opened under the gateway rules, decides the
+        // kind; for a live stream the same connection then feeds the session. Everything up
+        // to the decision fits in the Network timeout, as before.
+        let deadline = Instant::now() + req.timeout;
+        let options = LiveOptions {
+            timeout: req.timeout,
+            idle_limit: live::LIVE_IDLE_LIMIT,
         };
-        let resp = match fetch::fetch_bounded(net, &url, &opts, &ticket.token).await {
-            Ok(resp) => resp,
-            Err(FetchError::Cancelled) => return Err(StartError::Cancelled),
-            Err(err) => return Err(StartError::Failed(detect::failure_for_error(err))),
+        let opened = tokio::time::timeout_at(
+            deadline,
+            fetch::open_live(net, &url, &options, &ticket.token),
+        )
+        .await;
+        let mut opened = match opened {
+            Err(_) => return Err(StartError::Failed(PlaybackFailure::NoAnswer)),
+            Ok(Err(FetchError::Cancelled)) => return Err(StartError::Cancelled),
+            Ok(Err(err)) => return Err(StartError::Failed(detect::failure_for_error(err))),
+            Ok(Ok(opened)) => opened,
+        };
+        if !(200..300).contains(&opened.status) {
+            return Err(StartError::Failed(detect::failure_for_status(
+                opened.status,
+            )));
+        }
+        let first = read_first(&mut opened.reader, deadline).await?;
+        let (body, truncated) = match first {
+            First::Ts(bytes) => {
+                return self
+                    .start_ts(
+                        req,
+                        ticket,
+                        opened.final_url,
+                        opened.reader,
+                        bytes,
+                        deadline,
+                    )
+                    .await;
+            }
+            First::Other { body, truncated } => (body, truncated),
+        };
+        drop(opened.reader);
+        let resp = FetchResponse {
+            status: opened.status,
+            final_url: opened.final_url,
+            body,
+            truncated,
+            first_byte_at: None,
+            content_type: opened.content_type,
+            etag: None,
+            last_modified: None,
+            content_length: opened.content_length,
+            content_range: None,
+            accept_ranges: opened.accept_ranges,
         };
         let found = detect::detect(&resp).map_err(StartError::Failed)?;
         let new = NewSession {
@@ -371,6 +427,7 @@ impl PlaybackService {
             address: resp.final_url.clone(),
             media_type: found.media_type,
             total_len: found.total_len,
+            live: None,
         };
         let session = self.begin(ticket, new).ok_or(StartError::Cancelled)?;
         if session.kind == PlaybackKind::Hls {
@@ -386,6 +443,77 @@ impl PlaybackService {
             }
         }
         Ok(session)
+    }
+
+    /// 010 research.md R4: read on until the program can be chosen (at most
+    /// [`ts::PMT_READ_CAP`] or the start deadline), decide, and start the live session on
+    /// the same connection.
+    async fn start_ts(
+        &self,
+        req: StartRequest,
+        ticket: StartTicket,
+        address: Url,
+        mut reader: LiveReader,
+        mut bytes: Vec<u8>,
+        deadline: Instant,
+    ) -> Result<Arc<Session>, StartError> {
+        let mut psi = ts::PsiReader::new();
+        let mut packets = ts::PacketReader::new();
+        packets.push(&bytes, |p| psi.push_packet(p));
+        let formats = loop {
+            if let Some(f) = psi.formats() {
+                break Some(f);
+            }
+            if bytes.len() >= ts::PMT_READ_CAP {
+                break psi.formats_so_far();
+            }
+            match tokio::time::timeout_at(deadline, reader.next_chunk()).await {
+                Err(_) | Ok(Ok(None)) | Ok(Err(LiveError::Stalled)) => {
+                    break psi.formats_so_far();
+                }
+                Ok(Ok(Some(chunk))) => {
+                    packets.push(&chunk, |p| psi.push_packet(p));
+                    bytes.extend_from_slice(&chunk);
+                }
+                Ok(Err(LiveError::Cancelled)) => return Err(StartError::Cancelled),
+                Ok(Err(LiveError::Fetch(err))) => {
+                    return Err(StartError::Failed(detect::failure_for_error(err)));
+                }
+            }
+        };
+        let Some(formats) = formats else {
+            return Err(StartError::Failed(PlaybackFailure::Unsupported));
+        };
+        let keep = match formats.decide() {
+            ts::Decision::Play { keep, .. } => keep,
+            ts::Decision::UnsupportedVideo(_) => {
+                return Err(StartError::Failed(PlaybackFailure::UnsupportedVideo));
+            }
+            ts::Decision::Protected => return Err(StartError::Failed(PlaybackFailure::Protected)),
+            ts::Decision::Unsupported => {
+                return Err(StartError::Failed(PlaybackFailure::Unsupported));
+            }
+        };
+        let segmenter = Segmenter::ts(TsProgram {
+            program: formats.program,
+            pmt_pid: formats.pmt_pid,
+            pmt: formats.pmt,
+            video: formats.video,
+            keep,
+        });
+        let host = address.host_str().unwrap_or_default().to_owned();
+        let live = LiveSession::start(reader, bytes, segmenter, ticket.token.clone(), host);
+        let new = NewSession {
+            channel_id: req.channel_id,
+            stream_key: req.stream_key,
+            saved_name: req.saved_name,
+            kind: PlaybackKind::LiveTs,
+            address,
+            media_type: detect::HLS_TYPE,
+            total_len: None,
+            live: Some(Arc::new(live)),
+        };
+        self.begin(ticket, new).ok_or(StartError::Cancelled)
     }
 
     /// The current session, if its ID is `id`.
@@ -411,6 +539,60 @@ pub struct StartRequest {
     pub address: String,
     /// The Network timeout setting.
     pub timeout: Duration,
+}
+
+/// The first bytes of the channel address, read until the kind can be decided.
+enum First {
+    /// A transport stream of 188-byte packets (010 research.md R4).
+    Ts(Vec<u8>),
+    /// Anything else, read as before: manifests whole (up to the cap), other bodies until
+    /// they can be told apart.
+    Other { body: Vec<u8>, truncated: bool },
+}
+
+fn is_file_header(b: &[u8]) -> bool {
+    (b.len() >= 8 && &b[4..8] == b"ftyp") || b.starts_with(&[0x1A, 0x45, 0xDF, 0xA3])
+}
+
+async fn read_first(reader: &mut LiveReader, deadline: Instant) -> Result<First, StartError> {
+    let mut body = Vec::new();
+    loop {
+        let sync = if is_file_header(&body) {
+            ts::SyncSearch::NotTs
+        } else {
+            ts::find_sync(&body)
+        };
+        if matches!(sync, ts::SyncSearch::Found(_)) {
+            return Ok(First::Ts(body));
+        }
+        if body.len() >= MANIFEST_CAP {
+            body.truncate(MANIFEST_CAP);
+            return Ok(First::Other {
+                body,
+                truncated: true,
+            });
+        }
+        if sync != ts::SyncSearch::NeedMore && detect::enough_to_decide(&body) {
+            return Ok(First::Other {
+                body,
+                truncated: false,
+            });
+        }
+        match tokio::time::timeout_at(deadline, reader.next_chunk()).await {
+            Err(_) => return Err(StartError::Failed(PlaybackFailure::NoAnswer)),
+            Ok(Ok(Some(chunk))) => body.extend_from_slice(&chunk),
+            Ok(Ok(None)) | Ok(Err(LiveError::Stalled)) => {
+                return Ok(First::Other {
+                    body,
+                    truncated: false,
+                });
+            }
+            Ok(Err(LiveError::Cancelled)) => return Err(StartError::Cancelled),
+            Ok(Err(LiveError::Fetch(err))) => {
+                return Err(StartError::Failed(detect::failure_for_error(err)));
+            }
+        }
+    }
 }
 
 /// Why `start` created no session.
@@ -452,6 +634,7 @@ mod tests {
             address: Url::parse(&format!("https://a.test/{n}/master.m3u8?token=x")).unwrap(),
             media_type: detect::HLS_TYPE,
             total_len: None,
+            live: None,
         }
     }
 

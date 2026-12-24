@@ -8,6 +8,7 @@ use std::time::Duration;
 use reqwest::header::RANGE;
 
 use super::detect::{self, HLS_TYPE};
+use super::live::{FIRST_SEGMENT_WAIT, LiveSession};
 use super::rewrite::{self, ResourceKind};
 use super::{PlaybackService, Session};
 use crate::models::playback::{PlaybackFailure, PlaybackKind};
@@ -23,6 +24,8 @@ pub const KEY_CAP: usize = 1024;
 pub const RANGE_CHUNK: u64 = 4 * 1024 * 1024;
 /// Per-request time limit; the player's own 15 s start limit bounds the total (R6).
 pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(20);
+/// 010: content type of live transport-stream segments.
+pub const LIVE_SEGMENT_TYPE: &str = "video/mp2t";
 
 /// Origins allowed to read gateway answers (research.md R7): the app itself, plus the
 /// Vite dev server in debug builds.
@@ -200,6 +203,9 @@ async fn route(
     let Some(session) = service.current(id) else {
         return StreamResponse::empty(404);
     };
+    if let Some(live) = session.live() {
+        return serve_live(&session, live, n).await;
+    }
     let Some((url, kind)) = session.resource(n) else {
         return StreamResponse::empty(404);
     };
@@ -249,6 +255,33 @@ async fn route(
                 Err(reply) => reply,
             }
         }
+    }
+}
+
+/// 010 contracts/commands.md "Stream protocol": `n = 0` is the live playlist (waiting up to
+/// [`FIRST_SEGMENT_WAIT`] for the first segment), `n = seq + 1` a kept segment. Nothing is
+/// fetched here: the session's reader task feeds the segments.
+async fn serve_live(session: &Session, live: &LiveSession, n: u64) -> StreamResponse {
+    if n == 0 {
+        return match live.playlist(&session.prefix(), FIRST_SEGMENT_WAIT).await {
+            Ok(text) => {
+                session.record_success();
+                StreamResponse::with_body(200, HLS_TYPE, text.into_bytes())
+            }
+            Err(failure) => {
+                session.record_failure(failure, false);
+                log::debug!(
+                    "stream request refused host={} reason={}",
+                    session.host,
+                    failure.as_str()
+                );
+                StreamResponse::empty(502)
+            }
+        };
+    }
+    match live.segment(n - 1) {
+        Some(bytes) => StreamResponse::with_body(200, LIVE_SEGMENT_TYPE, bytes.as_ref().clone()),
+        None => StreamResponse::empty(404),
     }
 }
 

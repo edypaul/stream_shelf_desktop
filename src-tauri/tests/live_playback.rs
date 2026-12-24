@@ -8,10 +8,15 @@ use std::io::{Read, Write};
 use std::time::{Duration, Instant};
 
 use common::live_server::{Ending, LiveConfig, LiveServer};
-use common::test_net;
+use common::ts::{PACKET_LEN, TsStream};
+use common::{Env, env, logs, serve_hls_chain, test_net};
+use streamshelf_lib::models::playback::{PlaybackFailure, PlaybackKind, PlaybackStart};
 use streamshelf_lib::net::fetch::{FetchError, LiveError, LiveOptions, open_live};
+use streamshelf_lib::playback::STREAM_ORIGIN;
+use streamshelf_lib::playback::gateway::{self, StreamRequest, StreamResponse};
 use tokio_util::sync::CancellationToken;
 use url::Url;
+use wiremock::MockServer;
 
 /// T003: the server streams without end, counts what it sent, and notices the client leaving.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -298,4 +303,238 @@ async fn cancelling_stops_reading_and_closes_the_connection() {
     )
     .await;
     assert_eq!(again.err(), Some(FetchError::Cancelled));
+}
+
+// ---------- T010: live transport streams through AppState and the gateway ----------
+
+const HLS_TYPE: &str = "application/vnd.apple.mpegurl";
+
+/// Import one channel and return its ID.
+fn channel(env: &Env, name: &str, url: &str) -> String {
+    env.add_playlist(&format!("{name}.m3u"), &[(name, url)]);
+    env.id_of(name)
+}
+
+/// Start `channel_id`; it must be ready. Returns `(session, kind, path of the playlist)`.
+async fn start(env: &Env, channel_id: &str) -> (String, PlaybackKind, String) {
+    match env.state.start_playback(channel_id).await.unwrap() {
+        PlaybackStart::Ready {
+            session_id,
+            kind,
+            src,
+            ..
+        } => {
+            let path = src.strip_prefix(STREAM_ORIGIN).unwrap().to_owned();
+            assert_eq!(path, format!("/{session_id}/0"));
+            (session_id, kind, path)
+        }
+        other => panic!("expected ready, got {other:?}"),
+    }
+}
+
+async fn start_failure(env: &Env, channel_id: &str) -> PlaybackFailure {
+    match env.state.start_playback(channel_id).await.unwrap() {
+        PlaybackStart::Failed { failure, .. } => failure,
+        other => panic!("expected a failure, got {other:?}"),
+    }
+}
+
+async fn get(env: &Env, path: &str) -> StreamResponse {
+    gateway::serve(
+        env.state.playback(),
+        env.state.net().map(|n| n.as_ref()),
+        StreamRequest::get(path),
+    )
+    .await
+}
+
+fn text(r: &StreamResponse) -> String {
+    String::from_utf8(r.body.clone()).unwrap()
+}
+
+/// Paths of the segments a live playlist names.
+fn segment_paths(playlist: &str) -> Vec<String> {
+    playlist
+        .lines()
+        .filter(|l| !l.starts_with('#') && !l.is_empty())
+        .map(|l| {
+            l.strip_prefix(STREAM_ORIGIN)
+                .expect("a stream-scheme URL")
+                .to_owned()
+        })
+        .collect()
+}
+
+/// A transport stream sent four times faster than real time, so segments come quickly.
+fn fast_ts(content_type: &str) -> LiveConfig {
+    LiveConfig::endless(content_type, Duration::from_millis(50), || {
+        let mut s = TsStream::h264_aac();
+        move || s.seconds(0.2)
+    })
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_raw_transport_stream_plays_through_a_live_playlist() {
+    // FR-001: no file name in the address and a misleading Content-Type.
+    let server = LiveServer::start(LiveConfig::ts("text/html")).await;
+    let env = env();
+    let id = channel(&env, "Novelas", &server.url("a.test", "/"));
+    let (_, kind, path) = start(&env, &id).await;
+    assert_eq!(kind, PlaybackKind::LiveTs);
+
+    let playlist = get(&env, &path).await;
+    assert_eq!(playlist.status, 200);
+    assert_eq!(playlist.header_value("Content-Type"), Some(HLS_TYPE));
+    assert_eq!(playlist.header_value("Cache-Control"), Some("no-store"));
+    assert_eq!(
+        playlist.header_value("X-Content-Type-Options"),
+        Some("nosniff")
+    );
+    let body = text(&playlist);
+    assert!(body.starts_with("#EXTM3U"));
+    assert!(!body.contains("#EXT-X-ENDLIST"));
+    assert!(
+        !body.contains(".test"),
+        "no upstream address reaches the player"
+    );
+    let segments = segment_paths(&body);
+    assert!(!segments.is_empty());
+
+    let segment = get(&env, &segments[0]).await;
+    assert_eq!(segment.status, 200);
+    assert_eq!(segment.header_value("Content-Type"), Some("video/mp2t"));
+    assert_eq!(segment.header_value("Cache-Control"), Some("no-store"));
+    assert_eq!(segment.body[0], 0x47);
+    assert_eq!(segment.body.len() % PACKET_LEN, 0);
+
+    // One connection fed the start and every answer since.
+    let again = get(&env, &path).await;
+    assert_eq!(again.status, 200);
+    assert_eq!(server.stats.connections(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn dropped_and_future_segments_are_not_found() {
+    let server = LiveServer::start(fast_ts("video/mp2t")).await;
+    let env = env();
+    let id = channel(&env, "Fast", &server.url("a.test", "/live"));
+    let (session, kind, path) = start(&env, &id).await;
+    assert_eq!(kind, PlaybackKind::LiveTs);
+    let first = segment_paths(&text(&get(&env, &path).await))[0].clone();
+    assert_eq!(get(&env, &first).await.status, 200);
+    assert_eq!(get(&env, &format!("/{session}/9999")).await.status, 404);
+    // Keep asking until six more segments were made: the first is gone.
+    let began = Instant::now();
+    loop {
+        let list = segment_paths(&text(&get(&env, &path).await));
+        if !list.contains(&first) {
+            break;
+        }
+        assert!(began.elapsed() < Duration::from_secs(10), "segments roll");
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+    assert_eq!(get(&env, &first).await.status, 404);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn closing_stops_the_server_stream_within_two_seconds() {
+    let server = LiveServer::start(LiveConfig::ts("video/mp2t")).await;
+    let env = env();
+    let id = channel(&env, "Close", &server.url("a.test", "/"));
+    let (session, _, path) = start(&env, &id).await;
+    assert_eq!(get(&env, &path).await.status, 200);
+    let began = Instant::now();
+    env.state.stop_playback_session(&session);
+    assert!(server.wait_closed(Duration::from_secs(2)).await, "SC-004");
+    assert!(began.elapsed() < Duration::from_secs(2));
+    assert_eq!(get(&env, &path).await.status, 404);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn starting_another_channel_stops_the_first_stream() {
+    let first = LiveServer::start(LiveConfig::ts("video/mp2t")).await;
+    let second = LiveServer::start(LiveConfig::ts("video/mp2t")).await;
+    let env = env();
+    let a = channel(&env, "First", &first.url("a.test", "/"));
+    let b = channel(&env, "Second", &second.url("b.test", "/"));
+    let (_, _, path) = start(&env, &a).await;
+    assert_eq!(get(&env, &path).await.status, 200);
+    let began = Instant::now();
+    let (_, kind, _) = start(&env, &b).await;
+    assert_eq!(kind, PlaybackKind::LiveTs);
+    assert!(first.wait_closed(Duration::from_secs(2)).await, "SC-004");
+    assert!(began.elapsed() < Duration::from_secs(3));
+    assert_eq!(second.stats.open(), 1, "the new stream plays on");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn unsafe_addresses_are_refused_before_any_media() {
+    let target = LiveServer::start(LiveConfig::ts("video/mp2t")).await;
+    let hop = LiveServer::start(LiveConfig::redirect("http://private.test/live")).await;
+    let env = env();
+    let id = channel(&env, "Hop", &hop.url("a.test", "/"));
+    assert_eq!(
+        start_failure(&env, &id).await,
+        PlaybackFailure::BlockedAddress
+    );
+
+    // Addresses with a user name or password never get this far: import refuses them, and
+    // `open_live` refuses them too (redirects_are_checked_and_credentials_refused).
+    assert_eq!(target.stats.connections(), 0, "SC-007: no request was made");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn logs_name_the_host_only() {
+    let server = LiveServer::start(LiveConfig::ts("video/mp2t")).await;
+    let env = env();
+    let id = channel(
+        &env,
+        "Secret",
+        &server.url("a.test", "/live/secret-path-1234?token=abcd"),
+    );
+    let (session, kind, path) = start(&env, &id).await;
+    assert_eq!(kind, PlaybackKind::LiveTs);
+    get(&env, &path).await;
+    env.state.stop_playback_session(&session);
+    let all = logs().join("\n");
+    assert!(
+        all.contains("playback started host=a.test kind=live_ts"),
+        "{all}"
+    );
+    assert!(
+        !all.contains("secret-path-1234") && !all.contains("abcd"),
+        "{all}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn hls_with_transport_stream_segments_is_still_hls() {
+    let server = MockServer::start().await;
+    let chain = serve_hls_chain(&server).await;
+    let env = env();
+    let id = channel(&env, "Chain", &chain.master_url);
+    let (_, kind, _) = start(&env, &id).await;
+    assert_eq!(kind, PlaybackKind::Hls, "FR-007");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_check_running_meanwhile_does_not_disturb_live_playback() {
+    // F6: checks hold every request permit and check slot for the host; playback is outside.
+    let server = LiveServer::start(LiveConfig::ts("video/mp2t")).await;
+    let env = env();
+    let id = channel(&env, "Busy", &server.url("a.test", "/"));
+    let (_, _, path) = start(&env, &id).await;
+    let gates = env.net.gates();
+    let mut held = Vec::new();
+    for _ in 0..2 {
+        held.push(gates.acquire("a.test").await);
+        held.push(gates.check_slot("a.test").await);
+    }
+    let r = tokio::time::timeout(Duration::from_secs(9), get(&env, &path))
+        .await
+        .expect("the playlist does not wait for check permits");
+    assert_eq!(r.status, 200);
+    let seg = segment_paths(&text(&r))[0].clone();
+    assert_eq!(get(&env, &seg).await.status, 200);
+    drop(held);
 }

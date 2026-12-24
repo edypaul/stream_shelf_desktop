@@ -435,6 +435,12 @@ impl TsStream {
         self
     }
 
+    /// Moves every clock forward by `ticks`, as when a server's clock jumps.
+    pub fn jump(&mut self, ticks: u64) {
+        self.video_pts += ticks;
+        self.audio_pts.iter_mut().for_each(|p| *p += ticks);
+    }
+
     pub fn streams(&self) -> &[Es] {
         &self.streams
     }
