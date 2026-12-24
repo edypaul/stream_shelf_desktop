@@ -1,5 +1,33 @@
 # StreamShelf release notes
 
+## 1.2.0 (2026-12-24)
+
+### New: TV guide
+
+StreamShelf can now show what is on **Now** and **Next** for your channels, from XMLTV guides
+you add. It comes with no guides.
+
+- **Settings → TV guide**: add a guide from a file or a web address, plain or compressed
+  (`.xml.gz`). Each guide shows who provides it, when it was last read and how many channels it
+  matched, and can be renamed, refreshed, turned off or removed.
+- Channels match by their guide ID (`tvg-id` in the playlist), or else by a name only one guide
+  channel has. Matched channels show Now (title, times, progress, time left and description) and
+  Next in their details and in the player, and Home shows what is on now. Times are in your
+  computer's time zone.
+- When a playlist names a guide, its source offers **Add this guide**. Nothing is downloaded
+  until you choose it.
+- Web guides refresh together with web catalogs, or with **Refresh now**. A failed refresh keeps
+  the programmes you have. Only programmes from 6 hours ago to 3 days ahead are kept.
+- Guides are only read, never run, and are limited in size (100 MB downloaded, 500 MB unpacked).
+  A guide never hides channels or changes their health. Logs show the guide's host only.
+- Help has a new **TV guide** section, and a sample guide is in `docs/samples`.
+
+### Upgrading
+
+Installing 1.2.0 over 1.1.1, 1.1.0 or 1.0.0 keeps your sources, channels, playlists and
+settings. The first start upgrades the local database and backs it up first. Signing, checking
+your download and updating work as for 1.0.0, below.
+
 ## 1.1.1 (2026-12-09)
 
 - **New icon.** StreamShelf has its own icon in the taskbar, the Start menu, the title bar and
