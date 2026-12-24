@@ -106,6 +106,21 @@ describe("HelpPage", () => {
     expect(await sectionOf("Privacy")).toHaveTextContent("TV guides you added from a web address");
   });
 
+  // 010 T033: what plays, and the "Can't be played here" label.
+  it("explains transport streams, radio and Can't be played here", async () => {
+    renderRoute("/help");
+    const playing = await sectionOf("Playing");
+    expect(playing).toHaveTextContent("MPEG-TS streams");
+    expect(playing).toHaveTextContent("internet radio");
+    expect(playing).toHaveTextContent("continue from the live point");
+    const health = await sectionOf("Health labels");
+    expect(health).toHaveTextContent("Working · Can't be played here");
+    expect(health).toHaveTextContent("Uses H.265 (HEVC) video");
+    expect(health).toHaveTextContent(
+      "for example “Uses H.265 (HEVC) video”, “DASH stream”, “FLV stream”. These channels",
+    );
+  });
+
   it("explains every player failure message", async () => {
     renderRoute("/help");
     const section = await sectionOf("Troubleshooting");

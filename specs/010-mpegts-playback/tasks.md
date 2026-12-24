@@ -133,9 +133,9 @@
 
 ## Phase 7: Polish & Cross-Cutting Concerns
 
-- [ ] T033 [P] Docs: Help (Playing: transport streams and radio play, live only; Health labels: "Can't be played here" and its reasons) in `src/features/help/guideSections.tsx` with its test; README "Playing channels" and "Checking channels"; product spec §13 an italic 010 note and §6.9 updated; `RELEASE_NOTES.md` left for the release.
-- [ ] T034 Memory and timing: run a generated 8 Mbit/s transport stream from the T003 server for 10 minutes in an ignored test (or a manual run) and record held bytes and process memory; with the user, quickstart T5 (2 hours) if possible. Record in `specs/010-mpegts-playback/validation.md`.
-- [ ] T035 Write `specs/010-mpegts-playback/validation.md`: accessibility review of the new parts, the full gate from quickstart.md (bindings clean, capabilities unchanged, schema 8, no CRLF), the coverage map with the real test names, and the manual table T1–T6 for the run with the user.
+- [X] T033 [P] Docs: Help (Playing: transport streams and radio play, live only; Health labels: "Can't be played here" and its reasons) in `src/features/help/guideSections.tsx` with its test; README "Playing channels" and "Checking channels"; product spec §13 an italic 010 note and §6.9 updated; `RELEASE_NOTES.md` left for the release.
+- [X] T034 Memory and timing: run a generated 8 Mbit/s transport stream from the T003 server for 10 minutes in an ignored test (or a manual run) and record held bytes and process memory; with the user, quickstart T5 (2 hours) if possible. Record in `specs/010-mpegts-playback/validation.md`.
+- [X] T035 Write `specs/010-mpegts-playback/validation.md`: accessibility review of the new parts, the full gate from quickstart.md (bindings clean, capabilities unchanged, schema 8, no CRLF), the coverage map with the real test names, and the manual table T1–T6 for the run with the user.
 
 ---
 

@@ -2,7 +2,7 @@
 // the app's own labels; nothing here links to an outside page.
 import { ShortcutTables } from "../../components/ShortcutsDialog";
 import { useShortcutsStore } from "../../components/shortcutsStore";
-import { HEALTH_LABEL } from "../../lib/health";
+import { CANNOT_PLAY_LABEL, CANNOT_PLAY_TEXT, HEALTH_LABEL } from "../../lib/health";
 import { buttonSecondary } from "../settings/sources/styles";
 import { HelpLink, HelpSection, Ui } from "./HelpSection";
 
@@ -137,6 +137,17 @@ export function HealthLabels() {
         ))}
       </dl>
       <p>
+        <Ui>Working · {CANNOT_PLAY_LABEL}</Ui> (or <Ui>Unstable · {CANNOT_PLAY_LABEL}</Ui>) means
+        the stream answered, but in a format the built-in player can&apos;t play. The channel&apos;s
+        details give the reason, for example{" "}
+        {[CANNOT_PLAY_TEXT.video_hevc, CANNOT_PLAY_TEXT.dash, CANNOT_PLAY_TEXT.flv]
+          .map((reason) => `“${reason}”`)
+          .join(", ")}
+        . These channels are left out of <Ui>Working &amp; unstable</Ui> and Home; choose{" "}
+        <Ui>{CANNOT_PLAY_LABEL}</Ui> in the health filter to list them. You can still try{" "}
+        <Ui>Play</Ui>.
+      </p>
+      <p>
         Results are trusted for the time set in <Ui>Settings</Ui> → <Ui>Check freshness</Ui>.{" "}
         <Ui>Check now</Ui> in Settings checks the channels that are due; <Ui>Check again</Ui> in a
         channel&apos;s details checks that one channel.
@@ -154,7 +165,9 @@ export function Playing() {
         rewound, and <Ui>Sound only</Ui> means it has no picture.
       </p>
       <p>
-        StreamShelf plays HLS streams and progressive video files. It doesn&apos;t play streams
+        StreamShelf plays HLS streams, MPEG-TS streams (H.264 video with AAC or MP3 sound), internet
+        radio sent as MP3 or AAC, and progressive video files. Transport streams and radio are live
+        only: after a pause they continue from the live point. It doesn&apos;t play streams
         protected by DRM, and it never tries to get around a login, a paywall or a regional
         restriction.
       </p>

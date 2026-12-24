@@ -191,6 +191,7 @@ for real video data. A server that answers "OK" with an error page is not counte
 | Unstable | It worked, but slowly or after recent failures. |
 | Not working | The last check failed. "May be temporary" means a network or server error that may pass. |
 | Not checked yet | Never checked, or its source was just added. |
+| Working · Can't be played here | The stream answered, but the built-in player can't play its format (H.265, MPEG-2 or MPEG-4 video, a protected transport stream, DASH or FLV). Details give the reason. |
 
 A working result is not a guarantee: streams change. Every channel shows when it was last checked.
 
@@ -201,8 +202,10 @@ A working result is not a guarantee: streams change. Every channel shows when it
 - **Settings**: **Maximum concurrent checks** and **Network timeout** apply to the next check.
   Each server gets at most 2 requests at a time, at least half a second apart. Time a check
   spends waiting for its turn on a busy server does not count as the stream being slow.
-- **Channel list**: shows Working & unstable channels by default; choose **All**, **Not working**
-  or **Not checked yet** to see the rest. Open a channel to see why it failed, its recent checks
+- **Channel list**: shows Working & unstable channels that can be played by default; choose
+  **All**, **Not working**, **Not checked yet** or **Can't be played here** to see the rest.
+  Discover's health filter has the same choices, and Home leaves out channels that can't be
+  played here. Open a channel to see why it failed, its recent checks
   and **Check again**.
 - **Offline**: if every early check fails as if there were no internet connection, the check stops
   and no channel's health is changed.
@@ -258,10 +261,16 @@ Choose **Play** in a channel's details (from Discover, a source's channel list o
 Played). Play is offered for every channel of a turned-on source, whatever its health; a channel
 that is Not working or Not checked yet says it may not play.
 
-- **What plays**: HLS live streams (`.m3u8`, including AES-128 encrypted ones) and MP4 or WebM
-  video files served with byte ranges. One channel plays at a time; choosing another stops the
-  first.
-- **What can't play**, each with its own message: DASH and raw MPEG-TS streams and other formats;
+- **What plays**: HLS live streams (`.m3u8`, including AES-128 encrypted ones); MPEG-TS streams
+  sent over HTTP (often an address with no file name) with H.264 video and AAC or MP3 sound;
+  internet radio sent as MP3 or AAC; and MP4 or WebM video files served with byte ranges. The
+  format is recognised from the stream's first bytes, never from the address. Transport streams
+  and radio are live: a pause continues from the live point. One channel plays at a time;
+  choosing another stops the first and closes its connection.
+- **Formats it can't decode**: a transport stream with H.265, MPEG-2 or MPEG-4 video says which
+  format it uses. If only the sound can't be played (for example AC-3), the picture plays and a
+  note names the sound format.
+- **What can't play**, each with its own message: DASH and FLV streams and other formats;
   DRM-protected streams; streams the server refuses (often limited to some countries); streams no
   longer at their address; streams on your computer or local network; servers that can't be
   found or refuse the connection ("The stream couldn't be reached."); servers that don't answer

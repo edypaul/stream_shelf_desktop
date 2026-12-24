@@ -794,3 +794,103 @@ async fn mp3_and_aac_radio_play_as_sound_only_live_streams() {
         assert_eq!(server.stats.connections(), 1);
     }
 }
+
+// ---------- 010 T034: memory and timing over a long play (SC-003) ----------
+
+/// This process's working set in KB, from `tasklist` (Windows only; `None` elsewhere).
+fn working_set_kb() -> Option<u64> {
+    let out = std::process::Command::new("tasklist")
+        .args([
+            "/FI",
+            &format!("PID eq {}", std::process::id()),
+            "/FO",
+            "CSV",
+            "/NH",
+        ])
+        .output()
+        .ok()?;
+    let line = String::from_utf8_lossy(&out.stdout);
+    let field = line.trim().rsplit("\",\"").next()?;
+    field
+        .trim_matches(|c: char| !c.is_ascii_digit())
+        .replace([',', '.', '\u{a0}', ' '], "")
+        .parse()
+        .ok()
+}
+
+/// A generated 8 Mbit/s H.264 + AAC transport stream, sent in real time, played through the
+/// gateway the way the player does it (the playlist every 2 s, each new segment once).
+/// `STREAMSHELF_SOAK_SECS` sets the length (default 600). Run on its own:
+/// `cargo test --test live_playback long_play -- --ignored --nocapture`.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "takes 10 minutes; run by hand for specs/010 validation.md"]
+async fn long_play_keeps_memory_bounded() {
+    let secs: u64 = std::env::var("STREAMSHELF_SOAK_SECS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(600);
+    let config = LiveConfig::endless("video/mp2t", Duration::from_millis(200), || {
+        let mut s = TsStream::h264_aac();
+        s.frame_bytes = 40_000; // 25 pictures a second: 8 Mbit/s of video
+        move || s.seconds(0.2)
+    });
+    let server = LiveServer::start(config).await;
+    let env = env();
+    let id = channel(&env, "Soak", &server.url("a.test", "/"));
+    let (session_id, kind, path) = start(&env, &id).await;
+    assert_eq!(kind, PlaybackKind::LiveTs);
+    let session = env.state.playback().current(&session_id).unwrap();
+    let live = session.live().unwrap().clone();
+
+    let began = Instant::now();
+    let mut seen = std::collections::HashSet::new();
+    let mut most_held = 0usize;
+    let mut segments = 0usize;
+    let mut first_kb = None;
+    let mut last_report = Instant::now() - Duration::from_secs(60);
+    println!("elapsed_s,held_mb,segments_fetched,working_set_mb");
+    while began.elapsed() < Duration::from_secs(secs) {
+        let playlist = get(&env, &path).await;
+        assert_eq!(
+            playlist.status,
+            200,
+            "still playing after {:?}",
+            began.elapsed()
+        );
+        for p in segment_paths(&text(&playlist)) {
+            if seen.insert(p.clone()) {
+                let seg = get(&env, &p).await;
+                assert_eq!(seg.status, 200);
+                segments += 1;
+            }
+        }
+        let held = live.held_bytes();
+        most_held = most_held.max(held);
+        assert!(held <= 36 * 1024 * 1024, "held {held} bytes");
+        if last_report.elapsed() >= Duration::from_secs(30) {
+            last_report = Instant::now();
+            let kb = working_set_kb();
+            if began.elapsed() >= Duration::from_secs(60) && first_kb.is_none() {
+                first_kb = kb;
+            }
+            println!(
+                "{},{:.1},{segments},{}",
+                began.elapsed().as_secs(),
+                held as f64 / 1_048_576.0,
+                kb.map_or("n/a".to_owned(), |k| format!("{:.1}", k as f64 / 1024.0))
+            );
+        }
+        tokio::time::sleep(Duration::from_secs(2)).await;
+    }
+    println!(
+        "most held {:.1} MB; {segments} segments in {} s; working set at 1 min {:?} KB, at end {:?} KB",
+        most_held as f64 / 1_048_576.0,
+        began.elapsed().as_secs(),
+        first_kb,
+        working_set_kb()
+    );
+    // About one segment per 2 s of media.
+    assert!(segments as u64 >= secs / 2 - 5, "{segments} segments");
+    env.state.stop_playback_session(&session_id);
+    assert!(server.wait_closed(Duration::from_secs(2)).await);
+}
