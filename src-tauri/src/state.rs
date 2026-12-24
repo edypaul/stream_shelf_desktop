@@ -20,6 +20,7 @@ use crate::scan::{ScanManager, ScanTuning};
 
 mod diagnostics;
 mod guides;
+pub use guides::GuideTarget;
 mod home;
 mod playlists;
 

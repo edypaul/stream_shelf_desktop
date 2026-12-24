@@ -154,6 +154,19 @@ async fn execute(a: &RunArgs) -> Result<Ended, AppError> {
     .await;
     counts.catalogs_refreshed = refreshed;
     counts.catalogs_failed = failed;
+
+    // 009: then web guides due for a refresh, in the same phase (research.md R9).
+    let (guides_refreshed, guides_failed) =
+        crate::guide_fetch::refresh_due(&a.inner.db, &a.net, &a.inner.imports, &a.token, || {
+            let status = a
+                .inner
+                .update_status(|s| s.phase = Some(ScanPhase::RefreshingCatalogs));
+            a.reporter.status(&status);
+        })
+        .await;
+    if guides_refreshed + guides_failed > 0 {
+        log::info!("guides refreshed={guides_refreshed} failed={guides_failed}");
+    }
     if a.token.is_cancelled() {
         return Ok(Ended {
             outcome: ScanOutcome::Stopped,

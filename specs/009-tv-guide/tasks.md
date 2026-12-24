@@ -69,7 +69,7 @@
 
 ### Tests for User Story 2
 
-- [ ] T014 [P] [US2] Integration tests in `src-tauri/tests/guide.rs`:
+- [X] T014 [P] [US2] Integration tests in `src-tauri/tests/guide.rs`:
   - `add_file_guide_reports_counts_and_matches` (report fields; `matchedChannels` counts ID and name matches);
   - `add_web_guide_plain_and_gzip` (wiremock), `refresh_not_modified_reads_nothing` (ETag), `failed_refresh_keeps_programmes_and_records_the_reason`;
   - `hostile_files_are_refused_and_change_nothing` (each fixture refusal, plus an existing guide's data unchanged on a refused update);
@@ -77,14 +77,14 @@
   - `off_hides_programmes_and_keeps_them`, `remove_deletes_programmes_not_channels`, `rename_validates_length`;
   - `due_web_guides_refresh_with_catalogs` (a check refreshes a guide older than 12 hours and skips a fresh one) and `a_busy_import_blocks_guide_reads`;
   - `summaries_and_logs_carry_no_address_or_titles` (serialized summaries and captured logs contain no full address, path, guide name or programme text).
-- [ ] T015 [P] [US2] Vitest `src/features/settings/guides/GuidesSection.test.tsx`: empty state; add from file and from address (dialogs, report, errors as plain text); rows (attribution or "Added by you", badge and display, counts, last refresh failed); Refresh now / Update from file; switch; Remove confirmation; "Reading…" disables other actions; contracts/ui.md "Settings → TV guide" texts.
+- [X] T015 [P] [US2] Vitest `src/features/settings/guides/GuidesSection.test.tsx`: empty state; add from file and from address (dialogs, report, errors as plain text); rows (attribution or "Added by you", badge and display, counts, last refresh failed); Refresh now / Update from file; switch; Remove confirmation; "Reading…" disables other actions; contracts/ui.md "Settings → TV guide" texts.
 
 ### Implementation for User Story 2
 
-- [ ] T016 [US2] `src-tauri/src/guide_fetch.rs`: add and refresh web guides through `net::fetch::fetch_bounded` with `GUIDE_DOWNLOAD_MAX`, the catalog address rules and conditional requests from data-model.md `guide_sources.etag` and `guide_sources.last_modified` (updated after each read); `refresh_due` for guides older than `GUIDE_REFRESH_AFTER` (data-model.md "Constants"); host-only logs (research.md R3, R9). File guides read in `src-tauri/src/state/guides.rs` from the picked path (only the file name is stored in data-model.md `guide_sources.location`).
-- [ ] T017 [US2] Commands in `src-tauri/src/commands/guides.rs` (contracts/commands.md, all but `add_guide_from_source` and `get_now_next`), each under the import lock with the file picker in Rust; register them in `src-tauri/src/lib.rs`; prune expired programmes at startup; call `guide_fetch::refresh_due` after catalogs in `src-tauri/src/scan/run.rs`.
-- [ ] T018 [US2] Wrappers in `src/lib/tauri.ts` and a `guidesStore` in `src/stores/guidesStore.ts` (list, add, update, refresh, rename, enable, remove, `reading` id, errors).
-- [ ] T019 [US2] UI in `src/features/settings/guides/`: `GuidesSection.tsx`, `GuideRow.tsx`, `AddGuideDialog.tsx`, `GuideReportView.tsx`, mounted in `src/features/settings/SettingsPage.tsx` after Sources (contracts/ui.md), reusing the Sources section's styles and patterns.
+- [X] T016 [US2] `src-tauri/src/guide_fetch.rs`: add and refresh web guides through `net::fetch::fetch_bounded` with `GUIDE_DOWNLOAD_MAX`, the catalog address rules and conditional requests from data-model.md `guide_sources.etag` and `guide_sources.last_modified` (updated after each read); `refresh_due` for guides older than `GUIDE_REFRESH_AFTER` (data-model.md "Constants"); host-only logs (research.md R3, R9). File guides read in `src-tauri/src/state/guides.rs` from the picked path (only the file name is stored in data-model.md `guide_sources.location`).
+- [X] T017 [US2] Commands in `src-tauri/src/commands/guides.rs` (contracts/commands.md, all but `add_guide_from_source` and `get_now_next`), each under the import lock with the file picker in Rust; register them in `src-tauri/src/lib.rs`; prune expired programmes at startup; call `guide_fetch::refresh_due` after catalogs in `src-tauri/src/scan/run.rs`.
+- [X] T018 [US2] Wrappers in `src/lib/tauri.ts` and a `guidesStore` in `src/stores/guidesStore.ts` (list, add, update, refresh, rename, enable, remove, `reading` id, errors).
+- [X] T019 [US2] UI in `src/features/settings/guides/`: `GuidesSection.tsx`, `GuideRow.tsx`, `AddGuideDialog.tsx`, `GuideReportView.tsx`, mounted in `src/features/settings/SettingsPage.tsx` after Sources (contracts/ui.md), reusing the Sources section's styles and patterns.
 
 **Checkpoint**: guides can be added and managed; data is ready for display.
 

@@ -494,6 +494,35 @@ pub async fn serve_guide(server: &MockServer, p: &str, bytes: Vec<u8>, etag: &st
 }
 
 impl Env {
+    /// Add a guide from a file through `AppState`, as the command does after the picker.
+    pub fn add_guide_file(&self, path: &Path) -> streamshelf_lib::models::guide::GuideOutcome {
+        let guard = self.state.try_begin_import().expect("no import running");
+        self.state
+            .read_guide_file(
+                &guard,
+                path,
+                streamshelf_lib::state::GuideTarget::New { name: None },
+            )
+            .unwrap()
+    }
+
+    /// Add a web guide through `guide_fetch`, as the command does.
+    pub async fn add_guide_url(
+        &self,
+        url: &str,
+    ) -> Result<streamshelf_lib::models::guide::GuideOutcome, streamshelf_lib::errors::AppError>
+    {
+        let net = self.state.net().cloned().expect("a network client");
+        streamshelf_lib::guide_fetch::add_from_url(
+            self.state.db(),
+            &net,
+            self.state.imports(),
+            url,
+            None,
+        )
+        .await
+    }
+
     /// Write `bytes` as `name` in this test's folder and return its path.
     pub fn write_guide(&self, name: &str, bytes: &[u8]) -> PathBuf {
         let path = self.dir.path().join(name);

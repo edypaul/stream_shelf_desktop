@@ -22,6 +22,9 @@ import type { DiscoverFacets } from "./bindings/DiscoverFacets";
 import type { DiscoverPage } from "./bindings/DiscoverPage";
 import type { DiscoverQuery } from "./bindings/DiscoverQuery";
 import type { HomeView } from "./bindings/HomeView";
+import type { GuideOutcome } from "./bindings/GuideOutcome";
+import type { GuideSummary } from "./bindings/GuideSummary";
+import type { NowNext } from "./bindings/NowNext";
 import type { ImportOutcome } from "./bindings/ImportOutcome";
 import type { SourceSummary } from "./bindings/SourceSummary";
 import type { PlaybackFailure } from "./bindings/PlaybackFailure";
@@ -225,6 +228,44 @@ export type { LibrarySummary } from "./bindings/LibrarySummary";
 
 /** The Home view: library state, hero and rows, read in one go. Contacts nothing. */
 export const getHome = (): Promise<HomeView> => call<HomeView>("get_home");
+
+// --- TV guide (009 contracts/commands.md) --------------------------------------------------
+export type { GuideSummary } from "./bindings/GuideSummary";
+export type { GuideReport } from "./bindings/GuideReport";
+export type { GuideError } from "./bindings/GuideError";
+export type { GuideOutcome } from "./bindings/GuideOutcome";
+export type { GuideSkipReason } from "./bindings/GuideSkipReason";
+export type { NowNext } from "./bindings/NowNext";
+export type { Programme } from "./bindings/Programme";
+
+export const listGuides = (): Promise<GuideSummary[]> => call<GuideSummary[]>("list_guides");
+
+/** Opens the native file picker in the backend; the webview never sends a path. */
+export const addGuideFromFile = (name?: string): Promise<GuideOutcome> =>
+  call<GuideOutcome>("add_guide_from_file", { name: name ?? null });
+
+export const updateGuideFromFile = (guideId: string): Promise<GuideOutcome> =>
+  call<GuideOutcome>("update_guide_from_file", { guideId });
+
+export const addGuideFromUrl = (url: string, name?: string): Promise<GuideOutcome> =>
+  call<GuideOutcome>("add_guide_from_url", { url, name: name ?? null });
+
+export const refreshGuide = (guideId: string): Promise<GuideOutcome> =>
+  call<GuideOutcome>("refresh_guide", { guideId });
+
+export const renameGuide = (guideId: string, name: string): Promise<GuideSummary> =>
+  call<GuideSummary>("rename_guide", { guideId, name });
+
+export const setGuideEnabled = (guideId: string, enabled: boolean): Promise<GuideSummary> =>
+  call<GuideSummary>("set_guide_enabled", { guideId, enabled });
+
+export const removeGuide = async (guideId: string): Promise<void> => {
+  await call<null>("remove_guide", { guideId });
+};
+
+/** Now and Next for one channel; read-only, contacts nothing. */
+export const getNowNext = (channelId: string): Promise<NowNext> =>
+  call<NowNext>("get_now_next", { channelId });
 
 // --- Playback (005 contracts/commands.md) ------------------------------------------------
 export type { PlaybackFailure };

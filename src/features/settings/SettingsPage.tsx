@@ -8,6 +8,7 @@ import { PlaylistsSection } from "./PlaylistsSection";
 import { ScanControls } from "./ScanControls";
 import { SettingField } from "./SettingField";
 import { SourcesSection } from "./sources/SourcesSection";
+import { GuidesSection } from "./guides/GuidesSection";
 import { SETTING_FIELDS } from "./settingsRules";
 import { useFocusSection } from "../../lib/useFocusSection";
 
@@ -170,6 +171,7 @@ export function SettingsPage() {
       <DeleteHistoryDialog count={historyCount} onDone={closeHistoryDialog} />
 
       <SourcesSection />
+      <GuidesSection />
 
       <PlaylistsSection />
 

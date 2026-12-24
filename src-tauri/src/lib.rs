@@ -183,6 +183,13 @@ pub fn run() {
                     )
                 }
             };
+            // 009 research.md R5: drop programmes that ended more than six hours ago.
+            if state.status().data_store.is_ready()
+                && let Ok(n) = state.prune_guides()
+                && n > 0
+            {
+                log::info!("guide programmes pruned={n}");
+            }
             app.manage(state);
             apply_text_size(app.handle());
             Ok(())
@@ -212,6 +219,15 @@ pub fn run() {
             commands::settings::update_settings,
             commands::settings::reset_settings,
             commands::home::get_home,
+            commands::guides::list_guides,
+            commands::guides::add_guide_from_file,
+            commands::guides::update_guide_from_file,
+            commands::guides::add_guide_from_url,
+            commands::guides::refresh_guide,
+            commands::guides::rename_guide,
+            commands::guides::set_guide_enabled,
+            commands::guides::remove_guide,
+            commands::guides::get_now_next,
             commands::sources::list_sources,
             commands::sources::open_source_terms,
             commands::sources::add_source_from_file,

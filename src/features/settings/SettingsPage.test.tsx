@@ -279,12 +279,14 @@ describe("Settings → Playlists", () => {
 
   const section = () => screen.getByRole("region", { name: "Playlists" });
 
-  it("comes after Sources and disables Export all… without playlists", async () => {
+  it("comes after Sources and TV guide and disables Export all… without playlists", async () => {
     mockBackend();
     renderRoute("/settings");
     await screen.findByRole("region", { name: "Playlists" });
     const regions = screen.getAllByRole("region").map((r) => r.getAttribute("aria-labelledby"));
-    expect(regions.indexOf("settings-playlists")).toBe(regions.indexOf("settings-sources") + 1);
+    // 009: TV guide sits between Sources and Playlists.
+    expect(regions.indexOf("settings-guides")).toBe(regions.indexOf("settings-sources") + 1);
+    expect(regions.indexOf("settings-playlists")).toBe(regions.indexOf("settings-guides") + 1);
     expect(section()).toHaveTextContent("Back up your playlists or move them to another device.");
     expect(within(section()).getByRole("button", { name: "Import playlists…" })).toBeEnabled();
     expect(within(section()).getByRole("button", { name: "Export all…" })).toBeDisabled();

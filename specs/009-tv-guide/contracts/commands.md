@@ -1,8 +1,9 @@
 # Command Contract: TV Guide (009)
 
-Types are in [../data-model.md](../data-model.md). All guide commands except `get_now_next` and
-`list_guides` take the import lock (the same one catalogs use): while one runs, others answer
-`busy` ("Another import is still running…").
+Types are in [../data-model.md](../data-model.md). Adding, updating, refreshing and removing a
+guide take the import lock (the same one catalogs use): while one runs, others answer `busy`
+("Another import is still running…"). Renaming and turning a guide on or off are instant edits
+and don't wait for it.
 
 ## Guide sources
 
