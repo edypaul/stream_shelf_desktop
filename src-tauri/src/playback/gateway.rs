@@ -25,7 +25,7 @@ pub const RANGE_CHUNK: u64 = 4 * 1024 * 1024;
 /// Per-request time limit; the player's own 15 s start limit bounds the total (R6).
 pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(20);
 /// 010: content type of live transport-stream segments.
-pub const LIVE_SEGMENT_TYPE: &str = "video/mp2t";
+pub const LIVE_SEGMENT_TYPE: &str = super::segmenter::LIVE_TS_TYPE;
 
 /// Origins allowed to read gateway answers (research.md R7): the app itself, plus the
 /// Vite dev server in debug builds.
@@ -280,7 +280,7 @@ async fn serve_live(session: &Session, live: &LiveSession, n: u64) -> StreamResp
         };
     }
     match live.segment(n - 1) {
-        Some(bytes) => StreamResponse::with_body(200, LIVE_SEGMENT_TYPE, bytes.as_ref().clone()),
+        Some(bytes) => StreamResponse::with_body(200, live.content_type(), bytes.as_ref().clone()),
         None => StreamResponse::empty(404),
     }
 }

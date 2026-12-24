@@ -122,12 +122,12 @@
 
 ### Tests for User Story 4
 
-- [ ] T030 [P] [US4] Audio segmenter tests in `src-tauri/src/playback/segmenter.rs`: MP3 and ADTS frame parsing, cuts at frame boundaries every ~2 s by sample count, each segment starts with an ID3 tag holding `com.apple.streaming.transportStreamTimestamp` that rises across segments, junk between frames skipped, held bytes bounded.
-- [ ] T031 [P] [US4] Integration and UI tests: `src-tauri/tests/live_playback.rs` (MP3 and AAC streams start `live_audio`, the first segment is available within 5 s (SC-004a), segments have `audio/mpeg` / `audio/aac`, Close stops reading); `src/features/player/PlayerView.test.tsx` (`live_audio` shows the sound-only view).
+- [X] T030 [P] [US4] Audio segmenter tests in `src-tauri/src/playback/segmenter.rs`: MP3 and ADTS frame parsing, cuts at frame boundaries every ~2 s by sample count, each segment starts with an ID3 tag holding `com.apple.streaming.transportStreamTimestamp` that rises across segments, junk between frames skipped, held bytes bounded.
+- [X] T031 [P] [US4] Integration and UI tests: `src-tauri/tests/live_playback.rs` (MP3 and AAC streams start `live_audio`, the first segment is available within 5 s (SC-004a), segments have `audio/mpeg` / `audio/aac`, Close stops reading); `src/features/player/PlayerView.test.tsx` (`live_audio` shows the sound-only view).
 
 ### Implementation for User Story 4
 
-- [ ] T032 [US4] Audio part of `src-tauri/src/playback/segmenter.rs`, `live_audio` in `src-tauri/src/playback/detect.rs` and `src-tauri/src/playback/mod.rs`, content types in `src-tauri/src/playback/gateway.rs`. Make T030 and T031 pass.
+- [X] T032 [US4] Audio part of `src-tauri/src/playback/segmenter.rs`, `live_audio` in `src-tauri/src/playback/detect.rs` and `src-tauri/src/playback/mod.rs`, content types in `src-tauri/src/playback/gateway.rs`. Make T030 and T031 pass. (Done: frame parsing and the ID3 timestamp tag live in a new `src-tauri/src/playback/audio.rs`; the start path recognises audio in `playback/mod.rs` `read_first` after the TS check, not in `detect.rs`; `Segmenter` is now an enum of `TsSegmenter` and `AudioSegmenter` sharing the segment ring; the player shows Sound only for `live_audio` from the start.)
 
 ---
 

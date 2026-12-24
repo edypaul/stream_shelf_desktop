@@ -730,3 +730,67 @@ async fn a_later_switch_to_hevc_ends_playback_with_the_video_message() {
         "reading stopped"
     );
 }
+
+// ---------- 010 T031: internet radio (User Story 4, research.md R5) ----------
+
+/// An endless radio stream sent at about real time: `per_tick` frames every 100 ms, after an
+/// ID3 tag as some stations send.
+fn radio(frame: Vec<u8>, per_tick: usize) -> LiveConfig {
+    LiveConfig::endless("audio/mpeg", Duration::from_millis(100), move || {
+        let frame = frame.clone();
+        let mut first = true;
+        move || {
+            let mut out = if first {
+                common::ts::id3_tag(64)
+            } else {
+                Vec::new()
+            };
+            first = false;
+            out.extend(frame.repeat(per_tick));
+            out
+        }
+    })
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn mp3_and_aac_radio_play_as_sound_only_live_streams() {
+    for (config, content_type) in [
+        // 128 kbit/s MP3 frames last 26 ms; AAC frames at 48 kHz last 21 ms.
+        (radio(common::ts::mpeg_audio_frame(3), 4), "audio/mpeg"),
+        (radio(common::ts::adts_frame(370), 5), "audio/aac"),
+    ] {
+        let server = LiveServer::start(config).await;
+        let env = env();
+        let id = channel(&env, "Radio", &server.url("a.test", "/stream"));
+        let began = Instant::now();
+        let (session, kind, path) = start(&env, &id).await;
+        assert_eq!(kind, PlaybackKind::LiveAudio);
+
+        // SC-004a: the first segment within 5 s (the playlist waits for it).
+        let playlist = get(&env, &path).await;
+        assert_eq!(playlist.status, 200, "{content_type}");
+        assert!(
+            began.elapsed() < Duration::from_secs(5),
+            "{:?}",
+            began.elapsed()
+        );
+        assert_eq!(playlist.header_value("Content-Type"), Some(HLS_TYPE));
+        let segments = segment_paths(&text(&playlist));
+        let segment = get(&env, &segments[0]).await;
+        assert_eq!(segment.status, 200);
+        assert_eq!(segment.header_value("Content-Type"), Some(content_type));
+        assert_eq!(
+            &segment.body[..3],
+            b"ID3",
+            "packed audio starts with its timestamp"
+        );
+
+        // Close stops reading.
+        env.state.stop_playback_session(&session);
+        assert!(
+            server.wait_closed(Duration::from_secs(2)).await,
+            "{content_type}"
+        );
+        assert_eq!(server.stats.connections(), 1);
+    }
+}

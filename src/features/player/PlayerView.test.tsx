@@ -798,12 +798,23 @@ describe("PlayerView live transport streams", () => {
     expect(engine.resumed).toBe(before + 1);
   });
 
-  it("shows Sound only for a live_ts stream without a picture, and for live_audio", async () => {
+  it("shows Sound only for a live_ts stream without a picture", async () => {
     backend("live_ts");
     const { user } = renderPlayer();
     const dialog = await open(user);
     act(() => lastEngine().callbacks.onSoundOnly(true));
     expect(within(dialog).getByText("Sound only")).toBeVisible();
+  });
+
+  it("shows Sound only for live_audio from the start, with the LIVE badge", async () => {
+    backend("live_audio");
+    const { user } = renderPlayer();
+    const dialog = await open(user);
+    expect(lastEngine().kind).toBe("live_audio");
+    expect(within(dialog).getByText("Sound only")).toBeVisible();
+    await firstFrame();
+    expect(within(dialog).getByText("Sound only")).toBeVisible();
+    expect(within(dialog).getByText("LIVE")).toBeVisible();
   });
 
   it("a stall reconnects once, then says the stream stopped", async () => {

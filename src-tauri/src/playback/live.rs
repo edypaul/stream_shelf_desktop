@@ -192,6 +192,11 @@ impl LiveSession {
         lock(&self.state).stopped
     }
 
+    /// Content type of the segments: `video/mp2t`, `audio/mpeg` or `audio/aac`.
+    pub fn content_type(&self) -> &'static str {
+        lock(&self.state).segmenter.content_type()
+    }
+
     /// Bytes held by the segmenter.
     pub fn held_bytes(&self) -> usize {
         lock(&self.state).segmenter.held_bytes()

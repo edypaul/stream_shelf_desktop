@@ -2,6 +2,7 @@
 //! table, and cancellation. The `stream` URI scheme handler in `lib.rs` is the only
 //! Tauri-facing part; this module has no Tauri types (constitution Principle V).
 
+pub mod audio;
 pub mod detect;
 pub mod gateway;
 pub mod live;
@@ -413,6 +414,16 @@ impl PlaybackService {
                     )
                     .await;
             }
+            First::Audio(bytes, format) => {
+                return self.start_audio(
+                    req,
+                    ticket,
+                    opened.final_url,
+                    opened.reader,
+                    bytes,
+                    format,
+                );
+            }
             First::Other { body, truncated } => (body, truncated),
         };
         drop(opened.reader);
@@ -549,6 +560,41 @@ impl PlaybackService {
         self.begin(ticket, new).ok_or(StartError::Cancelled)
     }
 
+    /// 010 research.md R5: a plain MP3 or ADTS-AAC stream plays as `live_audio` on the same
+    /// connection, cut into packed-audio segments.
+    fn start_audio(
+        &self,
+        req: StartRequest,
+        ticket: StartTicket,
+        address: Url,
+        reader: LiveReader,
+        bytes: Vec<u8>,
+        format: audio::AudioFormat,
+    ) -> Result<Arc<Session>, StartError> {
+        let host = address.host_str().unwrap_or_default().to_owned();
+        log::info!(
+            "audio stream host={host} format={}",
+            match format {
+                audio::AudioFormat::Mpeg => "mpeg",
+                audio::AudioFormat::Adts => "adts",
+            }
+        );
+        let segmenter = Segmenter::audio(format);
+        let live = LiveSession::start(reader, bytes, segmenter, ticket.token.clone(), host);
+        let new = NewSession {
+            channel_id: req.channel_id,
+            stream_key: req.stream_key,
+            saved_name: req.saved_name,
+            kind: PlaybackKind::LiveAudio,
+            address,
+            media_type: detect::HLS_TYPE,
+            total_len: None,
+            live: Some(Arc::new(live)),
+            sound_note: None,
+        };
+        self.begin(ticket, new).ok_or(StartError::Cancelled)
+    }
+
     /// The current session, if its ID is `id`.
     pub fn current(&self, id: &str) -> Option<Arc<Session>> {
         lock(&self.inner)
@@ -578,6 +624,8 @@ pub struct StartRequest {
 enum First {
     /// A transport stream of 188-byte packets (010 research.md R4).
     Ts(Vec<u8>),
+    /// A plain MP3 or ADTS-AAC stream (010 research.md R5).
+    Audio(Vec<u8>, audio::AudioFormat),
     /// Anything else, read as before: manifests whole (up to the cap), other bodies until
     /// they can be told apart.
     Other { body: Vec<u8>, truncated: bool },
@@ -598,6 +646,14 @@ async fn read_first(reader: &mut LiveReader, deadline: Instant) -> Result<First,
         if matches!(sync, ts::SyncSearch::Found(_)) {
             return Ok(First::Ts(body));
         }
+        let sound = if sync == ts::SyncSearch::NeedMore || is_file_header(&body) {
+            audio::AudioSearch::NotAudio
+        } else {
+            audio::find(&body)
+        };
+        if let audio::AudioSearch::Found(format, _) = sound {
+            return Ok(First::Audio(body, format));
+        }
         if body.len() >= MANIFEST_CAP {
             body.truncate(MANIFEST_CAP);
             return Ok(First::Other {
@@ -605,7 +661,10 @@ async fn read_first(reader: &mut LiveReader, deadline: Instant) -> Result<First,
                 truncated: true,
             });
         }
-        if sync != ts::SyncSearch::NeedMore && detect::enough_to_decide(&body) {
+        if sync != ts::SyncSearch::NeedMore
+            && sound != audio::AudioSearch::NeedMore
+            && detect::enough_to_decide(&body)
+        {
             return Ok(First::Other {
                 body,
                 truncated: false,

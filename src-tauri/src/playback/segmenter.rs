@@ -27,6 +27,7 @@ use std::sync::Arc;
 
 use tokio::time::Instant;
 
+use super::audio::{self, AudioFormat};
 use super::ts::{self, PacketReader, Pmt, VideoCodec};
 
 /// The `EXT-X-TARGETDURATION` written in every live playlist (R2: forced cuts at 6 s).
@@ -63,9 +64,144 @@ struct Filling {
     started_at: Instant,
 }
 
-/// Cuts a live stream into segments and keeps the newest [`PLAYLIST_SEGMENTS`].
+/// The newest [`PLAYLIST_SEGMENTS`] finished segments and the live playlist naming them.
+#[derive(Debug, Default)]
+struct Ring {
+    finished: VecDeque<Segment>,
+    next_seq: u64,
+}
+
+impl Ring {
+    fn push(&mut self, duration: Duration, bytes: Vec<u8>) {
+        self.finished.push_back(Segment {
+            seq: self.next_seq,
+            duration,
+            bytes: Arc::new(bytes),
+        });
+        self.next_seq += 1;
+        while self.finished.len() > PLAYLIST_SEGMENTS {
+            self.finished.pop_front();
+        }
+    }
+
+    fn segment(&self, seq: u64) -> Option<Arc<Vec<u8>>> {
+        self.finished
+            .iter()
+            .find(|s| s.seq == seq)
+            .map(|s| Arc::clone(&s.bytes))
+    }
+
+    fn playlist(&self, prefix: &str) -> Option<String> {
+        let first = self.finished.front()?;
+        let longest = self
+            .finished
+            .iter()
+            .map(|s| s.duration.as_secs_f64().round() as u64)
+            .max()
+            .unwrap_or(0);
+        let mut text = format!(
+            "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:{}\n#EXT-X-MEDIA-SEQUENCE:{}\n",
+            longest.max(TARGET_DURATION_SECS),
+            first.seq
+        );
+        for s in &self.finished {
+            text.push_str(&format!(
+                "#EXTINF:{:.3},\n{prefix}/{}\n",
+                s.duration.as_secs_f64(),
+                s.seq + 1
+            ));
+        }
+        Some(text)
+    }
+
+    fn held_bytes(&self) -> usize {
+        self.finished.iter().map(|s| s.bytes.len()).sum()
+    }
+}
+
+/// Cuts a live stream into segments and keeps the newest [`PLAYLIST_SEGMENTS`]: a transport
+/// stream (R2) or a plain MP3 or ADTS-AAC stream (R5).
 #[derive(Debug)]
-pub struct Segmenter {
+pub enum Segmenter {
+    Ts(Box<TsSegmenter>),
+    Audio(AudioSegmenter),
+}
+
+impl Segmenter {
+    /// A segmenter for a transport stream of `program`.
+    pub fn ts(program: TsProgram) -> Self {
+        Self::Ts(Box::new(TsSegmenter::new(program)))
+    }
+
+    /// A segmenter for a plain audio stream of `format`.
+    pub fn audio(format: AudioFormat) -> Self {
+        Self::Audio(AudioSegmenter::new(format))
+    }
+
+    /// Feeds bytes that arrived at `now`. False when the data stopped being the stream it
+    /// started as (sync lost for good).
+    pub fn push(&mut self, chunk: &[u8], now: Instant) -> bool {
+        match self {
+            Self::Ts(s) => s.push(chunk, now),
+            Self::Audio(s) => s.push(chunk),
+        }
+    }
+
+    /// The name of the video format a later PMT switched to, when it can't be played.
+    pub fn unplayable_video(&self) -> Option<&'static str> {
+        match self {
+            Self::Ts(s) => s.unplayable_video,
+            Self::Audio(_) => None,
+        }
+    }
+
+    fn ring(&self) -> &Ring {
+        match self {
+            Self::Ts(s) => &s.ring,
+            Self::Audio(s) => &s.ring,
+        }
+    }
+
+    /// Finished segments, oldest first.
+    pub fn segments(&self) -> &VecDeque<Segment> {
+        &self.ring().finished
+    }
+
+    /// The bytes of finished segment `seq`, if still kept.
+    pub fn segment(&self, seq: u64) -> Option<Arc<Vec<u8>>> {
+        self.ring().segment(seq)
+    }
+
+    /// The live playlist naming the kept segments as `<prefix>/<seq + 1>`; `None` before
+    /// the first segment is finished.
+    pub fn playlist(&self, prefix: &str) -> Option<String> {
+        self.ring().playlist(prefix)
+    }
+
+    /// Bytes held: kept segments plus the one being filled (and, for audio, a partial frame).
+    pub fn held_bytes(&self) -> usize {
+        self.ring().held_bytes()
+            + match self {
+                Self::Ts(s) => s.filling.as_ref().map_or(0, |f| f.bytes.len()),
+                Self::Audio(s) => s.filling.len() + s.pending.len(),
+            }
+    }
+
+    /// Content type of the segments.
+    pub fn content_type(&self) -> &'static str {
+        match self {
+            Self::Ts(_) => LIVE_TS_TYPE,
+            Self::Audio(s) => s.format.content_type(),
+        }
+    }
+}
+
+/// Content type of live transport-stream segments.
+pub const LIVE_TS_TYPE: &str = "video/mp2t";
+
+/// Cuts a transport stream at random-access pictures (R2) and rewrites its tables (R6).
+#[derive(Debug)]
+pub struct TsSegmenter {
     reader: PacketReader,
     program: TsProgram,
     /// The PID whose picture (or frame) starts may begin a segment.
@@ -79,16 +215,14 @@ pub struct Segmenter {
     waiting_since: Option<Instant>,
     /// The newest PTS of the main stream.
     last_pts: Option<u64>,
-    finished: VecDeque<Segment>,
-    next_seq: u64,
+    ring: Ring,
     /// Later PAT/PMT copies, to notice a change of video format (spec edge case).
     psi: ts::PsiReader,
     unplayable_video: Option<&'static str>,
 }
 
-impl Segmenter {
-    /// A segmenter for a transport stream of `program`.
-    pub fn ts(program: TsProgram) -> Self {
+impl TsSegmenter {
+    fn new(program: TsProgram) -> Self {
         let main_pid = program
             .video
             .map(|(pid, _)| pid)
@@ -107,16 +241,10 @@ impl Segmenter {
             filling: None,
             waiting_since: None,
             last_pts: None,
-            finished: VecDeque::new(),
-            next_seq: 0,
+            ring: Ring::default(),
             psi: ts::PsiReader::new(),
             unplayable_video: None,
         }
-    }
-
-    /// The name of the video format a later PMT switched to, when it can't be played.
-    pub fn unplayable_video(&self) -> Option<&'static str> {
-        self.unplayable_video
     }
 
     fn watch_tables(&mut self, packet: &[u8], pid: u16) {
@@ -139,9 +267,7 @@ impl Segmenter {
         }
     }
 
-    /// Feeds bytes that arrived at `now`. False when the data stopped being a transport
-    /// stream (sync lost for good).
-    pub fn push(&mut self, chunk: &[u8], now: Instant) -> bool {
+    fn push(&mut self, chunk: &[u8], now: Instant) -> bool {
         let mut reader = std::mem::take(&mut self.reader);
         let ok = reader.push(chunk, |packet| self.on_packet(packet, now));
         self.reader = reader;
@@ -217,59 +343,120 @@ impl Segmenter {
             return;
         };
         let duration = elapsed(&f, end_pts, now);
-        self.finished.push_back(Segment {
-            seq: self.next_seq,
-            duration,
-            bytes: Arc::new(f.bytes),
-        });
-        self.next_seq += 1;
-        while self.finished.len() > PLAYLIST_SEGMENTS {
-            self.finished.pop_front();
+        self.ring.push(duration, f.bytes);
+    }
+}
+
+/// Cuts a plain MP3 or ADTS-AAC stream at frame boundaries every ~2 s by sample count; each
+/// segment starts with an ID3 tag timing it on the 90 kHz clock (R5).
+#[derive(Debug)]
+pub struct AudioSegmenter {
+    format: AudioFormat,
+    /// Bytes not yet placed: a partial frame, or data being searched for sync.
+    pending: Vec<u8>,
+    filling: Vec<u8>,
+    /// Samples in the segment being filled, and their rate.
+    filling_samples: u64,
+    sample_rate: u32,
+    /// Samples before the segment being filled: the segment's start time.
+    start_samples: u64,
+    /// Bytes skipped looking for the next frame since the last good one.
+    lost: usize,
+    ring: Ring,
+}
+
+/// Bytes of junk after which a plain audio stream counts as lost (like TS sync, R5).
+const AUDIO_LOST_LIMIT: usize = 1024 * 1024;
+
+/// The first segment's time on the 90 kHz clock: not zero, as hls.js treats 0 as unset.
+const AUDIO_FIRST_PTS: u64 = 90_000;
+
+impl AudioSegmenter {
+    fn new(format: AudioFormat) -> Self {
+        Self {
+            format,
+            pending: Vec::new(),
+            filling: Vec::new(),
+            filling_samples: 0,
+            sample_rate: 0,
+            start_samples: 0,
+            lost: 0,
+            ring: Ring::default(),
         }
     }
 
-    /// Finished segments, oldest first.
-    pub fn segments(&self) -> &VecDeque<Segment> {
-        &self.finished
-    }
-
-    /// The bytes of finished segment `seq`, if still kept.
-    pub fn segment(&self, seq: u64) -> Option<Arc<Vec<u8>>> {
-        self.finished
-            .iter()
-            .find(|s| s.seq == seq)
-            .map(|s| Arc::clone(&s.bytes))
-    }
-
-    /// The live playlist naming the kept segments as `<prefix>/<seq + 1>`; `None` before
-    /// the first segment is finished.
-    pub fn playlist(&self, prefix: &str) -> Option<String> {
-        let first = self.finished.front()?;
-        let longest = self
-            .finished
-            .iter()
-            .map(|s| s.duration.as_secs_f64().round() as u64)
-            .max()
-            .unwrap_or(0);
-        let mut text = format!(
-            "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:{}\n#EXT-X-MEDIA-SEQUENCE:{}\n",
-            longest.max(TARGET_DURATION_SECS),
-            first.seq
-        );
-        for s in &self.finished {
-            text.push_str(&format!(
-                "#EXTINF:{:.3},\n{prefix}/{}\n",
-                s.duration.as_secs_f64(),
-                s.seq + 1
-            ));
+    fn push(&mut self, chunk: &[u8]) -> bool {
+        self.pending.extend_from_slice(chunk);
+        let mut at = 0;
+        loop {
+            let rest = &self.pending[at..];
+            // Tags between frames (some servers send song titles this way) are skipped.
+            if rest.starts_with(b"ID3") {
+                match crate::validation::sniff::id3_len(rest) {
+                    Some(len) if rest.len() >= len => {
+                        at += len;
+                        continue;
+                    }
+                    Some(_) => break,
+                    None if rest.len() < 10 => break,
+                    None => {}
+                }
+            }
+            if rest.len() < 9 {
+                break;
+            }
+            match audio::frame(rest, self.format) {
+                Some(f) if rest.len() >= f.len => {
+                    // A frame counts when the next one follows it, or the data ends there.
+                    let next = &rest[f.len..];
+                    let follows = next.len() < 9
+                        || next.starts_with(b"ID3")
+                        || audio::frame(next, self.format).is_some();
+                    if !follows {
+                        at += 1;
+                        self.lost += 1;
+                        continue;
+                    }
+                    if next.len() < 9 && !next.starts_with(b"ID3") && self.lost > 0 {
+                        break; // just found again: wait for the next frame to confirm
+                    }
+                    let frame = rest[..f.len].to_vec();
+                    self.add_frame(&frame, f);
+                    at += f.len;
+                    self.lost = 0;
+                }
+                Some(_) => break, // the rest of this frame hasn't arrived
+                None => {
+                    at += 1;
+                    self.lost += 1;
+                }
+            }
+            if self.lost > AUDIO_LOST_LIMIT {
+                self.pending.clear();
+                return false;
+            }
         }
-        Some(text)
+        self.pending.drain(..at);
+        true
     }
 
-    /// Bytes held: kept segments plus the one being filled.
-    pub fn held_bytes(&self) -> usize {
-        self.finished.iter().map(|s| s.bytes.len()).sum::<usize>()
-            + self.filling.as_ref().map_or(0, |f| f.bytes.len())
+    fn add_frame(&mut self, frame: &[u8], f: audio::Frame) {
+        if self.filling.is_empty() {
+            let rate = u64::from(f.sample_rate.max(1));
+            let pts = AUDIO_FIRST_PTS + self.start_samples * 90_000 / rate;
+            self.filling = audio::timestamp_tag(pts);
+            self.sample_rate = f.sample_rate;
+        }
+        self.filling.extend_from_slice(frame);
+        self.filling_samples += u64::from(f.samples);
+        let rate = u64::from(self.sample_rate.max(1));
+        let duration = Duration::from_secs_f64(self.filling_samples as f64 / rate as f64);
+        if duration >= SEGMENT_TARGET || self.filling.len() >= SEGMENT_MAX_BYTES {
+            let bytes = std::mem::take(&mut self.filling);
+            self.ring.push(duration, bytes);
+            self.start_samples += self.filling_samples;
+            self.filling_samples = 0;
+        }
     }
 }
 
@@ -517,5 +704,114 @@ mod tests {
                 .collect();
             assert_eq!(streams, vec![VIDEO_PID, AUDIO2_PID]);
         }
+    }
+
+    // ---------- 010 T030: plain audio streams (research.md R5) ----------
+
+    use crate::playback::audio::{self, AudioFormat};
+
+    /// The frames of a segment after its ID3 tag.
+    fn frames_of(bytes: &[u8], format: AudioFormat) -> Vec<audio::Frame> {
+        let tag = crate::validation::sniff::id3_len(bytes).expect("starts with an ID3 tag");
+        let mut at = tag;
+        let mut out = Vec::new();
+        while at < bytes.len() {
+            let f = audio::frame(&bytes[at..], format).expect("whole frames only");
+            out.push(f);
+            at += f.len;
+        }
+        assert_eq!(at, bytes.len(), "ends at a frame boundary");
+        out
+    }
+
+    fn audio_run(frame: &[u8], format: AudioFormat, frames: usize, chunk: usize) -> Segmenter {
+        let stream = frame.repeat(frames);
+        let mut seg = Segmenter::audio(format);
+        for c in stream.chunks(chunk) {
+            assert!(seg.push(c, Instant::now()));
+        }
+        seg
+    }
+
+    #[test]
+    fn audio_cuts_at_frame_boundaries_every_two_seconds_by_samples() {
+        // MP3: 1152 samples at 44.1 kHz; AAC: 1024 at 48 kHz. Odd chunk sizes split frames.
+        for (frame, format, rate, per) in [
+            (
+                tsgen::mpeg_audio_frame(3),
+                AudioFormat::Mpeg,
+                44_100.0,
+                1152.0,
+            ),
+            (tsgen::adts_frame(370), AudioFormat::Adts, 48_000.0, 1024.0),
+        ] {
+            let seg = audio_run(&frame, format, 1_000, 1_000);
+            assert!(seg.segments().len() >= 5);
+            let needed: f64 = (2.0_f64 * rate / per).ceil();
+            for s in seg.segments() {
+                let frames = frames_of(&s.bytes, format);
+                assert_eq!(frames.len() as f64, needed, "{format:?}");
+                let expected = needed * per / rate;
+                assert!(
+                    (secs(s.duration) - expected).abs() < 1e-6,
+                    "{}",
+                    secs(s.duration)
+                );
+            }
+            assert_eq!(seg.content_type(), format.content_type());
+        }
+    }
+
+    #[test]
+    fn each_audio_segment_starts_with_a_rising_timestamp() {
+        let seg = audio_run(&tsgen::adts_frame(370), AudioFormat::Adts, 1_000, 4_096);
+        let times: Vec<u64> = seg
+            .segments()
+            .iter()
+            .map(|s| audio::tag_timestamp(&s.bytes).unwrap())
+            .collect();
+        for pair in times.windows(2) {
+            // Each step is the previous segment's length on the 90 kHz clock.
+            let step = pair[1] - pair[0];
+            assert_eq!(step, 94 * 1024 * 90_000 / 48_000, "{times:?}");
+        }
+    }
+
+    #[test]
+    fn junk_and_tags_between_audio_frames_are_skipped() {
+        let frame = tsgen::mpeg_audio_frame(3);
+        let mut stream = tsgen::id3_tag(200);
+        for i in 0..600 {
+            stream.extend(&frame);
+            if i % 50 == 10 {
+                stream.extend(tsgen::junk(333));
+            }
+            if i % 70 == 20 {
+                stream.extend(tsgen::id3_tag(40));
+            }
+        }
+        let mut seg = Segmenter::audio(AudioFormat::Mpeg);
+        assert!(seg.push(&stream, Instant::now()));
+        assert!(seg.segments().len() >= 4);
+        for s in seg.segments() {
+            frames_of(&s.bytes, AudioFormat::Mpeg); // only whole frames
+        }
+        // Lost for good: a megabyte of junk ends it.
+        assert!(!seg.push(&tsgen::junk(1_100_000), Instant::now()));
+    }
+
+    #[test]
+    fn audio_held_bytes_stay_bounded() {
+        let frame = tsgen::mpeg_audio_frame(3);
+        let mut seg = Segmenter::audio(AudioFormat::Mpeg);
+        let mut most = 0;
+        for _ in 0..200 {
+            assert!(seg.push(&frame.repeat(50), Instant::now()));
+            most = most.max(seg.held_bytes());
+        }
+        assert_eq!(seg.segments().len(), PLAYLIST_SEGMENTS);
+        // 128 kbit/s: about 32 KB a segment; six segments' worth at most.
+        assert!(most < 6 * 40_000, "{most}");
+        assert!(seg.playlist("p").unwrap().contains("#EXTINF:2.0"));
     }
 }

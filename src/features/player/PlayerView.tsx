@@ -335,7 +335,8 @@ export function PlayerView() {
             </div>
           )}
 
-          {s.soundOnly && s.status !== "failed" && (
+          {/* 010 research.md R6: radio streams are sound only from the start. */}
+          {(s.soundOnly || s.kind === "live_audio") && s.status !== "failed" && (
             <div className="absolute inset-0 flex items-center justify-center bg-neutral-900">
               <p className="text-lg">Sound only</p>
             </div>
