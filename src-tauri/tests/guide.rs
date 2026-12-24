@@ -614,3 +614,71 @@ async fn playlist_guide_offer() {
         .unwrap_err();
     assert_eq!(err.code, ErrorCode::NotFound);
 }
+
+// ---------- 009 T027: the docs samples ----------
+
+/// README "TV guide": the sample guide, dated today as the PowerShell snippet does, matches four
+/// channels of the sample playlist (CNN by ID; the second CNN, Euronews and Toon Time by name).
+#[test]
+fn docs_sample_guide_matches_the_sample_playlist() {
+    let env = env();
+    env.add_bytes(
+        "catalog_reference.m3u",
+        include_bytes!("../../docs/samples/catalog_reference.m3u"),
+    );
+    let today = Utc::now().date_naive();
+    let day = |n: i64| {
+        (today + chrono::Days::new(n as u64))
+            .format("%Y%m%d")
+            .to_string()
+    };
+    let text = include_str!("../../docs/samples/guide_sample.xml")
+        .replace("20261226", &day(2))
+        .replace("20261225", &day(1))
+        .replace("20261224", &day(0));
+    let path = env.write_guide("guide_today.xml", text.as_bytes());
+    let GuideOutcome::Read { report, .. } = env.add_guide_file(&path) else {
+        panic!("the sample guide was not read");
+    };
+    assert_eq!(report.guide_channels, 4);
+    assert_eq!(report.matched_channels, 4);
+    assert!(report.skipped.is_empty());
+}
+
+// ---------- 009 T028: SC-002 timing ----------
+
+/// SC-002: adding a guide of about 100 MB compressed takes under 2 minutes. The guide is too big
+/// to keep in the repository, so this runs only when `STREAMSHELF_TIMING_GUIDE` names one (see
+/// specs/009-tv-guide/validation.md for how it was generated).
+#[test]
+#[ignore = "needs STREAMSHELF_TIMING_GUIDE; run by hand"]
+fn adding_a_100_mb_compressed_guide_takes_under_two_minutes() {
+    let Ok(file) = std::env::var("STREAMSHELF_TIMING_GUIDE") else {
+        eprintln!("STREAMSHELF_TIMING_GUIDE is not set; nothing measured");
+        return;
+    };
+    let env = env();
+    env.bulk_library(50_000);
+    env.sql(|c| {
+        // bulk_library turns the disk flush off; the app keeps SQLite's default.
+        c.pragma_update(None, "synchronous", "FULL").unwrap();
+        c.execute_batch(
+            "UPDATE channels SET epg_id = 'ch' || CAST(substr(id, 6) AS INTEGER)
+                 WHERE id LIKE 'bulk-%' AND CAST(substr(id, 6) AS INTEGER) < 12800",
+        )
+        .unwrap()
+    });
+    let started = std::time::Instant::now();
+    let GuideOutcome::Read { report, .. } = env.add_guide_file(std::path::Path::new(&file)) else {
+        panic!("the timing guide was not read");
+    };
+    let took = started.elapsed();
+    eprintln!(
+        "added a guide of {} MB packed in {took:?}: {} guide channels, {} programmes kept, {} matched",
+        std::fs::metadata(&file).unwrap().len() / 1_000_000,
+        report.guide_channels,
+        report.programmes_kept,
+        report.matched_channels
+    );
+    assert!(took < Duration::from_secs(120), "took {took:?}");
+}

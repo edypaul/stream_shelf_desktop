@@ -31,3 +31,6 @@ Thumbs.db
 .idea/
 .vscode/*
 !.vscode/extensions.json
+
+# 009: the dated copy of the sample guide (README "TV guide")
+docs/samples/guide_today.xml

@@ -717,4 +717,21 @@ mod tests {
             Err(GuideError::TooLargeUnpacked)
         );
     }
+
+    // 009 T027: the shipped sample reads cleanly, also when an editor saved it with a BOM.
+    #[test]
+    fn the_docs_sample_guide_reads() {
+        let sample = include_str!("../../../docs/samples/guide_sample.xml");
+        let noon = Utc.with_ymd_and_hms(2026, 12, 24, 12, 0, 0).unwrap();
+        for text in [sample.to_owned(), format!("\u{feff}{sample}")] {
+            let guide = read_bytes(text.as_bytes(), noon).unwrap();
+            assert_eq!(guide.channels.len(), 4);
+            assert_eq!(
+                guide.report.programmes_kept + guide.report.outside_window,
+                64
+            );
+            assert_eq!(guide.report.without_offset, 0);
+            assert!(guide.report.skipped.is_empty());
+        }
+    }
 }

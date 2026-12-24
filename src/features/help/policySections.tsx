@@ -15,6 +15,7 @@ export function Privacy() {
       <p>StreamShelf goes online only to do what you asked for:</p>
       <ul>
         <li>to read web catalogs you added and check the channels they list;</li>
+        <li>to read TV guides you added from a web address;</li>
         <li>to play a stream you chose;</li>
         <li>
           to download channel logos, while <Ui>Show channel logos</Ui> is on.

@@ -48,9 +48,9 @@ file and its release notes. To update, download the newer installer from there a
 ## Privacy
 
 Everything stays on your computer: sources, channels, playlists, history and settings. There is no
-account and no telemetry. StreamShelf goes online only to read the web catalogs you added, check
-and play their channels (after the first-run notice; start-up checks can be turned off), and
-download logos while **Show channel logos** is on. Those servers can see your IP address. Logs and
+account and no telemetry. StreamShelf goes online only to read the web catalogs and TV guides you
+added, check and play their channels (after the first-run notice; start-up checks can be turned
+off), and download logos while **Show channel logos** is on. Those servers can see your IP address. Logs and
 diagnostics reports never hold stream addresses, file paths or channel, playlist or source names.
 
 ## Prerequisites (Windows 10 1809+ / 11)
@@ -124,6 +124,40 @@ exactly like a file. Only add catalogs you are allowed to use; StreamShelf ships
   "Last refresh failed: <reason>".
 - The app shows only the catalog's host and path. The full address (which may contain a key) is
   stored locally and used only to download it; logs show the host only.
+
+## TV guide
+
+**Settings → TV guide** reads XMLTV guides so channels can show what is on **Now** and **Next**
+in their details and in the player, and Home shows what is on now. StreamShelf ships with no
+guides: use **Add guide file…** or **Add guide from web address…** with a guide you are allowed
+to use. Plain and gzip-compressed (`.xml.gz`) guides both work.
+
+- A channel matches a guide channel by its guide ID (the playlist's `tvg-id`), or else by its name
+  when exactly one guide channel has that name. If two guides list a channel, the one added first
+  wins. Channels without a match show no guide.
+- Only programmes from 6 hours ago to 3 days ahead are kept. Times are shown in your computer's
+  time zone.
+- Web guides follow the catalog rules (`http`/`https`, no user name or password, nothing on your
+  own computer or network) and are refreshed together with catalogs, or with **Refresh now**. A
+  failed refresh keeps the programmes you have.
+- Limits: 100 MB downloaded, 500 MB unpacked, 20,000 guide channels and 1,000,000 programmes.
+  Larger guides are refused and nothing changes. A guide is only read, never run.
+- When a playlist's first line names a guide (`url-tvg` or `x-tvg-url`), its source row offers
+  **Add this guide**. Nothing is downloaded until you choose it.
+- A guide never hides channels or changes their health. Turning it off hides its programmes;
+  **Remove** deletes them. Logs show the guide's host only, never its address or programme titles.
+
+To try it, add [docs/samples/catalog_reference.m3u](docs/samples/catalog_reference.m3u) and then
+[docs/samples/guide_sample.xml](docs/samples/guide_sample.xml) (made-up programmes for four
+channels; three of them match). Its times are dated 24 and 25 December 2026 (UTC). To move them to
+today, run this in PowerShell from `docs/samples` and add `guide_today.xml` instead:
+
+```powershell
+$d = (Get-Date).ToUniversalTime().Date
+$map = @{ '20261224' = $d; '20261225' = $d.AddDays(1); '20261226' = $d.AddDays(2) }
+[regex]::Replace((Get-Content guide_sample.xml -Raw), '2026122[456]',
+  { param($m) $map[$m.Value].ToString('yyyyMMdd') }) | Set-Content guide_today.xml -Encoding utf8
+```
 
 ## Home
 

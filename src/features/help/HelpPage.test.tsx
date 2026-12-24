@@ -8,10 +8,11 @@ import { renderRoute } from "../../test/renderRoute";
 import { FAILURES } from "../player/failures";
 import { HELP_SECTIONS } from "./HelpPage";
 
-/** research.md R15, in order. */
+/** research.md R15, in order, with 009's TV guide. */
 const R15 = [
   "Getting started",
   "Sources",
+  "TV guide",
   "Health labels",
   "Playing",
   "Playlists and files",
@@ -93,6 +94,16 @@ describe("HelpPage", () => {
       expect(link.getAttribute("href"), link.textContent ?? "").toMatch(/^#help-[a-z-]+$/);
     }
     expect(main().innerHTML).not.toMatch(/https?:\/\//);
+  });
+
+  it("explains the TV guide and that guides are only read when the user added them", async () => {
+    renderRoute("/help");
+    const guide = await sectionOf("TV guide");
+    expect(guide).toHaveTextContent("StreamShelf comes with no guides");
+    expect(guide).toHaveTextContent("tvg-id");
+    expect(guide).toHaveTextContent("6 hours ago to 3 days ahead");
+    expect(guide).toHaveTextContent("Nothing is downloaded until you choose it");
+    expect(await sectionOf("Privacy")).toHaveTextContent("TV guides you added from a web address");
   });
 
   it("explains every player failure message", async () => {

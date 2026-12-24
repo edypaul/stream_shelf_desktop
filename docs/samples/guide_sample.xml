@@ -1,0 +1,275 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- StreamShelf sample guide (docs/samples/guide_sample.xml). Made-up programmes for
+     catalog_reference.m3u: its first CNN matches by guide ID (cnn.us); the second CNN,
+     Euronews and Toon Time match by channel name. Times are UTC and cover
+     2026-12-24 and 2026-12-25; see README "TV guide" to move them to today. -->
+<tv generator-info-name="StreamShelf sample">
+  <channel id="cnn.us">
+    <display-name>CNN</display-name>
+  </channel>
+  <channel id="euronews.sample">
+    <display-name>Euronews</display-name>
+  </channel>
+  <channel id="toons.sample">
+    <display-name>Toon Time</display-name>
+  </channel>
+  <channel id="unlisted.sample">
+    <display-name>Not In Any Playlist</display-name>
+  </channel>
+  <programme start="20261224000000 +0000" stop="20261224030000 +0000" channel="cnn.us">
+    <title>World News</title>
+    <desc>A made-up programme for trying the StreamShelf TV guide.</desc>
+  </programme>
+  <programme start="20261224030000 +0000" stop="20261224060000 +0000" channel="cnn.us">
+    <title>Business Today</title>
+    <desc>A made-up programme for trying the StreamShelf TV guide.</desc>
+  </programme>
+  <programme start="20261224060000 +0000" stop="20261224090000 +0000" channel="cnn.us">
+    <title>Weather Watch</title>
+    <desc>A made-up programme for trying the StreamShelf TV guide.</desc>
+  </programme>
+  <programme start="20261224090000 +0000" stop="20261224120000 +0000" channel="cnn.us">
+    <title>Evening Headlines</title>
+    <desc>A made-up programme for trying the StreamShelf TV guide.</desc>
+  </programme>
+  <programme start="20261224120000 +0000" stop="20261224150000 +0000" channel="cnn.us">
+    <title>World News</title>
+    <desc>A made-up programme for trying the StreamShelf TV guide.</desc>
+  </programme>
+  <programme start="20261224150000 +0000" stop="20261224180000 +0000" channel="cnn.us">
+    <title>Business Today</title>
+    <desc>A made-up programme for trying the StreamShelf TV guide.</desc>
+  </programme>
+  <programme start="20261224180000 +0000" stop="20261224210000 +0000" channel="cnn.us">
+    <title>Weather Watch</title>
+    <desc>A made-up programme for trying the StreamShelf TV guide.</desc>
+  </programme>
+  <programme start="20261224210000 +0000" stop="20261225000000 +0000" channel="cnn.us">
+    <title>Evening Headlines</title>
+    <desc>A made-up programme for trying the StreamShelf TV guide.</desc>
+  </programme>
+  <programme start="20261225000000 +0000" stop="20261225030000 +0000" channel="cnn.us">
+    <title>World News</title>
+    <desc>A made-up programme for trying the StreamShelf TV guide.</desc>
+  </programme>
+  <programme start="20261225030000 +0000" stop="20261225060000 +0000" channel="cnn.us">
+    <title>Business Today</title>
+    <desc>A made-up programme for trying the StreamShelf TV guide.</desc>
+  </programme>
+  <programme start="20261225060000 +0000" stop="20261225090000 +0000" channel="cnn.us">
+    <title>Weather Watch</title>
+    <desc>A made-up programme for trying the StreamShelf TV guide.</desc>
+  </programme>
+  <programme start="20261225090000 +0000" stop="20261225120000 +0000" channel="cnn.us">
+    <title>Evening Headlines</title>
+    <desc>A made-up programme for trying the StreamShelf TV guide.</desc>
+  </programme>
+  <programme start="20261225120000 +0000" stop="20261225150000 +0000" channel="cnn.us">
+    <title>World News</title>
+    <desc>A made-up programme for trying the StreamShelf TV guide.</desc>
+  </programme>
+  <programme start="20261225150000 +0000" stop="20261225180000 +0000" channel="cnn.us">
+    <title>Business Today</title>
+    <desc>A made-up programme for trying the StreamShelf TV guide.</desc>
+  </programme>
+  <programme start="20261225180000 +0000" stop="20261225210000 +0000" channel="cnn.us">
+    <title>Weather Watch</title>
+    <desc>A made-up programme for trying the StreamShelf TV guide.</desc>
+  </programme>
+  <programme start="20261225210000 +0000" stop="20261226000000 +0000" channel="cnn.us">
+    <title>Evening Headlines</title>
+    <desc>A made-up programme for trying the StreamShelf TV guide.</desc>
+  </programme>
+  <programme start="20261224000000 +0000" stop="20261224030000 +0000" channel="euronews.sample">
+    <title>Europe This Morning</title>
+    <desc>A made-up programme for trying the StreamShelf TV guide.</desc>
+  </programme>
+  <programme start="20261224030000 +0000" stop="20261224060000 +0000" channel="euronews.sample">
+    <title>Markets</title>
+    <desc>A made-up programme for trying the StreamShelf TV guide.</desc>
+  </programme>
+  <programme start="20261224060000 +0000" stop="20261224090000 +0000" channel="euronews.sample">
+    <title>Culture Desk</title>
+    <desc>A made-up programme for trying the StreamShelf TV guide.</desc>
+  </programme>
+  <programme start="20261224090000 +0000" stop="20261224120000 +0000" channel="euronews.sample">
+    <title>Night Edition</title>
+    <desc>A made-up programme for trying the StreamShelf TV guide.</desc>
+  </programme>
+  <programme start="20261224120000 +0000" stop="20261224150000 +0000" channel="euronews.sample">
+    <title>Europe This Morning</title>
+    <desc>A made-up programme for trying the StreamShelf TV guide.</desc>
+  </programme>
+  <programme start="20261224150000 +0000" stop="20261224180000 +0000" channel="euronews.sample">
+    <title>Markets</title>
+    <desc>A made-up programme for trying the StreamShelf TV guide.</desc>
+  </programme>
+  <programme start="20261224180000 +0000" stop="20261224210000 +0000" channel="euronews.sample">
+    <title>Culture Desk</title>
+    <desc>A made-up programme for trying the StreamShelf TV guide.</desc>
+  </programme>
+  <programme start="20261224210000 +0000" stop="20261225000000 +0000" channel="euronews.sample">
+    <title>Night Edition</title>
+    <desc>A made-up programme for trying the StreamShelf TV guide.</desc>
+  </programme>
+  <programme start="20261225000000 +0000" stop="20261225030000 +0000" channel="euronews.sample">
+    <title>Europe This Morning</title>
+    <desc>A made-up programme for trying the StreamShelf TV guide.</desc>
+  </programme>
+  <programme start="20261225030000 +0000" stop="20261225060000 +0000" channel="euronews.sample">
+    <title>Markets</title>
+    <desc>A made-up programme for trying the StreamShelf TV guide.</desc>
+  </programme>
+  <programme start="20261225060000 +0000" stop="20261225090000 +0000" channel="euronews.sample">
+    <title>Culture Desk</title>
+    <desc>A made-up programme for trying the StreamShelf TV guide.</desc>
+  </programme>
+  <programme start="20261225090000 +0000" stop="20261225120000 +0000" channel="euronews.sample">
+    <title>Night Edition</title>
+    <desc>A made-up programme for trying the StreamShelf TV guide.</desc>
+  </programme>
+  <programme start="20261225120000 +0000" stop="20261225150000 +0000" channel="euronews.sample">
+    <title>Europe This Morning</title>
+    <desc>A made-up programme for trying the StreamShelf TV guide.</desc>
+  </programme>
+  <programme start="20261225150000 +0000" stop="20261225180000 +0000" channel="euronews.sample">
+    <title>Markets</title>
+    <desc>A made-up programme for trying the StreamShelf TV guide.</desc>
+  </programme>
+  <programme start="20261225180000 +0000" stop="20261225210000 +0000" channel="euronews.sample">
+    <title>Culture Desk</title>
+    <desc>A made-up programme for trying the StreamShelf TV guide.</desc>
+  </programme>
+  <programme start="20261225210000 +0000" stop="20261226000000 +0000" channel="euronews.sample">
+    <title>Night Edition</title>
+    <desc>A made-up programme for trying the StreamShelf TV guide.</desc>
+  </programme>
+  <programme start="20261224000000 +0000" stop="20261224030000 +0000" channel="toons.sample">
+    <title>Morning Cartoons</title>
+    <desc>A made-up programme for trying the StreamShelf TV guide.</desc>
+  </programme>
+  <programme start="20261224030000 +0000" stop="20261224060000 +0000" channel="toons.sample">
+    <title>Puzzle Pals</title>
+    <desc>A made-up programme for trying the StreamShelf TV guide.</desc>
+  </programme>
+  <programme start="20261224060000 +0000" stop="20261224090000 +0000" channel="toons.sample">
+    <title>Story Hour</title>
+    <desc>A made-up programme for trying the StreamShelf TV guide.</desc>
+  </programme>
+  <programme start="20261224090000 +0000" stop="20261224120000 +0000" channel="toons.sample">
+    <title>Bedtime Tales</title>
+    <desc>A made-up programme for trying the StreamShelf TV guide.</desc>
+  </programme>
+  <programme start="20261224120000 +0000" stop="20261224150000 +0000" channel="toons.sample">
+    <title>Morning Cartoons</title>
+    <desc>A made-up programme for trying the StreamShelf TV guide.</desc>
+  </programme>
+  <programme start="20261224150000 +0000" stop="20261224180000 +0000" channel="toons.sample">
+    <title>Puzzle Pals</title>
+    <desc>A made-up programme for trying the StreamShelf TV guide.</desc>
+  </programme>
+  <programme start="20261224180000 +0000" stop="20261224210000 +0000" channel="toons.sample">
+    <title>Story Hour</title>
+    <desc>A made-up programme for trying the StreamShelf TV guide.</desc>
+  </programme>
+  <programme start="20261224210000 +0000" stop="20261225000000 +0000" channel="toons.sample">
+    <title>Bedtime Tales</title>
+    <desc>A made-up programme for trying the StreamShelf TV guide.</desc>
+  </programme>
+  <programme start="20261225000000 +0000" stop="20261225030000 +0000" channel="toons.sample">
+    <title>Morning Cartoons</title>
+    <desc>A made-up programme for trying the StreamShelf TV guide.</desc>
+  </programme>
+  <programme start="20261225030000 +0000" stop="20261225060000 +0000" channel="toons.sample">
+    <title>Puzzle Pals</title>
+    <desc>A made-up programme for trying the StreamShelf TV guide.</desc>
+  </programme>
+  <programme start="20261225060000 +0000" stop="20261225090000 +0000" channel="toons.sample">
+    <title>Story Hour</title>
+    <desc>A made-up programme for trying the StreamShelf TV guide.</desc>
+  </programme>
+  <programme start="20261225090000 +0000" stop="20261225120000 +0000" channel="toons.sample">
+    <title>Bedtime Tales</title>
+    <desc>A made-up programme for trying the StreamShelf TV guide.</desc>
+  </programme>
+  <programme start="20261225120000 +0000" stop="20261225150000 +0000" channel="toons.sample">
+    <title>Morning Cartoons</title>
+    <desc>A made-up programme for trying the StreamShelf TV guide.</desc>
+  </programme>
+  <programme start="20261225150000 +0000" stop="20261225180000 +0000" channel="toons.sample">
+    <title>Puzzle Pals</title>
+    <desc>A made-up programme for trying the StreamShelf TV guide.</desc>
+  </programme>
+  <programme start="20261225180000 +0000" stop="20261225210000 +0000" channel="toons.sample">
+    <title>Story Hour</title>
+    <desc>A made-up programme for trying the StreamShelf TV guide.</desc>
+  </programme>
+  <programme start="20261225210000 +0000" stop="20261226000000 +0000" channel="toons.sample">
+    <title>Bedtime Tales</title>
+    <desc>A made-up programme for trying the StreamShelf TV guide.</desc>
+  </programme>
+  <programme start="20261224000000 +0000" stop="20261224030000 +0000" channel="unlisted.sample">
+    <title>Test Pattern</title>
+    <desc>A made-up programme for trying the StreamShelf TV guide.</desc>
+  </programme>
+  <programme start="20261224030000 +0000" stop="20261224060000 +0000" channel="unlisted.sample">
+    <title>Test Pattern</title>
+    <desc>A made-up programme for trying the StreamShelf TV guide.</desc>
+  </programme>
+  <programme start="20261224060000 +0000" stop="20261224090000 +0000" channel="unlisted.sample">
+    <title>Test Pattern</title>
+    <desc>A made-up programme for trying the StreamShelf TV guide.</desc>
+  </programme>
+  <programme start="20261224090000 +0000" stop="20261224120000 +0000" channel="unlisted.sample">
+    <title>Test Pattern</title>
+    <desc>A made-up programme for trying the StreamShelf TV guide.</desc>
+  </programme>
+  <programme start="20261224120000 +0000" stop="20261224150000 +0000" channel="unlisted.sample">
+    <title>Test Pattern</title>
+    <desc>A made-up programme for trying the StreamShelf TV guide.</desc>
+  </programme>
+  <programme start="20261224150000 +0000" stop="20261224180000 +0000" channel="unlisted.sample">
+    <title>Test Pattern</title>
+    <desc>A made-up programme for trying the StreamShelf TV guide.</desc>
+  </programme>
+  <programme start="20261224180000 +0000" stop="20261224210000 +0000" channel="unlisted.sample">
+    <title>Test Pattern</title>
+    <desc>A made-up programme for trying the StreamShelf TV guide.</desc>
+  </programme>
+  <programme start="20261224210000 +0000" stop="20261225000000 +0000" channel="unlisted.sample">
+    <title>Test Pattern</title>
+    <desc>A made-up programme for trying the StreamShelf TV guide.</desc>
+  </programme>
+  <programme start="20261225000000 +0000" stop="20261225030000 +0000" channel="unlisted.sample">
+    <title>Test Pattern</title>
+    <desc>A made-up programme for trying the StreamShelf TV guide.</desc>
+  </programme>
+  <programme start="20261225030000 +0000" stop="20261225060000 +0000" channel="unlisted.sample">
+    <title>Test Pattern</title>
+    <desc>A made-up programme for trying the StreamShelf TV guide.</desc>
+  </programme>
+  <programme start="20261225060000 +0000" stop="20261225090000 +0000" channel="unlisted.sample">
+    <title>Test Pattern</title>
+    <desc>A made-up programme for trying the StreamShelf TV guide.</desc>
+  </programme>
+  <programme start="20261225090000 +0000" stop="20261225120000 +0000" channel="unlisted.sample">
+    <title>Test Pattern</title>
+    <desc>A made-up programme for trying the StreamShelf TV guide.</desc>
+  </programme>
+  <programme start="20261225120000 +0000" stop="20261225150000 +0000" channel="unlisted.sample">
+    <title>Test Pattern</title>
+    <desc>A made-up programme for trying the StreamShelf TV guide.</desc>
+  </programme>
+  <programme start="20261225150000 +0000" stop="20261225180000 +0000" channel="unlisted.sample">
+    <title>Test Pattern</title>
+    <desc>A made-up programme for trying the StreamShelf TV guide.</desc>
+  </programme>
+  <programme start="20261225180000 +0000" stop="20261225210000 +0000" channel="unlisted.sample">
+    <title>Test Pattern</title>
+    <desc>A made-up programme for trying the StreamShelf TV guide.</desc>
+  </programme>
+  <programme start="20261225210000 +0000" stop="20261226000000 +0000" channel="unlisted.sample">
+    <title>Test Pattern</title>
+    <desc>A made-up programme for trying the StreamShelf TV guide.</desc>
+  </programme>
+</tv>

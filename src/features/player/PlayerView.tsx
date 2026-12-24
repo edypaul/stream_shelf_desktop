@@ -362,8 +362,13 @@ export function PlayerView() {
                 </span>
               )
             )}
+            {/* 009 G6: below 768 CSS px (200% text on the smallest window) the bar has no room;
+                the channel's details keep the full guide. The name keeps priority. */}
             {channelHealth && !channelHealth.notInSources && (
-              <NowCompact channelId={channelHealth.id} className="text-white/80" />
+              <NowCompact
+                channelId={channelHealth.id}
+                className="hidden shrink-[3] text-white/80 md:block"
+              />
             )}
             {/* An entry that is not in your sources has no channel to add (contracts/ui.md
                 "Player"). */}
@@ -449,7 +454,7 @@ export function PlayerView() {
             </button>
             <span className="ml-auto flex min-w-0 justify-end">
               {channelHealth && !channelHealth.notInSources && (
-                <NextLine channelId={channelHealth.id} className="text-white/80" />
+                <NextLine channelId={channelHealth.id} className="hidden text-white/80 md:block" />
               )}
             </span>
             <button type="button" className={controlButton} onClick={s.close}>

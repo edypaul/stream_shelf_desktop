@@ -73,6 +73,43 @@ export function Sources() {
   );
 }
 
+// 009 T027: the TV guide (specs/009-tv-guide contracts/ui.md).
+export function TvGuide() {
+  return (
+    <HelpSection id="help-tv-guide" title="TV guide">
+      <p>
+        A TV guide shows what&apos;s on now and next for your channels. StreamShelf comes with no
+        guides: in <Ui>Settings</Ui> → <Ui>TV guide</Ui>, choose <Ui>Add guide file…</Ui> or{" "}
+        <Ui>Add guide from web address…</Ui> to add an XMLTV guide you are allowed to use.
+      </p>
+      <ul>
+        <li>
+          A channel matches a guide channel by its guide ID (<code>tvg-id</code> in the playlist),
+          or else by its name when only one guide channel has it. Channels without a match simply
+          show no guide.
+        </li>
+        <li>
+          Matched channels show <Ui>Now</Ui> and <Ui>Next</Ui> in their details and in the player,
+          and Home shows what&apos;s on now. Times are in your computer&apos;s time zone.
+        </li>
+        <li>
+          StreamShelf keeps programmes from 6 hours ago to 3 days ahead. A web guide is refreshed
+          when checks start, or with <Ui>Refresh now</Ui>; if a refresh fails, the programmes you
+          have are kept.
+        </li>
+        <li>
+          When a playlist names a guide, its source shows <Ui>Add this guide</Ui>. Nothing is
+          downloaded until you choose it.
+        </li>
+        <li>
+          A guide never hides channels or changes their health. Turning <Ui>Use this guide</Ui> off
+          hides its programmes; <Ui>Remove</Ui> deletes them.
+        </li>
+      </ul>
+    </HelpSection>
+  );
+}
+
 const HEALTH_MEANING: [keyof typeof HEALTH_LABEL, string][] = [
   ["unknown", "StreamShelf hasn't checked the stream yet."],
   ["checking", "A check is running now."],

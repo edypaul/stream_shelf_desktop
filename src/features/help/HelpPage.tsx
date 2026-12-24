@@ -7,15 +7,17 @@ import {
   Playing,
   PlaylistsAndFiles,
   Sources,
+  TvGuide,
 } from "./guideSections";
 import { useFocusSection } from "../../lib/useFocusSection";
 import { HelpLink } from "./HelpSection";
 import { AboutThisVersion, LegalAndUsage, Privacy, Troubleshooting } from "./policySections";
 
-/** The sections in order (research.md R15). `id` is the section's anchor. */
+/** The sections in order (research.md R15; TV guide added by 009). `id` is the section's anchor. */
 export const HELP_SECTIONS = [
   { id: "help-getting-started", title: "Getting started", Section: GettingStarted },
   { id: "help-sources", title: "Sources", Section: Sources },
+  { id: "help-tv-guide", title: "TV guide", Section: TvGuide },
   { id: "help-health", title: "Health labels", Section: HealthLabels },
   { id: "help-playing", title: "Playing", Section: Playing },
   { id: "help-playlists", title: "Playlists and files", Section: PlaylistsAndFiles },

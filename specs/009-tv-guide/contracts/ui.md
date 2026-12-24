@@ -38,7 +38,9 @@ Under the channel's facts, when `match ≠ none`:
 
 In the top bar, after the channel's health: "Now: <title> · 25 min left" (truncated to one line,
 full text in its accessible name and tooltip). Next appears at the right of the bottom control bar, before **Close** ("Next: <title> · 21:00"). Updates by
-itself at the programme's end. Nothing when `match = none`.
+itself at the programme's end. Nothing when `match = none`. Both lines are hidden when the player is narrower than 768 CSS px (for example 200% text on the
+smallest window), where they left no room for the channel's name; the channel's details still show
+the full guide (found in G6).
 
 ## Home hero (changed)
 
