@@ -19,6 +19,12 @@ export const FAILURES: Record<
     advice: "StreamShelf can play HLS streams and common MP4 or WebM video.",
     actions: ["check", "close"],
   },
+  // 010 (research.md R7). Provisional text until T020 names the format from `detail`.
+  unsupported_video: {
+    message: "This channel's video format can't be played in StreamShelf.",
+    advice: "StreamShelf can play H.264 video with AAC or MP3 sound.",
+    actions: ["check", "close"],
+  },
   protected: {
     message: "This stream is protected and can't be played in StreamShelf.",
     advice: "Protected (DRM) streams need the broadcaster's own app.",

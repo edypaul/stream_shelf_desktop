@@ -89,7 +89,7 @@ Decisions for [plan.md](plan.md). Each has the decision, why, and what else was 
     | 0x24 | H.265 (HEVC) video | not playable: "H.265 (HEVC) video" |
     | 0x01, 0x02 | MPEG-1/MPEG-2 video | not playable: "MPEG-2 video" |
     | 0x10 | MPEG-4 Part 2 video | not playable: "MPEG-4 video" |
-    | other video | — | not playable: "this video format" |
+    | other video | — | not playable: "an unusual video format" |
     | 0x0F | AAC (ADTS) audio | playable |
     | 0x03, 0x04 | MPEG audio (MP2/MP3) | playable (see risk) |
     | 0x81, or 0x06 with an AC-3 descriptor | AC-3 (Dolby Digital) | audio not playable |

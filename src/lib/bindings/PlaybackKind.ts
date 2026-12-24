@@ -3,4 +3,4 @@
 /**
  * data-model.md `PlaybackKind`.
  */
-export type PlaybackKind = "hls" | "progressive";
+export type PlaybackKind = "hls" | "progressive" | "live_ts" | "live_audio";

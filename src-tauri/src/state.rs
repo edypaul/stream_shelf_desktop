@@ -282,8 +282,13 @@ impl AppState {
                 session_id: session.id.clone(),
                 kind: session.kind,
                 channel,
+                sound_note: None,
             }),
-            Err(StartError::Failed(failure)) => Ok(PlaybackStart::Failed { failure, channel }),
+            Err(StartError::Failed(failure)) => Ok(PlaybackStart::Failed {
+                failure,
+                detail: None,
+                channel,
+            }),
             Err(StartError::Cancelled) => Err(AppError::replaced()),
         }
     }

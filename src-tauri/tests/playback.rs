@@ -946,6 +946,7 @@ async fn unconnected_entry_plays_from_saved_address() {
         kind,
         src,
         channel,
+        ..
     } = start
     else {
         panic!("expected ready, got {start:?}");
@@ -980,7 +981,10 @@ async fn unconnected_private_address_is_blocked() {
         .play_playlist_entry(&playlist, &entry)
         .await
         .unwrap();
-    let PlaybackStart::Failed { failure, channel } = start else {
+    let PlaybackStart::Failed {
+        failure, channel, ..
+    } = start
+    else {
         panic!("expected a failure, got {start:?}");
     };
     assert_eq!(failure, PlaybackFailure::BlockedAddress);

@@ -16,6 +16,11 @@ pub enum PlaybackKind {
     Hls,
     /// MP4 or WebM served by byte ranges.
     Progressive,
+    /// 010: an endless MPEG transport stream, served as a rolling live playlist built by the
+    /// gateway (research.md R1).
+    LiveTs,
+    /// 010: an endless MP3 or AAC radio stream, served the same way (research.md R5).
+    LiveAudio,
 }
 
 impl PlaybackKind {
@@ -23,6 +28,8 @@ impl PlaybackKind {
         match self {
             Self::Hls => "hls",
             Self::Progressive => "progressive",
+            Self::LiveTs => "live_ts",
+            Self::LiveAudio => "live_audio",
         }
     }
 }
@@ -33,6 +40,9 @@ impl PlaybackKind {
 #[ts(export)]
 pub enum PlaybackFailure {
     Unsupported,
+    /// 010: the picture's format can't be played; `PlaybackStart::Failed.detail` names it
+    /// (research.md R7).
+    UnsupportedVideo,
     Protected,
     Refused,
     NotFound,
@@ -49,6 +59,7 @@ impl PlaybackFailure {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Unsupported => "unsupported",
+            Self::UnsupportedVideo => "unsupported_video",
             Self::Protected => "protected",
             Self::Refused => "refused",
             Self::NotFound => "not_found",
@@ -91,10 +102,15 @@ pub enum PlaybackStart {
         kind: PlaybackKind,
         src: String,
         channel: PlayerChannel,
+        /// 010: the sound format's name when the picture plays without sound (research.md
+        /// R6), for example "AC-3 (Dolby Digital) audio".
+        sound_note: Option<String>,
     },
     /// No session remains.
     Failed {
         failure: PlaybackFailure,
+        /// 010: for `unsupported_video`, the video format's name (research.md R4, R7).
+        detail: Option<String>,
         channel: PlayerChannel,
     },
 }
@@ -135,6 +151,7 @@ mod tests {
     fn failure_codes_match_serde_names() {
         for f in [
             PlaybackFailure::Unsupported,
+            PlaybackFailure::UnsupportedVideo,
             PlaybackFailure::Protected,
             PlaybackFailure::Refused,
             PlaybackFailure::NotFound,
@@ -149,7 +166,12 @@ mod tests {
                 format!("\"{}\"", f.as_str())
             );
         }
-        for k in [PlaybackKind::Hls, PlaybackKind::Progressive] {
+        for k in [
+            PlaybackKind::Hls,
+            PlaybackKind::Progressive,
+            PlaybackKind::LiveTs,
+            PlaybackKind::LiveAudio,
+        ] {
             assert_eq!(
                 serde_json::to_string(&k).unwrap(),
                 format!("\"{}\"", k.as_str())
@@ -169,12 +191,26 @@ mod tests {
             not_in_sources: false,
         };
         let failed = PlaybackStart::Failed {
-            failure: PlaybackFailure::NotFound,
-            channel,
+            failure: PlaybackFailure::UnsupportedVideo,
+            detail: Some("H.265 (HEVC) video".into()),
+            channel: channel.clone(),
         };
         let json = serde_json::to_value(&failed).unwrap();
         assert_eq!(json["status"], "failed");
-        assert_eq!(json["failure"], "not_found");
+        assert_eq!(json["failure"], "unsupported_video");
+        assert_eq!(json["detail"], "H.265 (HEVC) video");
         assert_eq!(json["channel"]["healthStatus"], "unknown");
+
+        let ready = PlaybackStart::Ready {
+            session_id: "s".into(),
+            kind: PlaybackKind::LiveTs,
+            src: "http://stream.localhost/s/0".into(),
+            channel,
+            sound_note: None,
+        };
+        let json = serde_json::to_value(&ready).unwrap();
+        assert_eq!(json["status"], "ready");
+        assert_eq!(json["kind"], "live_ts");
+        assert!(json["soundNote"].is_null(), "present as null");
     }
 }

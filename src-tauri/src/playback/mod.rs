@@ -273,7 +273,10 @@ impl PlaybackService {
         });
         let kind = match new.kind {
             PlaybackKind::Hls => ResourceKind::Playlist,
-            PlaybackKind::Progressive => ResourceKind::Media,
+            // 010: live sessions are answered from their live session (T014, T015).
+            PlaybackKind::Progressive | PlaybackKind::LiveTs | PlaybackKind::LiveAudio => {
+                ResourceKind::Media
+            }
         };
         session.add_resource(new.address, kind);
         inner.current = Some(Arc::clone(&session));

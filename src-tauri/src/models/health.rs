@@ -171,6 +171,63 @@ impl HealthReason {
     }
 }
 
+/// 010 data-model.md `CannotPlay`: why a channel whose check passed can't be played in the
+/// built-in player (research.md R8, R10). Health is computed as before; this only labels it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum CannotPlay {
+    Dash,
+    Flv,
+    VideoHevc,
+    VideoMpeg2,
+    VideoMpeg4,
+    VideoOther,
+    Protected,
+}
+
+impl CannotPlay {
+    pub const ALL: [CannotPlay; 7] = [
+        Self::Dash,
+        Self::Flv,
+        Self::VideoHevc,
+        Self::VideoMpeg2,
+        Self::VideoMpeg4,
+        Self::VideoOther,
+        Self::Protected,
+    ];
+
+    pub fn as_db(self) -> &'static str {
+        match self {
+            Self::Dash => "dash",
+            Self::Flv => "flv",
+            Self::VideoHevc => "video_hevc",
+            Self::VideoMpeg2 => "video_mpeg2",
+            Self::VideoMpeg4 => "video_mpeg4",
+            Self::VideoOther => "video_other",
+            Self::Protected => "protected",
+        }
+    }
+
+    /// `None` for unknown codes, which count as playable.
+    pub fn parse(s: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|c| c.as_db() == s)
+    }
+
+    /// The reason line in channel details (research.md R10).
+    pub fn user_text(self) -> &'static str {
+        match self {
+            Self::Dash => "DASH stream",
+            Self::Flv => "FLV stream",
+            Self::VideoHevc => "Uses H.265 (HEVC) video",
+            Self::VideoMpeg2 => "Uses MPEG-2 video",
+            Self::VideoMpeg4 => "Uses MPEG-4 video",
+            Self::VideoOther => "Uses a video format StreamShelf can't play",
+            Self::Protected => "Protected stream",
+        }
+    }
+}
+
 /// Which channels a list shows (contracts/commands.md `HealthFilter`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case")]
@@ -268,5 +325,17 @@ mod tests {
         for k in [FailureKind::Temporary, FailureKind::Confirmed] {
             assert_eq!(FailureKind::parse(k.as_db()), Some(k));
         }
+    }
+
+    /// 010 T006: playability codes match their serde names, round-trip, and have text.
+    #[test]
+    fn cannot_play_codes_round_trip_and_have_text() {
+        for c in CannotPlay::ALL {
+            assert_eq!(serde_json::to_value(c).unwrap(), c.as_db());
+            assert_eq!(CannotPlay::parse(c.as_db()), Some(c));
+            assert!(!c.user_text().is_empty());
+        }
+        assert_eq!(CannotPlay::parse("something_new"), None);
+        assert_eq!(CannotPlay::VideoHevc.user_text(), "Uses H.265 (HEVC) video");
     }
 }

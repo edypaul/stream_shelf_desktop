@@ -111,6 +111,7 @@ function backend(extra: Parameters<typeof mockSourcesBackend>[0] = {}) {
       sessionId: "session_1",
       kind: "hls",
       src: "http://stream.localhost/session_1/0",
+      soundNote: null,
       channel: {
         id: a.channelId,
         name: "Euronews",

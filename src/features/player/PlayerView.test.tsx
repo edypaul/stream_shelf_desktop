@@ -49,6 +49,7 @@ const ready = (channel: PlayerChannel, kind: "hls" | "progressive" = "hls"): Pla
   kind,
   src: `http://stream.localhost/session_${channel.id}/0`,
   channel,
+  soundNote: null,
 });
 
 function backend(
@@ -499,6 +500,7 @@ describe("PlayerView", () => {
       start_playback: (a): PlaybackStart => ({
         status: "failed",
         failure: "no_answer",
+        detail: null,
         channel: { ...EURONEWS, id: a.channelId as string, name: "Saved", notInSources: true },
       }),
     });
@@ -558,6 +560,7 @@ function errorBackend({ starts = [], recorded = null }: ErrorBackend = {}) {
 const failed = (failure: PlaybackFailure): PlaybackStart => ({
   status: "failed",
   failure,
+  detail: null,
   channel: EURONEWS,
 });
 

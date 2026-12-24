@@ -5,9 +5,13 @@
 mod common;
 
 use std::io::{Read, Write};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use common::live_server::{Ending, LiveConfig, LiveServer};
+use common::test_net;
+use streamshelf_lib::net::fetch::{FetchError, LiveError, LiveOptions, open_live};
+use tokio_util::sync::CancellationToken;
+use url::Url;
 
 /// T003: the server streams without end, counts what it sent, and notices the client leaving.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -96,4 +100,202 @@ async fn live_server_redirects() {
     assert!(all.starts_with("HTTP/1.1 302 Found\r\n"));
     assert!(all.contains("location: http://private.test/live\r\n"));
     assert!(all.ends_with("\r\n\r\n"));
+}
+
+// ---------- T007: the live connection (research.md R3) ----------
+
+fn live_options(timeout_ms: u64, idle_ms: u64) -> LiveOptions {
+    LiveOptions {
+        timeout: Duration::from_millis(timeout_ms),
+        idle_limit: Duration::from_millis(idle_ms),
+    }
+}
+
+fn parse(u: &str) -> Url {
+    Url::parse(u).unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_live_connection_has_no_total_time_limit() {
+    let server = LiveServer::start(LiveConfig::ts("video/mp2t")).await;
+    let net = test_net(Duration::ZERO);
+    let cancel = CancellationToken::new();
+    // The timeout (1 s) is far shorter than the reading time (2.5 s).
+    let mut live = open_live(
+        &net,
+        &parse(&server.url("a.test", "/")),
+        &live_options(1_000, 1_000),
+        &cancel,
+    )
+    .await
+    .unwrap();
+    assert_eq!(live.status, 200);
+    assert_eq!(live.content_type.as_deref(), Some("video/mp2t"));
+    assert_eq!(live.final_url.path(), "/");
+    let began = Instant::now();
+    let mut total = 0;
+    while began.elapsed() < Duration::from_millis(2_500) {
+        let chunk = live.reader.next_chunk().await.unwrap().expect("endless");
+        total += chunk.len();
+    }
+    assert!(total > 50_000, "{total}");
+    assert_eq!(server.stats.connections(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn redirects_are_checked_and_credentials_refused() {
+    let net = test_net(Duration::ZERO);
+    let cancel = CancellationToken::new();
+    let opts = live_options(1_000, 1_000);
+
+    let target = LiveServer::start(LiveConfig::ts("video/mp2t")).await;
+    let hop = LiveServer::start(LiveConfig::redirect(&target.url("b.test", "/live"))).await;
+    let live = open_live(&net, &parse(&hop.url("a.test", "/")), &opts, &cancel)
+        .await
+        .unwrap();
+    assert_eq!(live.status, 200);
+    assert_eq!(live.final_url.host_str(), Some("b.test"));
+    drop(live);
+
+    let to_private = LiveServer::start(LiveConfig::redirect("http://private.test/live")).await;
+    let blocked = open_live(&net, &parse(&to_private.url("a.test", "/")), &opts, &cancel).await;
+    assert_eq!(blocked.err(), Some(FetchError::Blocked));
+
+    let creds = format!("http://user:secret@a.test:{}/", target.addr.port());
+    let refused = open_live(&net, &parse(&creds), &opts, &cancel).await;
+    assert_eq!(refused.err(), Some(FetchError::InvalidAddress));
+
+    let looping = LiveServer::start(LiveConfig::redirect("/again")).await;
+    let too_many = open_live(&net, &parse(&looping.url("a.test", "/")), &opts, &cancel).await;
+    assert_eq!(too_many.err(), Some(FetchError::TooManyRedirects));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_stall_after_the_start_is_reported_after_the_idle_limit() {
+    let server =
+        LiveServer::start(LiveConfig::ts("video/mp2t").with_ending(Ending::StallAfter(20_000)))
+            .await;
+    let net = test_net(Duration::ZERO);
+    let mut live = open_live(
+        &net,
+        &parse(&server.url("a.test", "/")),
+        &live_options(2_000, 500),
+        &CancellationToken::new(),
+    )
+    .await
+    .unwrap();
+    let mut got = 0;
+    let mut last = Instant::now();
+    loop {
+        match live.reader.next_chunk().await {
+            Ok(Some(c)) => {
+                got += c.len();
+                last = Instant::now();
+            }
+            Ok(None) => panic!("the stream did not end"),
+            Err(e) => {
+                assert_eq!(e, LiveError::Stalled);
+                break;
+            }
+        }
+    }
+    assert_eq!(got, 20_000);
+    let gap = last.elapsed();
+    assert!(
+        gap >= Duration::from_millis(450) && gap < Duration::from_secs(3),
+        "{gap:?}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn no_first_bytes_within_the_timeout_is_no_answer() {
+    let server =
+        LiveServer::start(LiveConfig::ts("video/mp2t").with_ending(Ending::StallAfter(0))).await;
+    let net = test_net(Duration::ZERO);
+    let mut live = open_live(
+        &net,
+        &parse(&server.url("a.test", "/")),
+        &live_options(400, 5_000),
+        &CancellationToken::new(),
+    )
+    .await
+    .unwrap();
+    let began = Instant::now();
+    assert_eq!(
+        live.reader.next_chunk().await.err(),
+        Some(LiveError::Fetch(FetchError::Timeout))
+    );
+    let took = began.elapsed();
+    assert!(
+        took >= Duration::from_millis(350) && took < Duration::from_secs(3),
+        "{took:?}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_end_of_the_stream_is_reported() {
+    let server =
+        LiveServer::start(LiveConfig::ts("video/mp2t").with_ending(Ending::CloseAfter(30_000)))
+            .await;
+    let net = test_net(Duration::ZERO);
+    let mut live = open_live(
+        &net,
+        &parse(&server.url("a.test", "/")),
+        &live_options(2_000, 2_000),
+        &CancellationToken::new(),
+    )
+    .await
+    .unwrap();
+    let mut got = 0;
+    while let Some(c) = live.reader.next_chunk().await.unwrap() {
+        got += c.len();
+    }
+    assert_eq!(got, 30_000);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn cancelling_stops_reading_and_closes_the_connection() {
+    let server = LiveServer::start(LiveConfig::ts("video/mp2t")).await;
+    let net = test_net(Duration::ZERO);
+    let cancel = CancellationToken::new();
+    let mut live = open_live(
+        &net,
+        &parse(&server.url("a.test", "/")),
+        &live_options(2_000, 2_000),
+        &cancel,
+    )
+    .await
+    .unwrap();
+    assert!(live.reader.next_chunk().await.unwrap().is_some());
+    let reader = tokio::spawn(async move {
+        loop {
+            match live.reader.next_chunk().await {
+                Ok(Some(_)) => {}
+                other => return other,
+            }
+        }
+    });
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let began = Instant::now();
+    cancel.cancel();
+    let ended = tokio::time::timeout(Duration::from_secs(1), reader)
+        .await
+        .expect("reading stops at once")
+        .unwrap();
+    assert_eq!(ended.err(), Some(LiveError::Cancelled));
+    assert!(
+        server.wait_closed(Duration::from_secs(2)).await,
+        "the server saw the close"
+    );
+    assert!(began.elapsed() < Duration::from_secs(2));
+
+    // A cancelled token refuses to open.
+    let again = open_live(
+        &net,
+        &parse(&server.url("a.test", "/")),
+        &live_options(2_000, 2_000),
+        &cancel,
+    )
+    .await;
+    assert_eq!(again.err(), Some(FetchError::Cancelled));
 }

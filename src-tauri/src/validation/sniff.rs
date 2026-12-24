@@ -6,7 +6,7 @@
 pub const SNIFF_BYTES: usize = 4096;
 
 /// Length of a leading ID3v2 tag, if any.
-fn id3_len(b: &[u8]) -> Option<usize> {
+pub(crate) fn id3_len(b: &[u8]) -> Option<usize> {
     if b.len() >= 10 && &b[..3] == b"ID3" {
         let size = b[6..10]
             .iter()

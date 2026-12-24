@@ -203,6 +203,7 @@ export function mockPlaylistsBackend(
       return {
         status: "failed",
         failure: "no_answer",
+        detail: null,
         channel: {
           id: entry?.channelId ?? String(a.entryId),
           name: entry?.name ?? "",

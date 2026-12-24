@@ -10,4 +10,13 @@ export type PlaybackStart = { "status": "ready",
 /**
  * 32 hex characters (data-model.md `PlaybackSession.id`).
  */
-sessionId: string, kind: PlaybackKind, src: string, channel: PlayerChannel, } | { "status": "failed", failure: PlaybackFailure, channel: PlayerChannel, };
+sessionId: string, kind: PlaybackKind, src: string, channel: PlayerChannel, 
+/**
+ * 010: the sound format's name when the picture plays without sound (research.md
+ * R6), for example "AC-3 (Dolby Digital) audio".
+ */
+soundNote: string | null, } | { "status": "failed", failure: PlaybackFailure, 
+/**
+ * 010: for `unsupported_video`, the video format's name (research.md R4, R7).
+ */
+detail: string | null, channel: PlayerChannel, };

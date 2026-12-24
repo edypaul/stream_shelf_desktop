@@ -217,6 +217,130 @@ pub async fn fetch_bounded(
     }
 }
 
+/// 010 research.md R3: limits of a live (endless) connection.
+#[derive(Debug, Clone)]
+pub struct LiveOptions {
+    /// For connecting and the headers (per redirect hop), and for the first body bytes: the
+    /// Network timeout setting.
+    pub timeout: Duration,
+    /// Longest gap between chunks once bytes flow; longer is a stall.
+    pub idle_limit: Duration,
+}
+
+/// Why a live read ended without a chunk.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LiveError {
+    /// No bytes for [`LiveOptions::idle_limit`] after the stream started.
+    Stalled,
+    /// The first bytes never came, or the connection failed.
+    Fetch(FetchError),
+    Cancelled,
+}
+
+/// An open live connection (010 research.md R3): no limit on total length or duration.
+pub struct LiveResponse {
+    pub status: u16,
+    /// The URL that answered, after redirects. Never logged or shown.
+    pub final_url: Url,
+    pub content_type: Option<String>,
+    pub reader: LiveReader,
+}
+
+/// Reads the body of a [`LiveResponse`] chunk by chunk. Dropping it closes the connection.
+pub struct LiveReader {
+    response: Option<reqwest::Response>,
+    options: LiveOptions,
+    cancel: CancellationToken,
+    started: bool,
+}
+
+impl LiveReader {
+    /// The next chunk, `Ok(None)` at the end of the stream. The first chunk may take up to
+    /// the timeout; later ones up to the idle limit. Cancelling closes the connection.
+    pub async fn next_chunk(&mut self) -> Result<Option<Vec<u8>>, LiveError> {
+        let Some(response) = self.response.as_mut() else {
+            return Ok(None);
+        };
+        let (limit, on_timeout) = if self.started {
+            (self.options.idle_limit, LiveError::Stalled)
+        } else {
+            (self.options.timeout, LiveError::Fetch(FetchError::Timeout))
+        };
+        let result = tokio::select! {
+            biased;
+            () = self.cancel.cancelled() => Err(LiveError::Cancelled),
+            read = tokio::time::timeout(limit, response.chunk()) => match read {
+                Err(_) => Err(on_timeout),
+                Ok(Err(e)) => Err(LiveError::Fetch(map_error(&e))),
+                Ok(Ok(chunk)) => Ok(chunk.map(|c| c.to_vec())),
+            },
+        };
+        match &result {
+            Ok(Some(_)) => self.started = true,
+            // Any end closes the connection at once (SC-004).
+            _ => self.response = None,
+        }
+        result
+    }
+}
+
+/// Opens `url` for live playback (010 research.md R3): the address checks of
+/// [`fetch_bounded`] before every request and after every redirect, at most
+/// [`MAX_REDIRECTS`], ungated like all playback, no total timeout.
+pub async fn open_live(
+    net: &Net,
+    url: &Url,
+    options: &LiveOptions,
+    cancel: &CancellationToken,
+) -> Result<LiveResponse, FetchError> {
+    let work = async {
+        let mut current = url.clone();
+        let mut redirects = 0usize;
+        loop {
+            address::check_url(&current, &net.policy).map_err(|e| match e {
+                AddressError::Invalid => FetchError::InvalidAddress,
+                AddressError::Blocked => FetchError::Blocked,
+            })?;
+            // No per-request timeout: it would cover the endless body. Connecting and the
+            // headers are limited here instead.
+            let send = net.client.get(current.clone()).send();
+            let resp = tokio::time::timeout(options.timeout, send)
+                .await
+                .map_err(|_| FetchError::Timeout)?
+                .map_err(|e| map_error(&e))?;
+            let status = resp.status();
+            if status.is_redirection()
+                && let Some(location) = header(&resp, LOCATION)
+            {
+                redirects += 1;
+                if redirects > MAX_REDIRECTS {
+                    return Err(FetchError::TooManyRedirects);
+                }
+                current = current
+                    .join(&location)
+                    .map_err(|_| FetchError::InvalidAddress)?;
+                continue;
+            }
+            return Ok(LiveResponse {
+                status: status.as_u16(),
+                content_type: header(&resp, CONTENT_TYPE),
+                final_url: current,
+                reader: LiveReader {
+                    response: Some(resp),
+                    options: options.clone(),
+                    cancel: cancel.clone(),
+                    started: false,
+                },
+            });
+        }
+    };
+    tokio::select! {
+        biased;
+        () = cancel.cancelled() => Err(FetchError::Cancelled),
+        result = work => result,
+    }
+}
+
 // 005 T006: the ungated fetch used by playback (research.md R3, R6).
 #[cfg(test)]
 mod tests {
