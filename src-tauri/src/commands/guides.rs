@@ -75,6 +75,16 @@ pub async fn add_guide_from_url(
 }
 
 #[tauri::command]
+pub async fn add_guide_from_source(
+    app: AppHandle,
+    source_id: String,
+) -> Result<GuideOutcome, AppError> {
+    let state = app.state::<AppState>();
+    let net = net(&state)?;
+    guide_fetch::add_from_source(state.db(), &net, state.imports(), &source_id).await
+}
+
+#[tauri::command]
 pub async fn refresh_guide(app: AppHandle, guide_id: String) -> Result<GuideOutcome, AppError> {
     let state = app.state::<AppState>();
     let net = net(&state)?;

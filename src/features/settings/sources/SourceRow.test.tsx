@@ -1,10 +1,12 @@
 // T041 — Manage a source: rename, on/off, update, remove (spec US3; contracts/ui.md "Source row")
 import { screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
-import type { SourceSummary } from "../../../lib/tauri";
+import type { GuideSummary, SourceSummary } from "../../../lib/tauri";
+import { initialGuidesState, useGuidesStore } from "../../../stores/guidesStore";
 import { initialSourcesState, useSourcesStore } from "../../../stores/sourcesStore";
 import { renderRoute } from "../../../test/renderRoute";
 import {
+  NOW,
   called,
   makeReport,
   makeSource,
@@ -31,6 +33,7 @@ async function row() {
 describe("SourceRow", () => {
   beforeEach(() => {
     useSourcesStore.setState(initialSourcesState);
+    useGuidesStore.setState(initialGuidesState);
   });
 
   it("renames inline: Enter saves", async () => {
@@ -190,5 +193,107 @@ describe("SourceRow", () => {
     await waitFor(() =>
       expect(called(calls, "open_source_terms")[0].args).toEqual({ sourceId: "src_1" }),
     );
+  });
+
+  // 009 T025 (contracts/ui.md "Settings → Sources", research.md R10).
+  describe("TV guide the playlist names", () => {
+    const OFFER = { display: "guides.example.com/uk.xml.gz" };
+    const GUIDE: GuideSummary = {
+      id: "gs_1",
+      name: "guides.example.com",
+      kind: "web",
+      display: OFFER.display,
+      attribution: null,
+      enabled: true,
+      addedAt: NOW,
+      lastReadAt: NOW,
+      lastReport: null,
+      lastError: null,
+    };
+
+    function offerBackend(answer: () => unknown) {
+      let added = false;
+      return mockSourcesBackend({
+        list_sources: () => [makeSource({ guideOffer: added ? null : OFFER })],
+        list_guides: () => (added ? [GUIDE] : []),
+        add_guide_from_source: () => {
+          const a = answer();
+          added = (a as { status?: string }).status === "read";
+          return a;
+        },
+      });
+    }
+
+    const READ = () => ({
+      status: "read",
+      guide: GUIDE,
+      report: {
+        guideChannels: 3,
+        programmesKept: 40,
+        outsideWindow: 0,
+        matchedChannels: 2,
+        withoutOffset: 0,
+        skipped: [],
+      },
+    });
+
+    it("offers the guide with its host and path, and Cancel fetches nothing", async () => {
+      const calls = offerBackend(READ);
+      const { user } = renderRoute("/settings");
+      const item = await row();
+      expect(item).toHaveTextContent(
+        "This playlist names a TV guide: guides.example.com/uk.xml.gz",
+      );
+      await user.click(within(item).getByRole("button", { name: "Add this guide" }));
+      const dialog = await screen.findByRole("alertdialog", {
+        name: "Add the TV guide from guides.example.com/uk.xml.gz?",
+      });
+      expect(dialog).toHaveTextContent("StreamShelf will download it now.");
+      expect(within(dialog).getByRole("button", { name: "Cancel" })).toHaveFocus();
+      await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+      expect(called(calls, "add_guide_from_source")).toHaveLength(0);
+    });
+
+    it("Add reads the guide, and the offer goes away", async () => {
+      const calls = offerBackend(READ);
+      const { user } = renderRoute("/settings");
+      const item = await row();
+      await user.click(within(item).getByRole("button", { name: "Add this guide" }));
+      await user.click(
+        within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Add" }),
+      );
+      await waitFor(() =>
+        expect(called(calls, "add_guide_from_source")[0]?.args).toEqual({ sourceId: "src_1" }),
+      );
+      await waitFor(() => expect(item).not.toHaveTextContent("This playlist names a TV guide"));
+      expect(within(item).queryByRole("button", { name: "Add this guide" })).toBeNull();
+      expect(useGuidesStore.getState().guides).toEqual([GUIDE]);
+    });
+
+    it("a refusal is shown in plain words and the offer stays", async () => {
+      offerBackend(() => ({
+        status: "refused",
+        reason: "download_failed",
+        message: "The guide couldn't be downloaded.",
+      }));
+      const { user } = renderRoute("/settings");
+      const item = await row();
+      await user.click(within(item).getByRole("button", { name: "Add this guide" }));
+      await user.click(
+        within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Add" }),
+      );
+      await waitFor(() =>
+        expect(useGuidesStore.getState().error).toBe("The guide couldn't be downloaded."),
+      );
+      expect(within(item).getByRole("button", { name: "Add this guide" })).toBeEnabled();
+    });
+
+    it("shows no offer when the playlist names no guide", async () => {
+      backend();
+      renderRoute("/settings");
+      const item = await row();
+      expect(item).not.toHaveTextContent("TV guide");
+    });
   });
 });

@@ -223,6 +223,7 @@ pub fn run() {
             commands::guides::add_guide_from_file,
             commands::guides::update_guide_from_file,
             commands::guides::add_guide_from_url,
+            commands::guides::add_guide_from_source,
             commands::guides::refresh_guide,
             commands::guides::rename_guide,
             commands::guides::set_guide_enabled,

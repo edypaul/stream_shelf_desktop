@@ -7,7 +7,9 @@ use crate::discovery::primary;
 use crate::errors::AppError;
 use crate::models::health::HealthTotals;
 use crate::models::import::ImportReport;
-use crate::models::source::{RefreshError, RefreshErrorReason, SourceFormat, SourceSummary};
+use crate::models::source::{
+    GuideOffer, RefreshError, RefreshErrorReason, SourceFormat, SourceSummary,
+};
 
 /// Longest display name, in characters (data-model.md `Source.displayName`).
 pub const MAX_DISPLAY_NAME_CHARS: usize = 80;
@@ -20,7 +22,9 @@ const SELECT: &str = "SELECT s.id, s.display_name, s.location, s.enabled, s.crea
             (SELECT COUNT(*) FROM channels c WHERE c.source_id = s.id AND c.health_status = 'healthy'),
             (SELECT COUNT(*) FROM channels c WHERE c.source_id = s.id AND c.health_status = 'degraded'),
             (SELECT COUNT(*) FROM channels c WHERE c.source_id = s.id AND c.health_status = 'unavailable'),
-            s.attribution, s.terms_url
+            s.attribution, s.terms_url,
+            CASE WHEN EXISTS (SELECT 1 FROM guide_sources g WHERE g.location = s.guide_url)
+                 THEN NULL ELSE s.guide_url END
      FROM sources s";
 
 /// The wording the app itself stores for a source the user added (`Origin::file`,
@@ -89,7 +93,14 @@ fn from_row(row: &Row<'_>) -> rusqlite::Result<SourceSummary> {
         .get::<_, Option<String>>(16)?
         .as_deref()
         .and_then(terms_page);
+    let guide_offer = row
+        .get::<_, Option<String>>(17)?
+        .and_then(|raw| url::Url::parse(&raw).ok())
+        .map(|url| GuideOffer {
+            display: catalog_fetch::catalog_display(&url),
+        });
     Ok(SourceSummary {
+        guide_offer,
         attribution: shown_attribution(row.get(15)?),
         has_terms: terms.is_some(),
         terms_host: terms.and_then(|u| u.host_str().map(str::to_owned)),
@@ -123,6 +134,20 @@ pub fn list(conn: &Connection) -> Result<Vec<SourceSummary>, AppError> {
     ))?;
     let rows = stmt.query_map([], from_row)?;
     Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+}
+
+/// The playlist guide address of source `id` (009 `add_guide_from_source`); `not_found`
+/// when the source or its address is missing.
+pub fn guide_url(conn: &Connection, id: &str) -> Result<url::Url, AppError> {
+    let raw: Option<String> = conn
+        .query_row("SELECT guide_url FROM sources WHERE id = ?1", [id], |r| {
+            r.get(0)
+        })
+        .optional()?
+        .ok_or_else(|| AppError::not_found("source"))?;
+    raw.as_deref()
+        .and_then(|r| url::Url::parse(r).ok())
+        .ok_or_else(|| AppError::not_found("guide address"))
 }
 
 pub fn get(conn: &Connection, id: &str) -> Result<SourceSummary, AppError> {

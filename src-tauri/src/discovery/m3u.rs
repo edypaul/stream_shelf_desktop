@@ -31,6 +31,9 @@ pub struct M3uDocument {
     pub missing_url_lines: Vec<u32>,
     /// `#EXTM3U` or `#EXTINF` seen.
     pub has_marker: bool,
+    /// The guide address the first `#EXTM3U` line names (`url-tvg`, else `x-tvg-url`; the
+    /// first of a comma-separated list), unchecked (009 research.md R10).
+    pub guide_url: Option<String>,
 }
 
 impl M3uDocument {
@@ -46,6 +49,18 @@ pub struct TooManyEntries;
 fn starts_with_ignore_case(s: &str, prefix: &str) -> bool {
     s.get(..prefix.len())
         .is_some_and(|head| head.eq_ignore_ascii_case(prefix))
+}
+
+/// The guide address on an `#EXTM3U` line: `url-tvg`, else `x-tvg-url`, first of several.
+fn header_guide_url(rest: &str) -> Option<String> {
+    let (attrs, _) = parse_extinf(rest);
+    ["url-tvg", "x-tvg-url"].iter().find_map(|key| {
+        attrs
+            .iter()
+            .find(|(k, _)| k == key)
+            .and_then(|(_, v)| v.split(',').map(str::trim).find(|a| !a.is_empty()))
+            .map(str::to_owned)
+    })
 }
 
 /// Parse the part after `#EXTINF:` → (attributes, title).
@@ -130,6 +145,10 @@ pub fn read(text: &str, max_entries: usize) -> Result<M3uDocument, TooManyEntrie
             continue;
         }
         if starts_with_ignore_case(line, "#EXTM3U") {
+            if !doc.has_marker {
+                // A leading space keeps the attribute parser from reading a duration.
+                doc.guide_url = header_guide_url(&format!(" {}", &line["#EXTM3U".len()..]));
+            }
             doc.has_marker = true;
         } else if starts_with_ignore_case(line, "#EXTINF:") {
             doc.has_marker = true;
@@ -177,6 +196,41 @@ mod tests {
 
     fn read_all(text: &str) -> M3uDocument {
         read(text, 50_000).unwrap()
+    }
+
+    #[test]
+    fn header_names_a_guide_address() {
+        let guide = |text: &str| read_all(text).guide_url;
+        assert_eq!(
+            guide("#EXTM3U url-tvg=\"https://g.example/a.xml.gz\"\nhttp://x/1\n").as_deref(),
+            Some("https://g.example/a.xml.gz")
+        );
+        assert_eq!(
+            guide("#EXTM3U x-tvg-url=https://g.example/b.xml\nhttp://x/1\n").as_deref(),
+            Some("https://g.example/b.xml")
+        );
+        // First of several, quoted or not; url-tvg before x-tvg-url.
+        assert_eq!(
+            guide("#EXTM3U url-tvg=\" https://a.example/1.xml , https://b.example/2.xml\"\n")
+                .as_deref(),
+            Some("https://a.example/1.xml")
+        );
+        assert_eq!(
+            guide("#EXTM3U x-tvg-url=\"https://b.example/x\" URL-TVG=https://a.example/u,https://c.example/v\n")
+                .as_deref(),
+            Some("https://a.example/u")
+        );
+        assert_eq!(guide("#EXTM3U\nhttp://x/1\n"), None);
+        assert_eq!(guide("#EXTM3U url-tvg=\"\"\nhttp://x/1\n"), None);
+        // Only the first header counts, and only a header.
+        assert_eq!(
+            guide("#EXTM3U\n#EXTM3U url-tvg=https://late.example/g\nhttp://x/1\n"),
+            None
+        );
+        assert_eq!(
+            guide("#EXTINF:-1 url-tvg=\"https://e.example/g\",A\nhttp://x/1\n"),
+            None
+        );
     }
 
     #[test]

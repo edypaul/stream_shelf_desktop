@@ -121,11 +121,11 @@
 
 ### Tests for User Story 3
 
-- [ ] T025 [P] [US3] Tests: `#EXTM3U` header parsing of `url-tvg` and `x-tvg-url` (first of several, quoted and unquoted) in `src-tauri/src/discovery/m3u.rs`; `playlist_guide_offer` in `src-tauri/tests/guide.rs` (import stores data-model.md `sources.guide_url` after the address rules, a local address is dropped, `SourceSummary.guideOffer` shows host + path only and disappears once a guide with that address exists, `add_guide_from_source` reads it, and no request is made before that call); Vitest offer and confirmation in `src/features/settings/sources/SourceRow.test.tsx`.
+- [X] T025 [P] [US3] Tests: `#EXTM3U` header parsing of `url-tvg` and `x-tvg-url` (first of several, quoted and unquoted) in `src-tauri/src/discovery/m3u.rs`; `playlist_guide_offer` in `src-tauri/tests/guide.rs` (import stores data-model.md `sources.guide_url` after the address rules, a local address is dropped, `SourceSummary.guideOffer` shows host + path only and disappears once a guide with that address exists, `add_guide_from_source` reads it, and no request is made before that call); Vitest offer and confirmation in `src/features/settings/sources/SourceRow.test.tsx`.
 
 ### Implementation for User Story 3
 
-- [ ] T026 [US3] Parse the header address in `src-tauri/src/discovery/m3u.rs`; store data-model.md `sources.guide_url` on import and refresh (`src-tauri/src/db/channels.rs`); add data-model.md `SourceSummary.guideOffer` in `src-tauri/src/models/source.rs` and `src-tauri/src/db/sources.rs`; `add_guide_from_source` in `src-tauri/src/commands/guides.rs`; the offer and confirmation in `src/features/settings/sources/SourceRow.tsx` (contracts/ui.md "Settings → Sources") (research.md R10).
+- [X] T026 [US3] Parse the header address in `src-tauri/src/discovery/m3u.rs`; store data-model.md `sources.guide_url` on import and refresh (`src-tauri/src/db/channels.rs`); add data-model.md `SourceSummary.guideOffer` in `src-tauri/src/models/source.rs` and `src-tauri/src/db/sources.rs`; `add_guide_from_source` in `src-tauri/src/commands/guides.rs`; the offer and confirmation in `src/features/settings/sources/SourceRow.tsx` (contracts/ui.md "Settings → Sources") (research.md R10). *As built: the address check lives in `discovery::guide_address` (catalog rules with the strict network policy; names are checked again when fetched), so file and web imports share it; `guideOffer` is `{ display }` as in data-model.md (research.md R10's `host` was not needed); `add_guide_from_source` is `guide_fetch::add_from_source`.*
 
 **Checkpoint**: all stories done.
 

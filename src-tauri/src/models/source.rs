@@ -95,6 +95,15 @@ pub struct RefreshError {
     pub at: String,
 }
 
+/// A playlist's guide address offered for adding (009 data-model.md
+/// `SourceSummary.guideOffer`): host + path only, the address stays in Rust.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct GuideOffer {
+    pub display: String,
+}
+
 /// A source as listed in Settings → Sources.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -127,6 +136,8 @@ pub struct SourceSummary {
     pub has_terms: bool,
     /// Host of the terms page, for the Terms button's accessible name.
     pub terms_host: Option<String>,
+    /// The playlist names a guide that has not been added yet (009 research.md R10).
+    pub guide_offer: Option<GuideOffer>,
 }
 
 /// Result of `add_source_from_file` / `update_source_from_file` / `add_source_from_url`.

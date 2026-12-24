@@ -57,6 +57,7 @@ export function makeSource(overrides: Partial<SourceSummary> = {}): SourceSummar
     attribution: null,
     hasTerms: false,
     termsHost: null,
+    guideOffer: null,
     ...overrides,
   };
 }

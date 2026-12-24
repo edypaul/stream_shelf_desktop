@@ -2,15 +2,25 @@ import { useId, useState, type KeyboardEvent } from "react";
 import { Link } from "react-router";
 import * as AlertDialog from "@radix-ui/react-alert-dialog";
 import * as Switch from "@radix-ui/react-switch";
-import { CircleAlert, ExternalLink, FileUp, List, Pencil, RefreshCw, Trash2 } from "lucide-react";
+import {
+  CircleAlert,
+  ExternalLink,
+  FileUp,
+  List,
+  Pencil,
+  RefreshCw,
+  Trash2,
+  Tv,
+} from "lucide-react";
 import { showToast } from "../../../components/toastStore";
 import { healthTotalsText, refreshErrorText } from "../../../lib/health";
 import { errorMessage, openSourceTerms, type SourceSummary } from "../../../lib/tauri";
 import { absoluteTime, relativeTime } from "../../../lib/time";
+import { NEW_GUIDE, useGuidesStore } from "../../../stores/guidesStore";
 import { useSourcesStore } from "../../../stores/sourcesStore";
 import { ImportReportView } from "./ImportReportView";
 import { MAX_SOURCE_NAME, sourceNameError } from "./skipReasonText";
-import { buttonDanger, buttonSecondary, buttonSmall } from "./styles";
+import { buttonDanger, buttonPrimary, buttonSecondary, buttonSmall } from "./styles";
 
 function When({ iso, prefix }: { iso: string; prefix: string }) {
   return (
@@ -82,6 +92,51 @@ function RenameField({ source, onDone }: { source: SourceSummary; onDone: () => 
 }
 
 /** One source in Settings → Sources (contracts/ui.md → "Source row"). */
+/** The guide address the playlist names (009 contracts/ui.md "Settings → Sources"): offered,
+ * never fetched until the user confirms. */
+function GuideOffer({ sourceId, display }: { sourceId: string; display: string }) {
+  const reading = useGuidesStore((s) => s.reading);
+  const addFromSource = useGuidesStore((s) => s.addFromSource);
+  const importing = useSourcesStore((s) => s.importing);
+
+  async function add() {
+    await addFromSource(sourceId);
+    // The offer goes away once the guide exists.
+    await useSourcesStore.getState().load();
+  }
+
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
+      <p className="text-text">
+        This playlist names a TV guide: <span className="break-all">{display}</span>
+      </p>
+      <AlertDialog.Root>
+        <AlertDialog.Trigger className={buttonSmall} disabled={reading !== null || importing}>
+          <Tv aria-hidden="true" className="h-4 w-4" />
+          {reading === NEW_GUIDE ? "Reading…" : "Add this guide"}
+        </AlertDialog.Trigger>
+        <AlertDialog.Portal>
+          <AlertDialog.Overlay className="fixed inset-0 bg-black/70" />
+          <AlertDialog.Content className="fixed left-1/2 top-1/2 max-h-[90vh] overflow-y-auto w-[28rem] max-w-[90vw] -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border bg-surface p-6 shadow-2xl">
+            <AlertDialog.Title className="break-words text-lg font-semibold">
+              Add the TV guide from {display}?
+            </AlertDialog.Title>
+            <AlertDialog.Description className="mt-2 text-muted">
+              StreamShelf will download it now.
+            </AlertDialog.Description>
+            <div className="mt-6 flex justify-end gap-3">
+              <AlertDialog.Cancel className={buttonSecondary}>Cancel</AlertDialog.Cancel>
+              <AlertDialog.Action className={buttonPrimary} onClick={() => void add()}>
+                Add
+              </AlertDialog.Action>
+            </div>
+          </AlertDialog.Content>
+        </AlertDialog.Portal>
+      </AlertDialog.Root>
+    </div>
+  );
+}
+
 export function SourceRow({ source }: { source: SourceSummary }) {
   const importing = useSourcesStore((s) => s.importing);
   const updatingThis = useSourcesStore((s) => s.importingSourceId === source.id);
@@ -169,6 +224,9 @@ export function SourceRow({ source }: { source: SourceSummary }) {
           )}
           {!source.enabled && (
             <p className="mt-1 text-sm font-medium text-text">Off: channels kept</p>
+          )}
+          {source.guideOffer && (
+            <GuideOffer sourceId={source.id} display={source.guideOffer.display} />
           )}
         </div>
 

@@ -114,7 +114,7 @@ Decisions for [spec.md](spec.md). Each records what was chosen, why, and what wa
 - **Decision**: the M3U parser reads `url-tvg` or `x-tvg-url` from the `#EXTM3U` line (first
   address when several are comma-separated). Import stores it, normalized by the catalog address
   rules, in `sources.guide_url`; an address that fails the rules is dropped. `SourceSummary`
-  gains `guideOffer: { host, display } | null` (display = host + path, as for catalogs), set when
+  gains `guideOffer: { display } | null` (display = host + path, as for catalogs), set when
   `guide_url` exists and no guide has the same address. **Add this guide** opens a confirmation
   showing the host and path; confirming calls `add_guide_from_source(sourceId)`.
 - **Rationale**: the spec's "address filled in" would send the full address to the webview,

@@ -126,6 +126,19 @@ pub async fn add_from_url(
     add_url(db, net, imports, url, name).await
 }
 
+/// Add the guide a source's playlist names (contracts/commands.md `add_guide_from_source`).
+/// Nothing is fetched before this call (spec User Story 3).
+pub async fn add_from_source(
+    db: &Db,
+    net: &Net,
+    imports: &ImportLock,
+    source_id: &str,
+) -> Result<GuideOutcome, AppError> {
+    let id = source_id.to_owned();
+    let url = db_call(db, move |conn| crate::db::sources::guide_url(conn, &id)).await?;
+    add_url(db, net, imports, url, None).await
+}
+
 /// Add a guide from an address already normalized (a typed one, or a playlist's).
 pub async fn add_url(
     db: &Db,

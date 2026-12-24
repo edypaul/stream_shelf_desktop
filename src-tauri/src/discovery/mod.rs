@@ -56,6 +56,23 @@ pub struct ParsedCatalog {
     pub skipped_entries: Vec<SkippedEntry>,
     pub skipped_entries_truncated: bool,
     pub replaced_characters: u32,
+    /// The playlist's guide address after the catalog address rules; `None` when absent or
+    /// refused (009 data-model.md `sources.guide_url`).
+    pub guide_url: Option<String>,
+}
+
+/// A playlist header's guide address, kept only when it passes the catalog address rules
+/// (http or https, no user name or password, no local or private host; no fragment). Names
+/// are checked again when the guide is fetched.
+pub fn guide_address(raw: &str) -> Option<String> {
+    let raw = raw.trim();
+    if raw.chars().count() > stream_url::MAX_URL_CHARS {
+        return None;
+    }
+    let mut url = url::Url::parse(raw).ok()?;
+    url.set_fragment(None);
+    crate::net::address::check_url(&url, &crate::net::NetPolicy::strict()).ok()?;
+    Some(url.to_string())
 }
 
 /// Read a file chosen by the user, enforcing the size limit before and while reading.
@@ -174,6 +191,7 @@ pub fn parse_catalog(bytes: &[u8]) -> Result<ParsedCatalog, ImportRejectReason> 
     let mut out = ParsedCatalog {
         replaced_characters,
         total_entries: u32::try_from(doc.entry_count()).unwrap_or(u32::MAX),
+        guide_url: doc.guide_url.as_deref().and_then(guide_address),
         ..ParsedCatalog::default()
     };
     let mut skips: Vec<SkippedEntry> = doc

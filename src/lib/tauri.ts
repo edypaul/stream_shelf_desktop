@@ -264,6 +264,10 @@ export const removeGuide = async (guideId: string): Promise<void> => {
 };
 
 /** Now and Next for one channel; read-only, contacts nothing. */
+/** The guide a source's playlist names (009 research.md R10); nothing is fetched before. */
+export const addGuideFromSource = (sourceId: string): Promise<GuideOutcome> =>
+  call<GuideOutcome>("add_guide_from_source", { sourceId });
+
 export const getNowNext = (channelId: string): Promise<NowNext> =>
   call<NowNext>("get_now_next", { channelId });
 

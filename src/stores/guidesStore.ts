@@ -3,6 +3,7 @@
 import { create } from "zustand";
 import {
   addGuideFromFile,
+  addGuideFromSource,
   addGuideFromUrl,
   errorMessage,
   listGuides,
@@ -33,6 +34,8 @@ type GuidesState = {
   addFile: (name?: string) => Promise<void>;
   /** Returns the refusal or error message, or null when the guide was read. */
   addUrl: (url: string, name?: string) => Promise<string | null>;
+  /** The guide a source's playlist names; returns the refusal or error message, if any. */
+  addFromSource: (sourceId: string) => Promise<string | null>;
   update: (guideId: string) => Promise<void>;
   refresh: (guideId: string) => Promise<void>;
   rename: (guideId: string, name: string) => Promise<string | null>;
@@ -117,6 +120,7 @@ export const useGuidesStore = create<GuidesState>()((set, get) => {
       await run(NEW_GUIDE, () => addGuideFromFile(name));
     },
     addUrl: (url, name) => run(NEW_GUIDE, () => addGuideFromUrl(url, name)),
+    addFromSource: (sourceId) => run(NEW_GUIDE, () => addGuideFromSource(sourceId)),
     update: async (guideId) => {
       await run(guideId, () => updateGuideFromFile(guideId));
     },

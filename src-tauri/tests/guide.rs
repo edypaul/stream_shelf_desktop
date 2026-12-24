@@ -513,3 +513,104 @@ fn now_next_is_fast_with_the_largest_guide() {
         "now_next took {took:?} (budget {budget:?}, median of {TIMED_RUNS})"
     );
 }
+
+// ---------- User Story 3: the guide address a playlist names (T025) ----------
+
+fn source_by_name(env: &Env, name: &str) -> streamshelf_lib::models::source::SourceSummary {
+    env.state
+        .with_db(|conn| streamshelf_lib::db::sources::list(conn))
+        .unwrap()
+        .into_iter()
+        .find(|s| s.display_name == name)
+        .expect("source")
+}
+
+fn headed(guide_url: &str) -> String {
+    format!(
+        "#EXTM3U url-tvg=\"{guide_url}\"\n#EXTINF:-1 tvg-id=\"bbc.news\",BBC News\nhttp://a.test/bbc\n"
+    )
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn playlist_guide_offer() {
+    let server = MockServer::start().await;
+    serve_guide(&server, "/epg.xml", sample().into_bytes(), "\"e1\"").await;
+    let env = env();
+    let address = format!("{}?key=secret#top", at(&server, "a.test", "/epg.xml"));
+
+    // Import keeps the address (normalized, no fragment) and offers host + path only.
+    let src = env.add_m3u("tv.m3u", &headed(&address));
+    let offer = src.guide_offer.clone().expect("an offer");
+    assert_eq!(
+        offer.display,
+        format!("a.test:{}/epg.xml", server.address().port())
+    );
+    let json = serde_json::to_string(&src).unwrap();
+    assert!(!json.contains("secret") && !json.contains("#top"), "{json}");
+    let stored: Option<String> = env.sql(|c| {
+        c.query_row(
+            "SELECT guide_url FROM sources WHERE id = ?1",
+            [&src.id],
+            |r| r.get(0),
+        )
+        .unwrap()
+    });
+    assert_eq!(
+        stored.as_deref(),
+        Some(format!("{}?key=secret", at(&server, "a.test", "/epg.xml")).as_str())
+    );
+
+    // Local, private and malformed addresses are dropped.
+    for (i, bad) in [
+        "http://127.0.0.1/epg.xml",
+        "http://localhost/epg.xml",
+        "http://10.0.0.5/epg.xml",
+        "ftp://a.test/epg.xml",
+        "http://user:pw@a.test/epg.xml",
+        "not an address",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let s = env.add_m3u(&format!("bad{i}.m3u"), &headed(bad));
+        assert_eq!(s.guide_offer, None, "{bad}");
+    }
+    assert_eq!(
+        env.count("SELECT count(*) FROM sources WHERE guide_url IS NOT NULL"),
+        1
+    );
+
+    // Nothing was fetched before the user confirmed.
+    assert!(requests(&server, "/epg.xml").await.is_empty());
+
+    let net = env.state.net().cloned().unwrap();
+    let guide = read(
+        guide_fetch::add_from_source(env.state.db(), &net, env.state.imports(), &src.id)
+            .await
+            .unwrap(),
+    );
+    assert_eq!(guide.name, "a.test");
+    assert_eq!(requests(&server, "/epg.xml").await.len(), 1);
+    // The offer is gone once a guide with that address exists.
+    assert_eq!(source_by_name(&env, &src.display_name).guide_offer, None);
+    // Adding it again is refused as already added.
+    assert_eq!(
+        refused(
+            guide_fetch::add_from_source(env.state.db(), &net, env.state.imports(), &src.id)
+                .await
+                .unwrap()
+        ),
+        GuideError::AlreadyAdded
+    );
+
+    // An update without the header clears the address; then there is nothing to add.
+    env.update_bytes(
+        &src.id,
+        "tv.m3u",
+        b"#EXTM3U\n#EXTINF:-1,BBC News\nhttp://a.test/bbc\n",
+    );
+    let err = guide_fetch::add_from_source(env.state.db(), &net, env.state.imports(), &src.id)
+        .await
+        .unwrap_err();
+    assert_eq!(err.code, ErrorCode::NotFound);
+}

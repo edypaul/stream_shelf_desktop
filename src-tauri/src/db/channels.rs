@@ -236,6 +236,13 @@ pub fn apply_import_from(
         }
     };
 
+    // The playlist's guide address, replaced on every import (009 data-model.md
+    // `sources.guide_url`).
+    tx.execute(
+        "UPDATE sources SET guide_url = ?1 WHERE id = ?2",
+        params![parsed.guide_url, source_id],
+    )?;
+
     let (mut added, mut updated, mut unchanged) = (0u32, 0u32, 0u32);
     let mut seen: HashSet<String> = HashSet::with_capacity(parsed.channels.len());
     {
