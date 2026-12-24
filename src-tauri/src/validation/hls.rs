@@ -42,6 +42,40 @@ pub fn is_hls(bytes: &[u8]) -> bool {
         .any(|tag| text.contains(tag))
 }
 
+/// 010 research.md R7, R8: a master playlist whose every variant declares its codecs and
+/// offers only H.265 video (`hvc1`, `hev1`). A variant without `CODECS`, with another video
+/// codec, or with sound only makes it `false`: nothing is guessed.
+pub fn only_hevc(bytes: &[u8]) -> bool {
+    let text = String::from_utf8_lossy(sniff::text_start(bytes));
+    let mut variants = 0;
+    for line in text.lines() {
+        let Some(list) = line.trim().strip_prefix("#EXT-X-STREAM-INF:") else {
+            continue;
+        };
+        variants += 1;
+        let Some((_, codecs)) = attributes(list).into_iter().find(|(k, _)| k == "CODECS") else {
+            return false;
+        };
+        let mut hevc = false;
+        for codec in codecs.split(',').map(|c| c.trim().to_ascii_lowercase()) {
+            if codec.starts_with("hvc1") || codec.starts_with("hev1") {
+                hevc = true;
+            } else if [
+                "avc1", "avc3", "vp08", "vp09", "vp8", "vp9", "av01", "mp4v", "dvh", "dva",
+            ]
+            .iter()
+            .any(|v| codec.starts_with(v))
+            {
+                return false;
+            }
+        }
+        if !hevc {
+            return false;
+        }
+    }
+    variants > 0
+}
+
 /// Parse `KEY=VALUE,KEY="quoted, value"` attribute lists.
 fn attributes(list: &str) -> Vec<(String, String)> {
     let mut out = Vec::new();
@@ -263,5 +297,37 @@ mod tests {
         let a = attributes("METHOD=AES-128,URI=\"https://k/a,b\",IV=0x1");
         assert_eq!(attr(&a, "URI"), Some("https://k/a,b"));
         assert_eq!(attr(&a, "IV"), Some("0x1"));
+    }
+
+    /// 010 T019: HEVC-only master playlists (research.md R7, R8).
+    #[test]
+    fn only_hevc_needs_every_variant_to_declare_h265_and_nothing_else() {
+        let m = |variants: &[&str]| {
+            let mut t = String::from("#EXTM3U\n");
+            for (i, v) in variants.iter().enumerate() {
+                t.push_str(&format!(
+                    "#EXT-X-STREAM-INF:BANDWIDTH={},{v}\nv{i}.m3u8\n",
+                    1000 + i
+                ));
+            }
+            t.into_bytes()
+        };
+        assert!(only_hevc(&m(&[r#"CODECS="hvc1.1.6.L93.B0,mp4a.40.2""#])));
+        assert!(only_hevc(&m(&[
+            r#"CODECS="hev1.1.6.L93.B0""#,
+            r#"CODECS="hvc1.2.4.L120.B0,ac-3""#
+        ])));
+        assert!(!only_hevc(&m(&[
+            r#"CODECS="hvc1.1.6.L93.B0""#,
+            r#"CODECS="avc1.64001f,mp4a.40.2""#
+        ])));
+        assert!(!only_hevc(&m(&[
+            r#"CODECS="hvc1.1.6.L93.B0""#,
+            "RESOLUTION=640x360"
+        ])));
+        assert!(!only_hevc(&m(&[r#"CODECS="mp4a.40.2""#])));
+        assert!(!only_hevc(
+            b"#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:6,\ns.ts\n"
+        ));
     }
 }

@@ -79,6 +79,10 @@ export function Troubleshooting() {
           </div>
         ))}
       </dl>
+      <p>
+        When a channel&apos;s sound uses a format StreamShelf can&apos;t play, the picture still
+        plays and a note names the sound format.
+      </p>
 
       <h3 className="pt-2 text-base font-semibold">A source won&apos;t load</h3>
       <ul>

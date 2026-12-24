@@ -59,7 +59,11 @@ const ready = (channel: PlayerChannel, kind: PlaybackKind = "hls"): PlaybackStar
   soundNote: null,
 });
 
-function backend(kind: PlaybackKind = "hls", extra: Parameters<typeof mockSourcesBackend>[0] = {}) {
+function backend(
+  kind: PlaybackKind = "hls",
+  extra: Parameters<typeof mockSourcesBackend>[0] = {},
+  soundNote: string | null = null,
+) {
   let settings: Settings = { ...SETTINGS };
   return mockSourcesBackend({
     ...extra,
@@ -68,8 +72,10 @@ function backend(kind: PlaybackKind = "hls", extra: Parameters<typeof mockSource
       settings = { ...settings, ...(a.patch as Partial<Settings>) };
       return settings;
     },
-    start_playback: (a) =>
-      ready({ ...EURONEWS, id: a.channelId as string, name: `Channel ${a.channelId}` }, kind),
+    start_playback: (a) => ({
+      ...ready({ ...EURONEWS, id: a.channelId as string, name: `Channel ${a.channelId}` }, kind),
+      soundNote,
+    }),
     playlists_for_channel: () => [
       { id: "pl_1", name: "Morning News", contains: false, full: false },
     ],
@@ -522,6 +528,11 @@ describe("PlayerView", () => {
 /** contracts/ui.md: message, then exactly these actions. */
 const ERRORS: [PlaybackFailure, string, string[]][] = [
   ["unsupported", "This stream's format isn't supported.", ["Check again", "Close"]],
+  [
+    "unsupported_video",
+    "This channel uses a video format StreamShelf can't play.",
+    ["Check again", "Close"],
+  ],
   ["protected", "This stream is protected and can't be played in StreamShelf.", ["Close"]],
   ["refused", "The stream's server refused to play it.", ["Try again", "Check again", "Close"]],
   ["not_found", "The stream wasn't found on its server.", ["Try again", "Check again", "Close"]],
@@ -561,10 +572,10 @@ function errorBackend({ starts = [], recorded = null }: ErrorBackend = {}) {
   });
 }
 
-const failed = (failure: PlaybackFailure): PlaybackStart => ({
+const failed = (failure: PlaybackFailure, detail: string | null = null): PlaybackStart => ({
   status: "failed",
   failure,
-  detail: null,
+  detail,
   channel: EURONEWS,
 });
 
@@ -820,5 +831,69 @@ describe("PlayerView live transport streams", () => {
     await open(user);
     act(() => lastEngine().callbacks.onFatal("network"));
     expect(await screen.findByRole("alert")).toHaveTextContent("No internet connection.");
+  });
+});
+
+// 010 T018: messages that name the format, and the sound note (contracts/ui.md "Player").
+describe("PlayerView format messages", () => {
+  beforeEach(() => {
+    engine.attached = [];
+    engine.destroyed = 0;
+    resetPlayerStore();
+    useSettingsStore.setState({ ...initialSettingsState });
+    useScanStore.setState(initialScanState);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it("names the video format that can't be played", async () => {
+    errorBackend({
+      starts: [failed("unsupported_video", "H.265 (HEVC) video")],
+    });
+    const { user } = renderPlayer();
+    await user.click(screen.getByRole("button", { name: "Play ch_1" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(
+      "This channel uses H.265 (HEVC) video, which StreamShelf can't play.",
+    );
+    expect(alert).toHaveTextContent("StreamShelf can play H.264 video with AAC or MP3 sound.");
+    const panel = alert.parentElement as HTMLElement;
+    expect(
+      within(panel)
+        .getAllByRole("button")
+        .map((b) => b.textContent),
+    ).toEqual(["Check again", "Close"]);
+  });
+
+  it("gives the new advice for other formats", () => {
+    expect(FAILURES.unsupported.advice).toBe(
+      "StreamShelf can play HLS streams, MPEG-TS streams and common MP4 or WebM video.",
+    );
+  });
+
+  it("notes sound it can't play, politely, with Dismiss", async () => {
+    backend("live_ts", {}, "AC-3 (Dolby Digital) audio");
+    const { user } = renderPlayer();
+    const dialog = await open(user);
+    await firstFrame();
+    const note = within(dialog).getByText(
+      "The sound uses AC-3 (Dolby Digital) audio, which StreamShelf can't play.",
+    );
+    const region = note.closest("[role=status]") as HTMLElement;
+    expect(region).toHaveAttribute("aria-live", "polite");
+    // The controls still work.
+    await user.click(within(dialog).getByRole("button", { name: "Pause" }));
+    expect(usePlayerStore.getState().status).toBe("paused");
+    await user.click(within(region).getByRole("button", { name: "Dismiss" }));
+    expect(within(dialog).queryByText(/The sound uses/)).toBeNull();
+  });
+
+  it("shows no note when the sound plays", async () => {
+    backend("live_ts");
+    const { user } = renderPlayer();
+    const dialog = await open(user);
+    expect(within(dialog).queryByText(/The sound uses/)).toBeNull();
   });
 });

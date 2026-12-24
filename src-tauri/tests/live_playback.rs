@@ -8,7 +8,7 @@ use std::io::{Read, Write};
 use std::time::{Duration, Instant};
 
 use common::live_server::{Ending, LiveConfig, LiveServer};
-use common::ts::{PACKET_LEN, TsStream};
+use common::ts::{AUDIO_PID, AUDIO2_PID, Es, PACKET_LEN, TsStream, VIDEO_PID, st};
 use common::{Env, env, logs, serve_hls_chain, test_net};
 use streamshelf_lib::models::playback::{PlaybackFailure, PlaybackKind, PlaybackStart};
 use streamshelf_lib::net::fetch::{FetchError, LiveError, LiveOptions, open_live};
@@ -537,4 +537,196 @@ async fn a_check_running_meanwhile_does_not_disturb_live_playback() {
     let seg = segment_paths(&text(&r))[0].clone();
     assert_eq!(get(&env, &seg).await.status, 200);
     drop(held);
+}
+
+// ---------- T017: accurate messages (research.md R4, R6, R7) ----------
+
+async fn start_result(env: &Env, channel_id: &str) -> PlaybackStart {
+    env.state.start_playback(channel_id).await.unwrap()
+}
+
+/// `make`'s stream, four times faster than real time.
+fn fast_with(make: impl Fn() -> TsStream + Send + Sync + 'static) -> LiveConfig {
+    LiveConfig::endless("video/mp2t", Duration::from_millis(50), move || {
+        let mut s = make();
+        move || s.seconds(0.2)
+    })
+}
+
+fn pids(bytes: &[u8]) -> Vec<u16> {
+    bytes
+        .chunks(PACKET_LEN)
+        .map(|p| ((p[1] as u16 & 0x1F) << 8) | p[2] as u16)
+        .collect()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn unplayable_video_is_named() {
+    for (stream_type, name) in [
+        (st::HEVC, "H.265 (HEVC) video"),
+        (st::MPEG2_VIDEO, "MPEG-2 video"),
+    ] {
+        let server = LiveServer::start(fast_with(move || TsStream::video_aac(stream_type))).await;
+        let env = env();
+        let id = channel(&env, "Codec", &server.url("a.test", "/"));
+        match start_result(&env, &id).await {
+            PlaybackStart::Failed {
+                failure, detail, ..
+            } => {
+                assert_eq!(failure, PlaybackFailure::UnsupportedVideo);
+                assert_eq!(detail.as_deref(), Some(name));
+            }
+            other => panic!("expected a failure, got {other:?}"),
+        }
+        assert!(
+            server.wait_closed(Duration::from_secs(2)).await,
+            "no session remains"
+        );
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn unplayable_sound_plays_the_picture_with_a_note() {
+    let server = LiveServer::start(fast_with(|| {
+        TsStream::new(vec![
+            Es::new(st::H264, VIDEO_PID),
+            Es::new(st::PRIVATE_PES, AUDIO_PID).with_descriptor(0x6A, &[0]),
+        ])
+    }))
+    .await;
+    let env = env();
+    let id = channel(&env, "Dolby", &server.url("a.test", "/"));
+    match start_result(&env, &id).await {
+        PlaybackStart::Ready {
+            kind, sound_note, ..
+        } => {
+            assert_eq!(kind, PlaybackKind::LiveTs);
+            assert_eq!(sound_note.as_deref(), Some("AC-3 (Dolby Digital) audio"));
+        }
+        other => panic!("expected ready, got {other:?}"),
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_playable_second_sound_track_needs_no_note_and_only_it_is_offered() {
+    let server = LiveServer::start(fast_with(|| {
+        TsStream::new(vec![
+            Es::new(st::H264, VIDEO_PID),
+            Es::new(st::AC3, AUDIO_PID),
+            Es::new(st::AAC_ADTS, AUDIO2_PID),
+        ])
+    }))
+    .await;
+    let env = env();
+    let id = channel(&env, "Two", &server.url("a.test", "/"));
+    let PlaybackStart::Ready {
+        sound_note, src, ..
+    } = start_result(&env, &id).await
+    else {
+        panic!("expected ready");
+    };
+    assert_eq!(sound_note, None);
+    let path = src.strip_prefix(STREAM_ORIGIN).unwrap().to_owned();
+    let seg = segment_paths(&text(&get(&env, &path).await))[0].clone();
+    let bytes = get(&env, &seg).await.body;
+    let all = pids(&bytes);
+    assert!(
+        !all.contains(&AUDIO_PID),
+        "no AC-3 packets reach the engine"
+    );
+    assert!(all.contains(&AUDIO2_PID));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn hls_with_only_hevc_variants_is_named() {
+    let server = MockServer::start().await;
+    let master = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=900000,CODECS=\"hvc1.1.6.L93.B0,mp4a.40.2\"\nlow.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=3000000,CODECS=\"hev1.1.6.L120.B0,mp4a.40.2\"\nhigh.m3u8\n";
+    common::serve(&server, "/hevc.m3u8", 200, master.as_bytes().to_vec()).await;
+    let env = env();
+    let id = channel(
+        &env,
+        "HevcHls",
+        &common::at(&server, "a.test", "/hevc.m3u8"),
+    );
+    match start_result(&env, &id).await {
+        PlaybackStart::Failed {
+            failure, detail, ..
+        } => {
+            assert_eq!(failure, PlaybackFailure::UnsupportedVideo);
+            assert_eq!(detail.as_deref(), Some("H.265 (HEVC) video"));
+        }
+        other => panic!("expected a failure, got {other:?}"),
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn scrambled_streams_are_protected() {
+    let server = LiveServer::start(fast_with(|| {
+        let mut s = TsStream::h264_aac();
+        s.scrambled = true;
+        s
+    }))
+    .await;
+    let env = env();
+    let id = channel(&env, "Scrambled", &server.url("a.test", "/"));
+    assert_eq!(start_failure(&env, &id).await, PlaybackFailure::Protected);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn no_program_table_within_the_cap_is_unsupported() {
+    // Packets but never a PAT or PMT: 64 KB of video packets every 10 ms.
+    let config = LiveConfig::endless("video/mp2t", Duration::from_millis(10), || {
+        let mut pk = common::ts::Packetizer::new();
+        move || {
+            let pes = common::ts::pes(0xE0, Some(900_000), &vec![1u8; 64 * 1024]);
+            pk.packets(VIDEO_PID, &pes, false, false)
+        }
+    });
+    let server = LiveServer::start(config).await;
+    let env = env();
+    let id = channel(&env, "NoPmt", &server.url("a.test", "/"));
+    assert_eq!(start_failure(&env, &id).await, PlaybackFailure::Unsupported);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_later_switch_to_hevc_ends_playback_with_the_video_message() {
+    let config = LiveConfig::endless("video/mp2t", Duration::from_millis(50), || {
+        let mut s = TsStream::h264_aac();
+        let mut chunks = 0;
+        move || {
+            chunks += 1;
+            if chunks == 20 {
+                s.change_streams(vec![
+                    Es::new(st::HEVC, VIDEO_PID),
+                    Es::new(st::AAC_ADTS, AUDIO_PID),
+                ]);
+            }
+            s.seconds(0.2)
+        }
+    });
+    let server = LiveServer::start(config).await;
+    let env = env();
+    let id = channel(&env, "Switch", &server.url("a.test", "/"));
+    let (session, kind, path) = start(&env, &id).await;
+    assert_eq!(kind, PlaybackKind::LiveTs);
+    assert_eq!(get(&env, &path).await.status, 200);
+    let began = Instant::now();
+    loop {
+        if get(&env, &path).await.status == 502 {
+            break;
+        }
+        assert!(
+            began.elapsed() < Duration::from_secs(10),
+            "the switch is noticed"
+        );
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert_eq!(
+        env.state.playback_failure(&session),
+        Some(PlaybackFailure::UnsupportedVideo)
+    );
+    assert!(
+        server.wait_closed(Duration::from_secs(2)).await,
+        "reading stopped"
+    );
 }

@@ -23,7 +23,7 @@ import { checkChannel, errorMessage } from "../../lib/tauri";
 import { relativeTime } from "../../lib/time";
 import { useScanStore } from "../../stores/scanStore";
 import { attachEngine, type Engine } from "./engine";
-import { ACTION_LABEL, FAILURES, actionsFor, type FailureAction } from "./failures";
+import { ACTION_LABEL, FAILURES, actionsFor, failureMessage, type FailureAction } from "./failures";
 import { usePlayerStore } from "./playerStore";
 
 /** Controls hide after this long without pointer movement while playing. */
@@ -63,7 +63,7 @@ const panelButton =
 
 /** The failure in the middle of the player, with its actions (contracts/ui.md). */
 function FailurePanel() {
-  const { failure, error, channel, retry, close } = usePlayerStore();
+  const { failure, error, detail, channel, retry, close } = usePlayerStore();
   const applyUpdates = useScanStore((st) => st.applyUpdates);
   const firstAction = useRef<HTMLButtonElement>(null);
   const [checking, setChecking] = useState(false);
@@ -75,7 +75,7 @@ function FailurePanel() {
 
   const notInSources = channel !== null && "notInSources" in channel && channel.notInSources;
   const text = failure
-    ? FAILURES[failure]
+    ? { ...FAILURES[failure], message: failureMessage(failure, detail) }
     : {
         message: error ?? "This stream can't be played.",
         advice: "",
@@ -318,6 +318,20 @@ export function PlayerView() {
             aria-hidden="true"
             data-testid="player-video"
           />
+
+          {/* 010 research.md R6: the picture plays; the note never blocks the controls. */}
+          {s.soundNote && s.status !== "failed" && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="absolute left-1/2 top-4 z-10 flex max-w-[90%] -translate-x-1/2 items-center gap-3 rounded-md bg-neutral-900/90 px-4 py-2 text-sm"
+            >
+              <p>The sound uses {s.soundNote}, which StreamShelf can&apos;t play.</p>
+              <button type="button" className={panelButton} onClick={s.dismissSoundNote}>
+                Dismiss
+              </button>
+            </div>
+          )}
 
           {s.soundOnly && s.status !== "failed" && (
             <div className="absolute inset-0 flex items-center justify-center bg-neutral-900">

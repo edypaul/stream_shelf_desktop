@@ -282,11 +282,16 @@ impl AppState {
                 session_id: session.id.clone(),
                 kind: session.kind,
                 channel,
-                sound_note: None,
+                sound_note: session.sound_note.clone(),
             }),
             Err(StartError::Failed(failure)) => Ok(PlaybackStart::Failed {
                 failure,
                 detail: None,
+                channel,
+            }),
+            Err(StartError::UnsupportedVideo(name)) => Ok(PlaybackStart::Failed {
+                failure: PlaybackFailure::UnsupportedVideo,
+                detail: Some(name.to_owned()),
                 channel,
             }),
             Err(StartError::Cancelled) => Err(AppError::replaced()),

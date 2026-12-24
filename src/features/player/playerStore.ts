@@ -40,6 +40,10 @@ type PlayerState = {
   failure: PlaybackFailure | null;
   /** A command error that is not a playback failure (for example a missing channel). */
   error: string | null;
+  /** 010: the format named by an `unsupported_video` failure. */
+  detail: string | null;
+  /** 010: the sound format that can't play while the picture does (research.md R6). */
+  soundNote: string | null;
   soundOnly: boolean;
   fullscreen: boolean;
   volume: number;
@@ -60,6 +64,7 @@ type PlayerState = {
   close: () => void;
   markPlaying: () => void;
   setSoundOnly: (soundOnly: boolean) => void;
+  dismissSoundNote: () => void;
   fail: (failure: PlaybackFailure) => void;
   /** Nothing new played for a while, or the stream broke mid-play (research.md R9). */
   stall: () => void;
@@ -117,6 +122,8 @@ export const initialPlayerState = {
   src: null,
   failure: null,
   error: null,
+  detail: null as string | null,
+  soundNote: null as string | null,
   soundOnly: false,
   fullscreen: false,
   volume: 100,
@@ -201,10 +208,16 @@ export const usePlayerStore = create<PlayerState>()((set, get) => {
             sessionId: result.sessionId,
             kind: result.kind,
             src: result.src,
+            soundNote: result.soundNote,
           });
         } else {
           clearStartTimer();
-          set({ status: "failed", channel: result.channel, failure: result.failure });
+          set({
+            status: "failed",
+            channel: result.channel,
+            failure: result.failure,
+            detail: result.detail,
+          });
         }
       } catch (e: unknown) {
         if (mine !== request) return;
@@ -250,6 +263,10 @@ export const usePlayerStore = create<PlayerState>()((set, get) => {
           );
         }
       }
+    },
+
+    dismissSoundNote() {
+      set({ soundNote: null });
     },
 
     setSoundOnly(soundOnly) {

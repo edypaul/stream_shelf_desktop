@@ -102,6 +102,11 @@ Decisions for [plan.md](plan.md). Each has the decision, why, and what else was 
 - **Risk**: MP2 audio (layer II) depends on the web engine decoding it inside fragmented MP4.
   Task T021 checks it on Windows 10 and 11; if it fails, MP2 moves to "audio not playable"
   in this table and in the check (R8), with no other change.
+  **T021 result (2026-12-24)**: a real H.264 + AAC channel (`streams=0x1b,0x0f`) plays with
+  sound on Windows 10. No channel tried so far declares MPEG audio, and no MP2 test stream
+  was made (no ffmpeg on the machine). Decision: MPEG audio stays playable; if a real channel
+  with `0x03`/`0x04` ever plays silent, set `MPEG_AUDIO_PLAYABLE` in `playback/ts.rs` to
+  false (its name is "MP2 audio").
 - **Rationale**: the decision is made before playing, so unplayable streams get their specific
   message within the start time (SC-005) instead of a black screen.
 

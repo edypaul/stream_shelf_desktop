@@ -113,6 +113,10 @@ describe("HelpPage", () => {
       expect(within(section).getByText(f.message)).toBeInTheDocument();
     }
     expect(within(section).getByText(FAILURES.unreachable.advice)).toBeInTheDocument();
+    // 010: the codec message.
+    expect(
+      within(section).getByText("This channel uses a video format StreamShelf can't play."),
+    ).toBeInTheDocument();
   });
 
   it("shows the version, signing status and checksum note", async () => {

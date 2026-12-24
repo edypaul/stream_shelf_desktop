@@ -81,6 +81,9 @@ pub struct Segmenter {
     last_pts: Option<u64>,
     finished: VecDeque<Segment>,
     next_seq: u64,
+    /// Later PAT/PMT copies, to notice a change of video format (spec edge case).
+    psi: ts::PsiReader,
+    unplayable_video: Option<&'static str>,
 }
 
 impl Segmenter {
@@ -106,6 +109,33 @@ impl Segmenter {
             last_pts: None,
             finished: VecDeque::new(),
             next_seq: 0,
+            psi: ts::PsiReader::new(),
+            unplayable_video: None,
+        }
+    }
+
+    /// The name of the video format a later PMT switched to, when it can't be played.
+    pub fn unplayable_video(&self) -> Option<&'static str> {
+        self.unplayable_video
+    }
+
+    fn watch_tables(&mut self, packet: &[u8], pid: u16) {
+        self.psi.push_packet(packet);
+        if pid != self.program.pmt_pid {
+            return;
+        }
+        let Some(pmt) = self.psi.pmt(pid) else {
+            return;
+        };
+        let video = pmt.streams.iter().find_map(|e| match e.kind() {
+            ts::EsKind::Video(codec) => Some(codec),
+            _ => None,
+        });
+        if let Some(codec) = video
+            && !codec.playable()
+            && self.program.video.map(|(_, c)| c) != Some(codec)
+        {
+            self.unplayable_video = Some(codec.name());
         }
     }
 
@@ -122,6 +152,9 @@ impl Segmenter {
         let Some(p) = ts::parse_packet(packet) else {
             return;
         };
+        if p.pid == 0 || p.pid == self.program.pmt_pid {
+            self.watch_tables(packet, p.pid);
+        }
         // The stream's own PAT and PMT, and streams not offered, are dropped (R6).
         if !self.program.keep.contains(&p.pid) {
             return;

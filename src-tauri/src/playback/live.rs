@@ -71,7 +71,11 @@ fn lock(state: &Mutex<State>) -> std::sync::MutexGuard<'_, State> {
 
 /// Why the reader stopped, for the log line (host and reason only, research.md R11).
 fn stop(state: &Mutex<State>, host: &str, why: &str) {
-    lock(state).stopped = Some(PlaybackFailure::StreamStopped);
+    stop_with(state, host, why, PlaybackFailure::StreamStopped);
+}
+
+fn stop_with(state: &Mutex<State>, host: &str, why: &str, failure: PlaybackFailure) {
+    lock(state).stopped = Some(failure);
     log::info!("live stream stopped host={host} reason={why}");
 }
 
@@ -101,7 +105,21 @@ async fn read(
             chunk = source.next_chunk() => match chunk {
                 Ok(Some(bytes)) => {
                     last_bytes = Instant::now();
-                    if !lock(&state).segmenter.push(&bytes, last_bytes) {
+                    let (ok, switched) = {
+                        let mut s = lock(&state);
+                        let ok = s.segmenter.push(&bytes, last_bytes);
+                        (ok, s.segmenter.unplayable_video().is_some())
+                    };
+                    if switched {
+                        // Spec edge case: a later PMT changed the video to one that can't play.
+                        return stop_with(
+                            &state,
+                            &host,
+                            "video_changed",
+                            PlaybackFailure::UnsupportedVideo,
+                        );
+                    }
+                    if !ok {
                         return stop(&state, &host, "not_ts");
                     }
                 }

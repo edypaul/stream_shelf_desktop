@@ -111,6 +111,8 @@ pub struct NewSession {
     pub total_len: Option<u64>,
     /// 010: the live session of a `live_ts` or `live_audio` start.
     pub live: Option<Arc<LiveSession>>,
+    /// 010 research.md R6: the sound format's name when the picture plays without sound.
+    pub sound_note: Option<String>,
 }
 
 /// data-model.md `PlaybackSession`: at most one exists (FR-005).
@@ -137,6 +139,8 @@ pub struct Session {
     failures: Mutex<Failures>,
     /// 010: the live playlist and segments of a `live_ts` or `live_audio` session.
     live: Option<Arc<LiveSession>>,
+    /// 010 research.md R6: the sound format's name when the picture plays without sound.
+    pub sound_note: Option<String>,
 }
 
 impl Session {
@@ -282,6 +286,7 @@ impl PlaybackService {
             first_body: Mutex::new(None),
             failures: Mutex::new(Failures::default()),
             live: new.live,
+            sound_note: new.sound_note,
         });
         let kind = match new.kind {
             PlaybackKind::Hls => ResourceKind::Playlist,
@@ -349,6 +354,12 @@ impl PlaybackService {
             ),
             Err(StartError::Failed(failure)) => {
                 log::info!("playback failed host={host} reason={}", failure.as_str());
+            }
+            Err(StartError::UnsupportedVideo(_)) => {
+                log::info!(
+                    "playback failed host={host} reason={}",
+                    PlaybackFailure::UnsupportedVideo.as_str()
+                );
             }
             Err(StartError::Cancelled) => {}
         }
@@ -419,6 +430,11 @@ impl PlaybackService {
             accept_ranges: opened.accept_ranges,
         };
         let found = detect::detect(&resp).map_err(StartError::Failed)?;
+        // 010 research.md R7: a master playlist offering only H.265 video can't play here;
+        // the label from a check and this message agree.
+        if found.kind == PlaybackKind::Hls && crate::validation::hls::only_hevc(&resp.body) {
+            return Err(StartError::UnsupportedVideo(ts::VideoCodec::Hevc.name()));
+        }
         let new = NewSession {
             channel_id: req.channel_id,
             stream_key: req.stream_key,
@@ -428,6 +444,7 @@ impl PlaybackService {
             media_type: found.media_type,
             total_len: found.total_len,
             live: None,
+            sound_note: None,
         };
         let session = self.begin(ticket, new).ok_or(StartError::Cancelled)?;
         if session.kind == PlaybackKind::Hls {
@@ -484,10 +501,25 @@ impl PlaybackService {
         let Some(formats) = formats else {
             return Err(StartError::Failed(PlaybackFailure::Unsupported));
         };
-        let keep = match formats.decide() {
-            ts::Decision::Play { keep, .. } => keep,
-            ts::Decision::UnsupportedVideo(_) => {
-                return Err(StartError::Failed(PlaybackFailure::UnsupportedVideo));
+        // 010 T021: the stream types only (no address or names), to see which formats real
+        // channels carry.
+        let types: Vec<String> = formats
+            .pmt
+            .streams
+            .iter()
+            .map(|e| format!("0x{:02x}", e.stream_type))
+            .collect();
+        log::info!(
+            "transport stream host={} streams={}",
+            host_of(address.as_str()),
+            types.join(",")
+        );
+        let (keep, sound_note) = match formats.decide() {
+            ts::Decision::Play {
+                keep, sound_note, ..
+            } => (keep, sound_note),
+            ts::Decision::UnsupportedVideo(name) => {
+                return Err(StartError::UnsupportedVideo(name));
             }
             ts::Decision::Protected => return Err(StartError::Failed(PlaybackFailure::Protected)),
             ts::Decision::Unsupported => {
@@ -512,6 +544,7 @@ impl PlaybackService {
             media_type: detect::HLS_TYPE,
             total_len: None,
             live: Some(Arc::new(live)),
+            sound_note: sound_note.map(str::to_owned),
         };
         self.begin(ticket, new).ok_or(StartError::Cancelled)
     }
@@ -599,6 +632,8 @@ async fn read_first(reader: &mut LiveReader, deadline: Instant) -> Result<First,
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StartError {
     Failed(PlaybackFailure),
+    /// 010 research.md R7: `unsupported_video`, with the video format's name.
+    UnsupportedVideo(&'static str),
     /// A newer Play, a stop or app close replaced this start.
     Cancelled,
 }
@@ -635,6 +670,7 @@ mod tests {
             media_type: detect::HLS_TYPE,
             total_len: None,
             live: None,
+            sound_note: None,
         }
     }
 

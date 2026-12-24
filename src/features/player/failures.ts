@@ -16,12 +16,12 @@ export const FAILURES: Record<
 > = {
   unsupported: {
     message: "This stream's format isn't supported.",
-    advice: "StreamShelf can play HLS streams and common MP4 or WebM video.",
+    advice: "StreamShelf can play HLS streams, MPEG-TS streams and common MP4 or WebM video.",
     actions: ["check", "close"],
   },
-  // 010 (research.md R7). Provisional text until T020 names the format from `detail`.
+  // 010 (research.md R7). The player names the format from `detail` (see `failureMessage`).
   unsupported_video: {
-    message: "This channel's video format can't be played in StreamShelf.",
+    message: "This channel uses a video format StreamShelf can't play.",
     advice: "StreamShelf can play H.264 video with AAC or MP3 sound.",
     actions: ["check", "close"],
   },
@@ -71,3 +71,10 @@ export const FAILURES: Record<
  *  sources, which has no channel to store a result on (specs/006 research.md R12). */
 export const actionsFor = (actions: FailureAction[], notInSources: boolean): FailureAction[] =>
   notInSources ? actions.filter((a) => a !== "check") : actions;
+
+/** The message for a failure; `unsupported_video` names the format when the backend gave it
+ *  (specs/010 contracts/ui.md "Player"). */
+export const failureMessage = (failure: PlaybackFailure, detail: string | null): string =>
+  failure === "unsupported_video" && detail
+    ? `This channel uses ${detail}, which StreamShelf can't play.`
+    : FAILURES[failure].message;

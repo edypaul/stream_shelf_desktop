@@ -619,6 +619,14 @@ impl PsiReader {
         self.programs.iter().flatten().take(MAX_PROGRAMS).copied()
     }
 
+    /// The newest PMT read on `pmt_pid`.
+    pub fn pmt(&self, pmt_pid: u16) -> Option<&Pmt> {
+        self.pmts
+            .iter()
+            .find(|(p, _)| *p == pmt_pid)
+            .map(|(_, pmt)| pmt)
+    }
+
     /// Feeds one aligned packet.
     pub fn push_packet(&mut self, packet: &[u8]) {
         let Some(p) = parse_packet(packet) else {
