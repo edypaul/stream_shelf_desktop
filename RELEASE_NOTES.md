@@ -1,5 +1,38 @@
 # StreamShelf release notes
 
+## 1.3.0 (2026-12-25)
+
+### New: more channels play
+
+The built-in player now plays many channels that used to say "This stream's format isn't
+supported":
+
+- **MPEG-TS streams** sent over HTTP or HTTPS, often an address with no file name, with H.264
+  video and AAC or MP3 sound. They are live: a pause continues from the live point, and a dropped
+  stream is reconnected once automatically.
+- **Internet radio** sent as MP3 or AAC, shown as Sound only.
+- The format is recognised from the stream's first bytes, never from the address. All playback
+  still goes through StreamShelf's own gateway with the same safety rules, and stops as soon as
+  you close the player or choose another channel.
+
+### Clear labels for channels that can't play here
+
+- A channel whose check finds a format the built-in player can't decode (H.265, MPEG-2 or MPEG-4
+  video, a protected transport stream, DASH or FLV) now shows **Working · Can't be played here**
+  (or **Unstable · Can't be played here**) instead of a plain Working, and its details give the
+  reason. How health is worked out for other channels is unchanged.
+- Discover and the channel list show playable channels by default; the new Health choice
+  **Can't be played here** lists the others. Home leaves them out.
+- Pressing Play on one names the format instead of the generic message. If only the sound can't
+  be played (for example AC-3), the picture plays and a note names the sound format.
+- Channels checked before 1.3.0 get their label at their next check.
+
+### Upgrading
+
+Installing 1.3.0 over 1.2.0 or an earlier version keeps your sources, channels, playlists,
+guides and settings. The first start upgrades the local database and backs it up first. Signing,
+checking your download and updating work as for 1.0.0, below.
+
 ## 1.2.0 (2026-12-24)
 
 ### New: TV guide
