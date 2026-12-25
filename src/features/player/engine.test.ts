@@ -71,6 +71,11 @@ describe("attachEngine", () => {
         backBufferLength: 10,
         maxBufferLength: 20,
       });
+      // The first playlist waits up to 15 s for the first segment (FIRST_SEGMENT_WAIT).
+      expect(instance.config).toHaveProperty(
+        "manifestLoadPolicy.default.maxTimeToFirstByteMs",
+        16_000,
+      );
       engine.destroy();
       expect(instance.destroy).toHaveBeenCalled();
     },
@@ -81,6 +86,10 @@ describe("attachEngine", () => {
     await loaded();
     expect(hls.instances[0].config).not.toHaveProperty("backBufferLength");
     expect(hls.instances[0].config).not.toHaveProperty("liveSyncDurationCount");
+    expect(hls.instances[0].config).toHaveProperty(
+      "manifestLoadPolicy.default.maxTimeToFirstByteMs",
+      10_000,
+    );
   });
 
   it("resumes a live transport stream at the live edge", async () => {

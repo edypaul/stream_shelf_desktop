@@ -321,12 +321,13 @@ export function PlayerView() {
             data-testid="player-video"
           />
 
-          {/* 010 research.md R6: the picture plays; the note never blocks the controls. */}
+          {/* 010 research.md R6: the picture plays; the note never blocks the controls. It sits
+              below the top bar (about 56 px), not over the channel's name and label (T6). */}
           {s.soundNote && s.status !== "failed" && (
             <div
               role="status"
               aria-live="polite"
-              className="absolute left-1/2 top-4 z-10 flex max-w-[90%] -translate-x-1/2 items-center gap-3 rounded-md bg-neutral-900/90 px-4 py-2 text-sm"
+              className="absolute left-1/2 top-16 z-10 flex max-w-[90%] -translate-x-1/2 items-center gap-3 rounded-md bg-neutral-900/90 px-4 py-2 text-sm forced-colors:border forced-colors:border-[CanvasText]"
             >
               <p>The sound uses {s.soundNote}, which StreamShelf can&apos;t play.</p>
               <button type="button" className={panelButton} onClick={s.dismissSoundNote}>
@@ -338,7 +339,12 @@ export function PlayerView() {
           {/* 010 research.md R6: radio streams are sound only from the start. */}
           {(s.soundOnly || s.kind === "live_audio") && s.status !== "failed" && (
             <div className="absolute inset-0 flex items-center justify-center bg-neutral-900">
-              <p className="text-lg">Sound only</p>
+              {/* Above the spinner while it shows, so the two never overlap (T6). */}
+              <p
+                className={`text-lg ${s.status === "starting" || s.status === "reconnecting" ? "-translate-y-16" : ""}`}
+              >
+                Sound only
+              </p>
             </div>
           )}
 

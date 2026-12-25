@@ -24,7 +24,7 @@ sessions:
 
 | Case | Response |
 |---|---|
-| `n = 0` | `200`, `Content-Type: application/vnd.apple.mpegurl`: a live playlist (`#EXT-X-VERSION:3`, `#EXT-X-TARGETDURATION:6`, `#EXT-X-MEDIA-SEQUENCE:<first>`, up to 5 `#EXTINF` entries pointing at `…/<session_id>/<seq + 1>`, never `#EXT-X-ENDLIST`). Before the first segment is finished it waits up to 8 s for it, then answers with what it has |
+| `n = 0` | `200`, `Content-Type: application/vnd.apple.mpegurl`: a live playlist (`#EXT-X-VERSION:3`, `#EXT-X-TARGETDURATION:6`, `#EXT-X-MEDIA-SEQUENCE:<first>`, up to 5 `#EXTINF` entries pointing at `…/<session_id>/<seq + 1>`, never `#EXT-X-ENDLIST`). Before the first segment is finished it waits up to 15 s for it (8 s until validation T2 showed slow-starting broadcast streams needing longer), then answers with what it has |
 | `n = seq + 1` of a kept segment | `200`, `Content-Type: video/mp2t` (`audio/aac` or `audio/mpeg` for `live_audio`), the segment's bytes |
 | `n` of a segment already dropped, or not yet made | `404` |
 | Upstream stalled (no bytes for 10 s), ended, or failed | the reason is recorded (`stream_stopped`, or the fetch reason); `n = 0` answers `502` |

@@ -32,7 +32,14 @@ const isGatewayLive = (kind: PlaybackKind) => kind === "live_ts" || kind === "li
 
 /** Live settings for gateway playlists: start two segments from the edge, keep little behind
  *  and ahead (specs/010 research.md R6). */
-const LIVE_CONFIG = { liveSyncDurationCount: 2, backBufferLength: 10, maxBufferLength: 20 };
+/** StreamShelf's own live playlists answer once the first segment is cut, which can take up to
+ *  15 s (`FIRST_SEGMENT_WAIT`), so the first playlist request waits a little longer than that. */
+const LIVE_CONFIG = {
+  liveSyncDurationCount: 2,
+  backBufferLength: 10,
+  maxBufferLength: 20,
+  manifestLoadPolicy: policy(16_000),
+};
 
 /** Two retries per playlist, key or fragment, so a failure shows within the 15 s limit (R9). */
 function policy(timeoutMs: number): LoadPolicy {

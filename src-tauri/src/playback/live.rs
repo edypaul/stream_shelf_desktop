@@ -26,8 +26,10 @@ use crate::models::playback::PlaybackFailure;
 use crate::net::fetch::{LiveError, LiveReader};
 
 /// Longest wait for the first segment when the player first asks for the playlist
-/// (contracts/commands.md "Stream protocol").
-pub const FIRST_SEGMENT_WAIT: Duration = Duration::from_secs(8);
+/// (contracts/commands.md "Stream protocol"). 15 s, not 8: broadcast streams with an IDR
+/// picture only every 6 s or more, or slow sources, need longer for the first cut (010
+/// validation.md T2). The player's 15 s start limit (005 FR-010) still caps the whole start.
+pub const FIRST_SEGMENT_WAIT: Duration = Duration::from_secs(15);
 
 /// Where a live session's bytes come from: the upstream connection, or test data.
 pub trait ChunkSource: Send + 'static {
@@ -300,12 +302,31 @@ mod tests {
         );
         drop(feeder);
 
-        // Nothing within the wait: no answer.
-        let (live, _tx, _cancel) = session();
+        // Bytes keep coming (padding only) but no segment within the wait: no answer.
+        let (live, tx, _cancel) = session();
+        let mut null = vec![0xFF_u8; 188];
+        null[..4].copy_from_slice(&[0x47, 0x1F, 0xFF, 0x10]);
+        let trickle = tokio::spawn(async move {
+            while tx.send(null.clone()).await.is_ok() {
+                tokio::time::sleep(Duration::from_secs(1)).await;
+            }
+        });
+        let began = Instant::now();
         assert_eq!(
             live.playlist("p", FIRST_SEGMENT_WAIT).await,
             Err(PlaybackFailure::NoAnswer)
         );
+        assert!(began.elapsed() >= FIRST_SEGMENT_WAIT);
+        trickle.abort();
+
+        // No bytes at all: the 10 s stall rule ends it before the 15 s wait does.
+        let (live, _tx, _cancel) = session();
+        let began = Instant::now();
+        assert_eq!(
+            live.playlist("p", FIRST_SEGMENT_WAIT).await,
+            Err(PlaybackFailure::StreamStopped)
+        );
+        assert!(began.elapsed() < FIRST_SEGMENT_WAIT);
     }
 
     #[tokio::test(start_paused = true)]
